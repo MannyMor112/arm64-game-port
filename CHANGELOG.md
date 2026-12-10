@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Adapted from Apple's Game Porting Toolkit agent skills (`apple/game-porting-toolkit`, Apache-2.0; ideas rewritten,
+  no text copied). Not yet used in a run, so it is marked unproven: new `references/12-sessions-and-escalation.md`
+  (session start protocol, gate-tagged `STUB(G<n>)`/`HARDCODED(G<n>)` markers, a budget of 5 hypotheses before
+  escalating to the owner, self-review before a gate, handoff); `references/11-3d-games.md` s9 (rendering-symptom router
+  and three-tier elimination for GLES/EGL on tile-based phone GPUs); PROJECT_STATE template gains Watch list and
+  Last handoff; DEVLOG entry gains an Attempt line; 05 s3/s4 and SKILL.md point to them. NOTICE.md credits the source.
 - T23 resolved (Warzone 2100, device-run 2026-12-10): the S23's 60 FPS cap was Samsung power saving, not the port;
   with it off the same build runs a steady 120 FPS (the 120 Hz vsync cap), also at 2x game speed. 06 T23 rewritten
   (ask about power saving first; log the display mode actually granted), 07 s12e, 11 s7, 10 E, SKILL.md perf row and

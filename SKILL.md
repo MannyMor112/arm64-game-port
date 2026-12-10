@@ -96,12 +96,17 @@ the human's own runs. Never write "works" without a label.
 
 When a crash or divergence appears in phases 3-7: classify it with [06-bug-classes.md](references/06-bug-classes.md)
 (check the symptom index first), use [05-debugging-playbook.md](references/05-debugging-playbook.md) to localize,
-fix the **class** with a scripted sweep (not one site), re-run the gates.
+fix the **class** with a scripted sweep (not one site), re-run the gates. Count hypotheses; after 5 ruled out on one
+symptom, stop and bring the owner the evidence ([12](references/12-sessions-and-escalation.md) s4). For a 3D
+rendering symptom on the device, use the router in [11](references/11-3d-games.md) s9.
 
 ## What to keep in the project repo while running this skill
 - `DEVLOG.md`: timestamped entries (template in [templates/DEVLOG_ENTRY.md](templates/DEVLOG_ENTRY.md)).
 - `PROJECT_STATE.md`: decisions, current gate, labels table, deviations, open items ([templates/PROJECT_STATE.md](templates/PROJECT_STATE.md)).
 - `RETRO.md` at the end of each phase ([templates/RETRO.md](templates/RETRO.md)); this feeds the next skill version.
+- Every session starts by reading PROJECT_STATE's **Watch list** and **Last handoff** plus the last DEVLOG entries, and
+  ends by rewriting them. Temporary code carries `STUB(G<n>)` / `HARDCODED(G<n>)` markers that name the gate that must
+  remove them ([12](references/12-sessions-and-escalation.md)).
 
 ## Files in this skill
 - [references/01-setup-and-decisions.md](references/01-setup-and-decisions.md): host inventory, target choice, Stage A, decisions to make first, resource limits.
@@ -114,7 +119,8 @@ fix the **class** with a scripted sweep (not one site), re-run the gates.
 - [references/08-threads-display-input.md](references/08-threads-display-input.md): threading options, frame sharing, input, profiler, watchdog.
 - [references/09-scripts-inventory.md](references/09-scripts-inventory.md): every script, its stage, and what is hard-coded for OpenTTD.
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
-- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons; Vulkan/desktop GL still open.
+- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); Vulkan/desktop GL still open.
+- [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
 

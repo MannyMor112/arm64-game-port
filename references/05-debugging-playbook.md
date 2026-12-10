@@ -68,11 +68,14 @@
 | `UnsatisfiedLinkError` in the app's Java | native library lacks a JNI export (A30) | `check_jni.py` on the APK's libs and Java |
 | Device: process dies, log has only Java lines | crash before stderr redirect / no in-app handler (A29) | redirect in the first constructor, chained fatal handler, `ApplicationExitInfo` |
 | Device: "3D is black", UI fine | camera moved (phantom cursor, A31) before renderer bugs | ask the owner what they saw first; then the game's GL debug flags |
+| Device: wrong colours, see-through window, garbage tiles, Z-fighting | GLES/EGL config or desktop-GL habit, not lifting (unless the lifted call stream differs) | rendering-symptom router, 11 s9 |
 | Device: sound library loads, no sound | backend silently compiled out (A26) | `readelf -d` the audio lib for the platform backend |
 | Abort inside the lifted libgcc_s (`abort` from `_Unwind_RaiseException`) | throw with no wrapped catcher (R14) | `pass_eh.py` coverage; `RECOMP_EH_TRACE=1` |
 
 ## 4. Investigation discipline
 - Prove a hypothesis with one measurement before fixing; record disproven hypotheses (they saved later runs time).
+- Count them: "Attempt N/5 on <symptom>". After 5 ruled out on one symptom, or as soon as you are changing things
+  without a theory, stop and bring the evidence and one concrete question to the owner (12 s4).
 - Once a site is understood, write a **scanner** for the class and count instances across all chunks before fixing.
 - After a fix, re-run all lower gates (G3 at minimum) before trusting the next crash.
 - When stuck on a function, force-interpret it to split "lifting bug" from "runtime bug".

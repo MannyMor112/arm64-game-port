@@ -154,7 +154,7 @@ allowed.
 | Path | Contents |
 |---|---|
 | [`SKILL.md`](SKILL.md) | Entry point for agents: rules, phases, gates, index |
-| [`references/`](references/) | Setup, lifting passes, build/runtime, gates, debugging, bug classes, Android, threads/input, 3D |
+| [`references/`](references/) | Setup, lifting passes, build/runtime, gates, debugging, bug classes, Android, threads/input, 3D, sessions and escalation |
 | [`kit/`](kit/README.md) | Complete reference pipeline from the latest run: Stage A, lift driver, every IR pass, runtime, Android shell, toolchain |
 | [`scripts/`](scripts/README.md) | Generic gate tools: 3D audit, JNI check, bionic closure, audio level, engine benchmark |
 | [`templates/`](templates/) | `DEVLOG`, `PROJECT_STATE` and `RETRO` templates for a run |

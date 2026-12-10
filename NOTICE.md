@@ -16,6 +16,7 @@ These are examples. Replace them for your game.
 | X11 protocol / Xlib headers (X.Org) | `kit/src/x11inc/X11/` | MIT/X11 (notices kept in each file) |
 | RetDec (Avast) | linked by `kit/toolchain/mini_lifter.cpp`; fetched and built by `kit/toolchain/setup_toolchain.sh`, not included | MIT |
 | gl4es (ptitSeb) | patched by `kit/scripts/build_gl4es.sh` / `gl4es_patch4.py`; source fetched separately (v1.1.6), not included | MIT |
+| Game Porting Toolkit agent skills (Apple) | ideas adapted (not copied) in `references/12-sessions-and-escalation.md` and `references/11-3d-games.md` s9 | Apache-2.0 |
 | SDL2, openal-soft, libjpeg-turbo, Khronos registry XML | built or downloaded by the kit scripts, not included | their own licenses |
 
 Everything else is MIT (see LICENSE).

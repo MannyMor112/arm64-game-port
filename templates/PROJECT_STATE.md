@@ -39,6 +39,18 @@ Skill version used: <e.g. 0.2>. Updated: <date>.
 
 ## Deliberate deviations
 - <what, why, how verified, how to remove>
+- Open markers: `grep -rn 'STUB(G\|HARDCODED(G'` -> <count per gate> (references/12 s3)
+
+## Watch list (one line each; add unresolved traps, remove resolved ones; references/12 s6)
+- <trap or risk, class ID, where it bites>
+
+## Last handoff (replace each session; references/12 s6)
+- Done (with labels):
+- Evidence compared (matched / diverged / expected?):
+- Deferred (grep patterns):
+- Known issues (class IDs):
+- Decisions made and why:
+- Load next (references) and the single next step:
 
 ## Open items
 - <item, class ID, next step>

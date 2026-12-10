@@ -113,3 +113,40 @@ Phase 0 (fetch, Stage A, seam proof, oracles): ~1 h. Spike (generators + lifted 
 ~1.5 h. llvmpipe frames: ~15 min. Bionic libs + APK + G7: ~1 h (after a session restart). Device rounds: 6 builds in
 ~3 h of owner time (crash diagnostics, JNI gap, phantom cursor twice). The device rounds are where to save next time:
 ship A29's crash path, A30's JNI gate and A31's cursor park in build 1.
+
+## 9. Rendering-symptom router (GLES on a phone GPU) *(unproven: not yet used in a run)*
+Adapted from Apple's `debugging-rendering-issues` and `translating-to-metal4-api/references/tbdr-architecture.md`
+(`apple/game-porting-toolkit`, Apache-2.0). Their Metal-specific causes are replaced here with the GLES/EGL
+equivalents. Adreno and Mali are tile-based GPUs like Apple's (binning/tiling, on-chip tile memory), so the TBDR
+lessons apply. Use this table *after* s4's rule: ask the owner what they saw over time, and rule out camera/input (A31)
+before you form a renderer theory. Then read the game's own GL debug output (WZ `--gfxdebug`).
+
+Before you trust any row, find out what the device actually gave you. Log `GL_RENDERER`/`GL_VERSION`, the granted
+EGL config (R/G/B/A, depth, stencil bits), and the `glGetError` count per frame. Compare them with the llvmpipe run (G3D-3).
+
+| Symptom (device) | Likely cause | First check / fix |
+|---|---|---|
+| Clear colour only, no geometry | Viewport 0x0 or stale (set before the Android surface had its size), culling/winding, depth compare vs clear value | Force a magenta clear: if you see magenta, nothing drew (a draw problem, not a pass problem). Then `glDisable(GL_CULL_FACE)` and depth test off, one at a time |
+| Garbage or flicker in parts of the frame, worse on some frames | Game assumes the back buffer is preserved after swap (desktop habit). Android EGL swap is `EGL_BUFFER_DESTROYED`, and tiles load undefined contents | Check whether the game clears each frame or redraws only dirty regions. Add a full `glClear` at frame start, or request `EGL_SWAP_BEHAVIOR_PRESERVED_BIT` (slow) |
+| Window see-through / dark halos / UI looks faded over the launcher | EGL config with alpha, and the game writes alpha < 1. Android composites the surface as premultiplied alpha | Request alpha 0 (`SDL_GL_ALPHA_SIZE 0`) or mask alpha writes on the final pass. Log the granted config |
+| Colours washed out or too dark vs x86 frames | sRGB: `GL_FRAMEBUFFER_SRGB` does not exist in core GLES (invalid enum, silently ignored without debug). Default framebuffer sRGB-ness comes from `EGL_GL_COLORSPACE_KHR`. Double encode = sRGB surface + shader `pow(c, 1/2.2)` | Count `GL_INVALID_ENUM` per call site. Decide where encoding happens and do it once |
+| Wrong colours / swapped red-blue textures | BGRA upload (`GL_BGRA` needs `EXT_texture_format_BGRA8888`), or desktop-only formats (`GL_RGB8` as `format`, `GL_UNSIGNED_INT_8_8_8_8_REV`) | `glGetError` after `glTexImage2D`. Swizzle in the wrapper or in the shader |
+| Textures black, shapes right | Incomplete texture: mipmapped min-filter without mips, GLES2 non-power-of-two + `GL_REPEAT`/mipmaps, float texture filtering without `OES_texture_float_linear` | Check completeness rules for the GLES version actually granted. Set `GL_TEXTURE_MIN_FILTER` explicitly |
+| Z-fighting / wrong depth order on device only | Fewer depth bits granted than on desktop (16 vs 24). Depth-bias units differ between 16/24-bit depth | Log the granted depth bits. Request 24 (`SDL_GL_DEPTH_SIZE`), rescale `glPolygonOffset` if bits changed |
+| Banding / clamped highlights | Render target format downgraded: float/half-float colour buffers need `EXT_color_buffer_(half_)float` | `glCheckFramebufferStatus` on every FBO the game creates. Log incomplete ones |
+| Upside-down frame dumps only | `glReadPixels` is bottom-up: the dump, not the game, is flipped | Flip in `ppm2png.py`/the hook, once. Never flip in both the projection and the viewport |
+| Shader looks right on llvmpipe, wrong on Adreno | Precision (`mediump`) or driver-specific GLSL ES strictness | Read the compiled shader's prelude in the binary (WZ injected `highp`). Check the compile/link logs on device |
+| Runs at full rate on llvmpipe, slow on the phone, GPU-bound | Tiler cost model: each FBO switch stores and reloads attachments. `glReadPixels`/`glFinish` stall the pipeline | Turn the frame-dump hook (`RECOMP_GL_DUMP_DIR`) off for every device and G10 run. Count FBO binds per frame. Clear or `glInvalidateFramebuffer` depth/stencil you do not need after a pass |
+
+If no row fits, eliminate in three tiers, one tier at a time:
+1. **Instant** - frame presented (swap called and returning), draws issued (call count > 0), clear colour test, viewport
+   and scissor, culling/winding, colour mask.
+2. **State** - FBO completeness, depth/stencil state and granted bits, blend (premultiplied vs straight), sRGB, texture
+   formats, program link status, uniform locations (-1 = silently ignored), buffer-orphaning races.
+3. **Data** - texture completeness and contents, UV origin, vertex attribute formats/strides, uniform values (compare
+   the x86 apitrace when you have one, G3D-2), render-to-texture order.
+
+Note for the lifted path: a wrong-but-valid GL call is just as likely to come from a lifter or ABI bug (06 R-classes:
+a float argument passed in the wrong register, STACK_MIX order) as from the GL port. If the x86 original under
+qemu-x86_64 on llvmpipe renders correctly and the lifted build does not, diff the call stream (G3D-2) before you
+apply any row above.
