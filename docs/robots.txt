@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mannymor112.github.io/arm64-game-port/sitemap.xml
