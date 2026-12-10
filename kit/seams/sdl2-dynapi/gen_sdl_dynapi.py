@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Generate SDL_DYNAMIC_API dispatch metadata (src/gen/sdl_dynapi_gen.{h,c}) from SDL_dynapi_procs.h."""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+DEFAULT_PROCS_H = os.path.expanduser(os.environ.get("ANDROID_HOST_DIR", "~/android")) + "/src/SDL2-2.30.9/src/dynapi/SDL_dynapi_procs.h"
+THUNK_SDL_BASE = 0x2400000000
+
+CUSTOM_WRAPPERS = {
+    "SDL_GL_GetProcAddress",
+    "SDL_GL_LoadLibrary",
+    "SDL_CreateThread",
+    "SDL_CreateThreadWithStackSize",
+    "SDL_OpenAudio",
+    "SDL_OpenAudioDevice",
+    "SDL_AddTimer",
+    "SDL_SetEventFilter",
+    "SDL_GetEventFilter",
+    "SDL_AddEventWatch",
+    "SDL_DelEventWatch",
+    "SDL_FilterEvents",
+    "SDL_AddHintCallback",
+    "SDL_DelHintCallback",
+    "SDL_LogSetOutputFunction",
+    "SDL_LogGetOutputFunction",
+    "SDL_SetAssertionHandler",
+    "SDL_GetAssertionHandler",
+    "SDL_qsort",
+    "SDL_bsearch",
+    "SDL_TLSSet",
+    "SDL_SetWindowHitTest",
+    "SDL_GetPrefPath",
+    "SDL_vsnprintf",
+    "SDL_vasprintf",
+    "SDL_vsscanf",
+    "SDL_LogMessageV",
+    "SDL_LinuxSetThreadPriority",
+    "SDL_LinuxSetThreadPriorityAndPolicy",
+    "SDL_CreateColorCursor",
+    "SDL_SetCursor",
+    "SDL_FreeCursor",
+    "SDL_GL_SwapWindow",
+}
+
+RAW_VARIADICS = {
+    "SDL_SetError": 1,
+    "SDL_Log": 1,
+    "SDL_LogVerbose": 2,
+    "SDL_LogDebug": 2,
+    "SDL_LogInfo": 2,
+    "SDL_LogWarn": 2,
+    "SDL_LogError": 2,
+    "SDL_LogCritical": 2,
+    "SDL_LogMessage": 3,
+    "SDL_sscanf": 2,
+    "SDL_snprintf": 3,
+    "SDL_asprintf": 2,
+}
+
+# Pure, non-blocking leaf calls safe to run without releasing the lifted-code lock.
+# Never include SDL_AtomicLock (spinlock -> deadlock) or qsort/bsearch (callbacks).
+KEEPLOCK_NAMES = {
+    "SDL_GetTicks",
+    "SDL_GetTicks64",
+    "SDL_GetPerformanceCounter",
+    "SDL_GetPerformanceFrequency",
+    "SDL_GetError",
+    "SDL_ClearError",
+    "SDL_GetErrorMsg",
+    "SDL_WasInit",
+    "SDL_AtomicTryLock",
+    "SDL_AtomicUnlock",
+    "SDL_AtomicCAS",
+    "SDL_AtomicSet",
+    "SDL_AtomicGet",
+    "SDL_AtomicAdd",
+    "SDL_AtomicCASPtr",
+    "SDL_AtomicSetPtr",
+    "SDL_AtomicGetPtr",
+    "SDL_strlen",
+    "SDL_strnlen",
+    "SDL_strlcpy",
+    "SDL_strlcat",
+    "SDL_strchr",
+    "SDL_strrchr",
+    "SDL_strstr",
+    "SDL_strcasestr",
+    "SDL_strcmp",
+    "SDL_strncmp",
+    "SDL_strcasecmp",
+    "SDL_strncasecmp",
+    "SDL_memcpy",
+    "SDL_memmove",
+    "SDL_memset",
+    "SDL_memcmp",
+    "SDL_acos", "SDL_acosf", "SDL_asin", "SDL_asinf",
+    "SDL_atan", "SDL_atanf", "SDL_atan2", "SDL_atan2f",
+    "SDL_ceil", "SDL_ceilf", "SDL_copysign", "SDL_copysignf",
+    "SDL_cos", "SDL_cosf", "SDL_exp", "SDL_expf",
+    "SDL_fabs", "SDL_fabsf", "SDL_floor", "SDL_floorf",
+    "SDL_fmod", "SDL_fmodf", "SDL_log", "SDL_logf",
+    "SDL_log10", "SDL_log10f", "SDL_pow", "SDL_powf",
+    "SDL_round", "SDL_roundf", "SDL_lround", "SDL_lroundf",
+    "SDL_scalbn", "SDL_scalbnf", "SDL_sin", "SDL_sinf",
+    "SDL_sqrt", "SDL_sqrtf", "SDL_tan", "SDL_tanf",
+    "SDL_trunc", "SDL_truncf",
+}
+
+
+def parse_procs(procs_h: str) -> list[dict]:
+    cmd = [
+        "clang-14", "-E", "-P",
+        "-D__LINUX__=1", "-DHAVE_STDIO_H=1",
+        "-U__ANDROID__", "-U__WIN32__", "-U__GDK__", "-U__WINGDK__",
+        "-U__WINRT__", "-U__IPHONEOS__", "-U__OS2__",
+        "-xc", procs_h,
+    ]
+    txt = subprocess.check_output(cmd, text=True)
+    rows = []
+    for line in txt.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        m = re.match(r"SDL_DYNAPI_PROC\(([^,]+),([^,]+),\((.*)\),\((.*)\),([^)]*)\)", s)
+        if not m:
+            raise ValueError(f"Unrecognized SDL_DYNAPI_PROC line: {s}")
+        name = m.group(2).strip()
+        params = m.group(3).strip()
+        idx = len(rows)
+        if name in RAW_VARIADICS:
+            abi = "WZ_SDL_ABI_RAW"
+            nfixed = RAW_VARIADICS[name]
+        elif name in CUSTOM_WRAPPERS:
+            abi = "WZ_SDL_ABI_CUSTOM"
+            nfixed = 0
+        else:
+            if "..." in params or "va_list" in params:
+                raise ValueError(f"Unhandled variadic/va_list slot [{idx}] {name}: {params}")
+            abi = "WZ_SDL_ABI_GENERIC"
+            nfixed = 0
+        rows.append({
+            "idx": idx,
+            "name": name,
+            "ret": m.group(1).strip(),
+            "params": params,
+            "abi": abi,
+            "keeplock": 1 if (name in KEEPLOCK_NAMES and abi == "WZ_SDL_ABI_GENERIC") else 0,
+            "nfixed_gp": nfixed,
+        })
+    return rows
+
+
+def emit(rows: list[dict], out_dir: str) -> None:
+    os.makedirs(out_dir, exist_ok=True)
+    n = len(rows)
+    h_path = os.path.join(out_dir, "sdl_dynapi_gen.h")
+    c_path = os.path.join(out_dir, "sdl_dynapi_gen.c")
+
+    custom_decls = "\n".join(
+        f"void *wz_wrap_{r['name']}(void); /* slot {r['idx']} */"
+        for r in rows if r["abi"] in ("WZ_SDL_ABI_CUSTOM", "WZ_SDL_ABI_RAW")
+    )
+
+    with open(h_path, "w") as f:
+        f.write(
+            "/* Generated by scripts/gen_sdl_dynapi.py - DO NOT EDIT. */\n"
+            "#pragma once\n"
+            "#include <stdint.h>\n\n"
+            f"#define WZ_SDL_DYNAPI_COUNT {n}\n"
+            f"#define WZ_THUNK_SDL_BASE 0x{THUNK_SDL_BASE:x}ULL\n\n"
+            "enum wz_sdl_abi {\n"
+            "    WZ_SDL_ABI_GENERIC = 0,\n"
+            "    WZ_SDL_ABI_CUSTOM  = 1,\n"
+            "    WZ_SDL_ABI_RAW     = 2,\n"
+            "};\n\n"
+            "struct wz_sdl_slot_meta {\n"
+            "    const char *name;\n"
+            "    uint8_t abi;\n"
+            "    uint8_t keeplock;\n"
+            "    uint8_t nfixed_gp;\n"
+            "    void *(*get_fn)(void);\n"
+            "};\n\n"
+            "extern const struct wz_sdl_slot_meta wz_sdl_meta[WZ_SDL_DYNAPI_COUNT];\n"
+            "int wz_sdl_find_slot(const char *name);\n\n"
+            f"{custom_decls}\n"
+        )
+
+    entries = []
+    for r in rows:
+        fn_ref = f"wz_wrap_{r['name']}" if r["abi"] != "WZ_SDL_ABI_GENERIC" else "0"
+        entries.append(
+            f'    {{ "{r["name"]}", {r["abi"]}, {r["keeplock"]}, {r["nfixed_gp"]}, {fn_ref} }}, /* {r["idx"]} */'
+        )
+
+    with open(c_path, "w") as f:
+        f.write(
+            "/* Generated by scripts/gen_sdl_dynapi.py - DO NOT EDIT. */\n"
+            '#include "sdl_dynapi_gen.h"\n'
+            "#include <string.h>\n\n"
+            "const struct wz_sdl_slot_meta wz_sdl_meta[WZ_SDL_DYNAPI_COUNT] = {\n"
+            + "\n".join(entries)
+            + "\n};\n\n"
+            "int wz_sdl_find_slot(const char *name) {\n"
+            "    if (!name) return -1;\n"
+            "    for (int i = 0; i < WZ_SDL_DYNAPI_COUNT; i++) {\n"
+            "        if (strcmp(wz_sdl_meta[i].name, name) == 0) return i;\n"
+            "    }\n"
+            "    return -1;\n"
+            "}\n"
+        )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--procs", default=DEFAULT_PROCS_H)
+    ap.add_argument("--out-dir", default="projects/warzone2100/src/gen")
+    ap.add_argument("--census", default="projects/warzone2100/analysis/wz/gl-vulkan-sdl-census.json")
+    args = ap.parse_args()
+
+    rows = parse_procs(args.procs)
+    emit(rows, args.out_dir)
+
+    by_abi = {}
+    for r in rows:
+        by_abi[r["abi"]] = by_abi.get(r["abi"], 0) + 1
+    kl = sum(r["keeplock"] for r in rows)
+    print(f"gen_sdl_dynapi: {len(rows)} slots -> {args.out_dir}/sdl_dynapi_gen.{{h,c}}")
+    print(f"  slot[0]={rows[0]['name']} slot[834]={rows[834]['name']} slot[-1]={rows[-1]['name']}")
+    print(f"  abi={by_abi}, keeplock={kl}")
+
+    if args.census and os.path.exists(args.census):
+        c = json.load(open(args.census))
+        names = {r["name"] for r in rows}
+        sdl_strs = c.get("sdl_strings_all", [])
+        in_table = [s for s in sdl_strs if s in names]
+        not_in_table = [s for s in sdl_strs if s not in names and s.startswith("SDL_")]
+        print(f"  census check: {len(in_table)}/{len(sdl_strs)} strings in SDL_dynapi; non-dynapi SDL_*={len(not_in_table)} ({not_in_table[:10]})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

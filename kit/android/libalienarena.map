@@ -1,0 +1,7 @@
+{
+  global:
+    SDL_main;
+    Java_org_recomp_aa_AAActivity_nativeInput;
+    Java_org_recomp_aa_AAActivity_nativeGrabbed;
+  local: *;
+};

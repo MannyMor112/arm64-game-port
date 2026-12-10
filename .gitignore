@@ -1,0 +1,14 @@
+build/
+tools/
+originals/
+analysis/
+oracle/
+src/gen/
+kit/src/gen/
+__pycache__/
+*.pyc
+*.apk
+*.deb
+*.o
+*.so
+*.bc

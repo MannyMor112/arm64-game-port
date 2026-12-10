@@ -1,0 +1,95 @@
+# Changelog
+
+## 0.7.1 (2026-12-10) - standalone public repository
+- Published as its own repository: `kit/` (full reference pipeline snapshot from run 5 + the SDL2 dynapi seam from run 4,
+  host paths replaced by environment variables), `kit/toolchain/` (mini_lifter source + setup), `runs/` (RETRO and
+  PROJECT_STATE of runs 2-5), CONTRIBUTING.md, PR/issue templates, MIT LICENSE, NOTICE.md (no game content).
+- SKILL.md: rule 19 (every run ends with a pull request back to this repository, failed runs included).
+- Run 5 (Alien Arena) RETRO is in `runs/alien-arena/` and is NOT folded in yet (device results pending).
+
+## 0.7 (2026-12-09) - folded in Warzone 2100 4.3.3 (run 4: first 3D game, phases 0-6, device-run on the S23)
+- SKILL.md: WZ in the proof table (3D GLES device-run; C++ exceptions functionally tested; benchmark against
+  emulation); rule 15 rewritten from evidence; new rules 16 (device build 1 carries the diagnosis kit), 17 (read the
+  consumer of an event/setting; ask what the owner saw), 18 (honest comparison with emulation); phases 6-7 updated.
+- 11-3d-games.md rewritten from evidence: target checks incl. JIT audit, static SDL dynamic-API seam, generated
+  Khronos GL/EGL thunk registry (GENERIC/STACK_MIX/CALLBACK), spike-first, GLES backend on Adreno, 3D gates, device
+  lessons, calibrated time budget.
+- 03 s5: C++ exception support built (lifted unwinder + `_dl_find_object`, `uw_install_context` hook, catch wrappers,
+  landing pads in the interpreter).
+- 06: L32 (decoder folds an indirect call into a call to data), R14 solved, R22 (seam env leaks into the native lib),
+  R23 (multi-register FP returns), R24 (`__libc_single_threaded`), R25 (glibc pthread objects in x86 structs), A26-A31
+  (silent audio backend, PhysFS argv0, `__environ`, in-app crash with no trace, missing JNI natives, phantom mouse -
+  corrected once), T20 (wrong sample format in analysis), T21 (third-party engine rabbit hole), T22 (copied Stage A
+  layout assumption), T23 (settings toggle that did not reach the game; open).
+- 04: G10 against emulation, G3D row, JNI gate, four new false passes, lockstep hash logs as an oracle.
+- 05: WZ env switches; six new symptom rows (ASCII fault address, UnsatisfiedLinkError, Java-only log, black 3D,
+  silent audio, unwinder abort); read-the-consumer discipline.
+- 07 s12e: device-run; device-build-1 checklist; private release delivery script; owner feedback loop.
+- 08 s3: RTS touch mapping device-run. 09: WZ scripts. 10: case study E.
+- New `scripts/` directory with generic, tested tools: `audit_3d_target.py`, `check_jni.py`, `check_bionic_closure.py`,
+  `wav_level.py`, `bench_engines.sh`, `deliver_private_release.sh` (README lists what each was verified on).
+- Project script fix: `projects/warzone2100/scripts/audio_check_wz.sh` now reads the WAV sample format from the header.
+
+## 0.6 (2026-12-08) - folded in the Dwarf Fortress device phase (S23 builds 2-8) and prepared for a 3D game
+- SKILL.md: Dwarf Fortress device-run on the S23 in the results table; 3D row (NOT done); new hard rules 13 (fair,
+  cheap lock; errno), 14 (emulate from the APK and enter every game mode before a device build), 15 (3D: read 11).
+- 06: R19 (unfair lock starves the render thread), R20 (runtime clobbers errno), R21 (game asks for data the release
+  lacks), A22 corrected (SDL asset fallback for every missing file without a JVM), A25 (unknown SDL key names),
+  T17 (emulation ran a stale binary), T18 (build script hid a compiler error), T19 (only the tested mode emulated).
+- 07 s12d device-phase checklist for exec'd-process games; 08 lock fairness and the touch control layout that worked;
+  new 11-3d-games.md (target checks, in-app model, GetProcAddress thunks, GLES path, apitrace/llvmpipe oracle, controls);
+  04 false passes; 09 new DF tools; 10 case study D device phase.
+
+## 0.5 (2026-12-07) - folded in Dwarf Fortress Classic 53.17 (run 3: large C++ binary, phases 0-6 up to the APK)
+- SKILL.md: rule 1 corrected (`lock` instructions are fine under the lifted-code lock; spin-waits are the risk); new
+  rule 11 (lift the x86 libstdc++/libgcc_s as images for C++ games) and rule 12 (measure scale; stream Stage A, chunk
+  the lift); proven-results table gains Dwarf Fortress; phase 5 rig can run linker64 natively.
+- 06: L26 (cold fragments far from parents), L27 (selected-range pieces), L28 (intrinsic suffix conflicts), L29 (32-bit
+  call targets above 4 GiB), L30 (EA scale-1 parser), L31 (x87 f80 -> double), L12b (unbounded/undecoded tables),
+  R16 (headless input timing), R17 (per-user prefs dir), R18 (nondeterministic x86 reference), A20 (glibc locale for
+  lifted libstdc++ on bionic), A21 (qemu ignores MAP_FIXED_NOREPLACE), A22 (Android SDL without a JVM), A23 (heap
+  pointer tagging), T12 (Stage A scale), T13 (STB_GNU_UNIQUE in pyelftools), T14 (`pkill -f` kills own shell).
+- 02 s2 multi-image TLS model, s3c chunked lift; 03 s6 multi-image pre-link + lifted C++ runtime; 01 Stage A scale and
+  decisions; 04 nondeterministic-reference band; 07 native linker64 rig, s12c exec'd SDL without JVM, Gradle-less APK,
+  private delivery of proprietary APKs; 08 lock with atomics, scripted input; 09/10 DF scripts and case study D.
+
+## 0.4 (2026-12-03) - folded in Chocolate Doom Phases 5-6 (CI emulated Android, S23 headless, in-app play)
+- SKILL.md: hard rule 1 now defaults to the lifted-code lock (proven; `__thread` only if the binary uses atomics);
+  hard rule 8 chooses the Android process model from the image base (high B -> in-app `.so` + SDLActivity, proven on
+  the S23; low VMAs -> exec'd PIE); new hard rule 10 (check the rig: YAML, library closure, dlopen errors);
+  proven-results table and phases 5-6 updated.
+- 06: new A13 (no libc exit in an app process), A14 (ART owns SIGSEGV; fd 1/2 are /dev/null), A15 (`.so` image mapping
+  without preinit), A16 (`SDL_SetMainReady`), A17 (no dummy video driver in SDL's Android build), A18 (software
+  renderer), A19 (emulated root library closure), T10 (unparsed CI YAML; SHA-keyed pollers), T11 (unrecorded numbers);
+  R13 solved (lock); A9 limited to low image addresses; R3 version script; R8 errno of stubs.
+- 07: in-app decision record, root completeness + closure check, new section 12b (stock SDL2 on Android).
+- 04: G7/G8/G9 rewritten for the generic case, new G8b (in-app `.so` on an ARM64 host), three new false passes.
+- 08: in-app display needs no frame sharing; touch-vs-keyboard input note. 09/10: new scripts, case study C.
+
+## 0.3.1 (2026-11-30) - R13 solved with a lifted-code lock
+- `references/08`: option b (global lock) built in Chocolate Doom (`src/gil.c`): released at every native call,
+  per-thread estack + callee-saved save/restore, no measurable cost; now the recommended first option when the binary
+  has no atomic instructions. Lesson from CI: parse workflow YAML before committing (an unquoted `: ` in a step name
+  made the whole workflow invalid); export only the entry symbol from an in-app .so (version script, R3).
+
+## 0.3 (2026-11-30) - folded in Chocolate Doom 3.1.1 Phases 0-4 retrospective
+- Bug classes (`references/06-bug-classes.md`): added **L24** (`rep movs` rsi), **L25** (`idiv` zero-extended divisor,
+  202 sites, silent gameplay desync), **R15** (x86-64 `va_list` -> AAPCS64 translation); marked **L12** solved (26/26 PIC
+  jump tables lifted to native LLVM `switch`); expanded **L17** (L17b/L17c), **R7** (`stat` `st_mode` offset), **R10**
+  (x86 NaN/cvtt/rep-movs differential testing); added latent watch item for `neg` OF (`fuzz_negof_scan.py`).
+- Pipeline & gates: reproducible single-driver `lift_all.py` with automated static gates **L6** (`check_estack.py`) and
+  **L21** (`check_dup_defs.py`, no `--allow-multiple-definition`), PIE rebasing at `B = 0x2000000000`, `-fPIC` from day
+  one, function-level differential fuzzer (`fuzz_fn.py`), and `LD_PRELOAD` frame-hash oracle (`framehash_shim.c`).
+- Updated `SKILL.md` proof table with Chocolate Doom Phases 0-4 verified results.
+
+## 0.2 (2026-11-29) - consolidated after the OpenTTD 15.3 run
+- Restructured into SKILL.md (procedure, rules, gates) + references/01-10 + templates + IMPROVING.md.
+- Folded in everything from the project DEVLOG (Milestone 1 through Addendum 44), PORTING_GUIDE.md and
+  THREADING_OPTIONS.md: canonical pass order, runtime components, import-boundary shims, gate ladder with false-pass
+  traps, debugging tools and env switches, full bug-class catalog with stable IDs (P, L, R, A, T), Android process
+  model, CI/quota lessons, frame/input/profiler/watchdog design, scripts inventory with portability marks, case data.
+- Fixed contradictions in 0.1: video and touch are device-run (not "not done"); savegame parity is measured at
+  1/30/500/3000 ticks (qemu-user).
+
+## 0.1 (2026-11-27 .. 11-28) - first drafts
+- SKILL.md bug classes 1-24 and ANDROID_BIONIC.md, written during the OpenTTD run.
