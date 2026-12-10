@@ -61,15 +61,15 @@ Purpose: run 4 of the skill — first 3D game (static SDL2 with dynamic API seam
 | Sound path (Linux) | **PASS** | functionally tested | `audio_check_wz.sh`: menu.opus via OpenAL wave writer, 109/119 s non-silent; CAM_1A 222/248 s |
 | Campaign mode entered (T19, Linux) | **PASS** | functionally tested | `--game=CAM_1A` 240 s, 400 frames err=0x0, 3D map + units + timer |
 | G8 / G8b Device headless & hosted `.so` | **partial (G8b spike PASS)** | functionally tested | `libspike_tri_host.so` (`SDL_main` sole export, `0x2000000000` mapped, 5/5 bit-identical); WZ + S23 pending |
-| G9 / G3D-4 Device interactive | **PASS (device-run; clean exit not reported)** | device-run | builds 3-6 on the S23: CAM_1A + tutorial in 3D on Adreno 740, 60 FPS (vsync cap), sound, taps/long-press/drag/two-finger pan; camera stays on the map after build 6 (A31). Not yet reported: pinch/twist/3-finger feel |
-| G10 Performance (`-O1` FPS) | **partial** | benchmarked (Linux N1) / device-run | g6_replay CPU, PASS required, 3 runs each: recompiled median 43.5 s vs qemu-x86_64 71.3 s (1.64x); Box64 v0.3.8 could not run it (no number); S23: 60 FPS at the vsync cap; uncapped not measured (VSync toggle had no effect, T23) |
+| G9 / G3D-4 Device interactive | **PASS (device-run; clean exit not reported)** | device-run | builds 3-6 on the S23: CAM_1A + tutorial in 3D on Adreno 740, 120 FPS steady with power saving off (60 with it on; = vsync cap), sound, taps/long-press/drag/two-finger pan; camera stays on the map after build 6 (A31). Not yet reported: pinch/twist/3-finger feel |
+| G10 Performance (`-O1` FPS) | **partial** | benchmarked (Linux N1) / device-run | g6_replay CPU, PASS required, 3 runs each: recompiled median 43.5 s vs qemu-x86_64 71.3 s (1.64x); Box64 v0.3.8 could not run it (no number); S23: steady 120 FPS (owner, 2026-12-10, power saving off, also at 2x speed) = the 120 Hz vsync cap; the earlier 60 was Samsung power saving (T23); uncapped not measured |
 
 ## Deliberate deviations
 - **Phase 1 `spike_tri.x86_64` SDL linking**: Linked Debian bookworm static `libSDL2.a` against dynamic `Libs.private` backend `.so`s (`libX11`, `libwayland-*`, `libasound`, `libpulse*`, `libdrm`, `libgbm`, `libxkbcommon`, `libdecor-0`, `libsamplerate`, `libdbus-1`) in `build/x86-root` with `dlopen` interception (`SDL_DYNAMIC_API="libSDL2_wz_dynapi_virtual"` unset inside `__wz_sdl_dynapi_entry`) and dead backend auto-stubs (`src/imports.c`). On target ARM64/Android only `libSDL2`, `libGLESv3`/`libEGL`, `libm`, `libdl`, `libc` are needed.
 - **`check_estack.py` in static `libSDL2.a` (spike)**: 4,653 OK, 9 NORETURN, 0 CONFLICT, 2 `FAIL` in static SDL backend functions (`0x16a1f0 = spa_pod_builder_add`, `0x1b5190 = SDL_EVDEV_Poll`, both uncalled due to `SDL_DYNAMIC_API`).
 
 ## Open items
-- Uncapped device FPS (T23): make the toggle kill `:game` and log the applied swap interval, then re-measure.
+- Uncapped device FPS: make the VSync toggle kill `:game` and log the applied swap interval, then re-measure (60 FPS cap solved: power saving, T23).
 - Controls feedback: pinch, twist, three-finger pitch; pan speed k=0.5.
 - Campaign videos: need `sequences.wz` (not in Debian's data package).
 - Box64 comparison: Box64 master on Linux or an Android Box64 build on the phone, only if the owner wants it.

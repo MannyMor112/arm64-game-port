@@ -26,7 +26,7 @@ Then bump the version in SKILL.md frontmatter and add a CHANGELOG entry (what ch
 - A new agent should be able to start Phase 0 from SKILL.md and 01 alone.
 
 ## 4. Known improvement backlog (priority order, updated in v0.7 after run 4, Warzone 2100)
-1. Device FPS method: uncapped run (vsync off, verified in the game's own log; T23) on a fixed scene, warm, repeated;
+1. Device FPS method: power saving off (T23), then an uncapped run (vsync off, verified in the game's own log) on a fixed scene, warm, repeated;
    then a Box64-on-Android comparison of the same scene if the owner wants "faster than emulation" on the phone.
 2. Generalize the 3D seam into the skill's `scripts/`: `gen_sdl_dynapi.py` + `gen_gl_thunks.py` + `src/sdl_dynapi.c`
    + `src/gl_thunks.c` as a reusable kit (today they live in `projects/warzone2100/`, constants in `wzconf.py`).

@@ -337,8 +337,12 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   emulated (`BOX64_EMULATED_LIBS`).
 - **T22. Stage A layout assumption copied from the previous game** (v0.7, WZ): `stage_a_df.py` assumed 16-byte
   `.plt.got` stubs; WZ (PIE, `-z now`) has 8-byte ones. Read every stride from the section headers / first stub bytes.
-- **T23. A settings toggle that did not reach the game** (v0.7, WZ build 6, device-run, cause open): the launcher edited
-  `vsync=` in the game's config, the owner still saw 60 FPS. Suspects not yet separated: the `:game` process was still
-  alive (Play resumed it without re-reading the config; the game also rewrites its config on exit), or the vendor
-  caps the frame rate. A toggle must (1) kill the game process when a setting changes, (2) have the game log the value
-  it applied, so the owner's log answers the question in one round.
+- **T23. Device frame rate stuck at 60: the phone's power saving mode, not the port** (v0.7, WZ build 6, device-run;
+  cause found 2026-12-10): the owner saw 60 FPS after both the 120 Hz display-mode request and a launcher VSync toggle.
+  With Samsung power saving off, the same build ran at a steady 120 FPS, also at 2x game speed with fast camera moves.
+  Samsung power saving limits the panel to 60 Hz, and Android may override `preferredDisplayModeId` for battery or
+  thermal reasons. Steady 120 = the 120 Hz vsync cap, so the VSync-off path is still unverified. Rules: (1) before
+  debugging a frame cap, ask the owner to turn off power saving / adaptive-refresh limits and to report the panel
+  setting; (2) log the display mode the system actually granted (`Display.getMode()` after the request, and the refresh
+  rate on every change), not only the one requested; (3) a game setting toggled in a launcher must still kill the game
+  process and have the game log the value it applied.

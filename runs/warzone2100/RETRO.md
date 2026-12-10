@@ -14,7 +14,7 @@ lockstep simulation with replays. No Android port exists.
   game; camera stays on the map after the build 6 cursor fix ("works great now with the camera and all").
 - Benchmarked (ARM64 Linux, Neoverse-N1, g6_replay, PASS required, 3 runs each): recompiled 43.5 s CPU vs shipped
   binary under qemu-x86_64 71.3 s (1.64x less CPU). Box64 v0.3.8 could not run the game here: no number.
-- Not reached: uncapped device FPS (launcher VSync toggle had no visible effect, T23); campaign videos (data not in
+- Device FPS: steady 120 (the 120 Hz cap) with power saving off, also at 2x speed; the earlier 60 was power saving (T23). Not reached: uncapped device FPS; campaign videos (data not in
   the APK); feedback on pinch/twist/three-finger gestures.
 - Time: ~19 h wall clock including a session restart. Top 3: (1) full lift of 8 chunks, ~4.5 h on 2 cores; (2) device
   rounds, 6 builds (~3 h of the owner's time), 4 of them for problems a checklist would have caught; (3) Box64
@@ -38,7 +38,7 @@ lockstep simulation with replays. No Android port exists.
 | float32 parsed as int16 in my analysis | new class T20 + tool | 06, `scripts/wav_level.py` |
 | Box64 attempt with no result | new class T21 + rule 18 | 06, 04, `scripts/bench_engines.sh` |
 | `.plt.got` stride copied from DF | new class T22 | 06 |
-| VSync toggle had no effect on the device | open class T23 | 06, 11 s7 |
+| Device stuck at 60 FPS: Samsung power saving (found 2026-12-10; 120 with it off) | class T23 | 06, 07, 11 s7 |
 | Lockstep hash logs + replays as G6 | procedure | 04 |
 | Private release delivery | tool | `scripts/deliver_private_release.sh`, 07 s12e |
 

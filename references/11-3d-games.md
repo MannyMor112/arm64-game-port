@@ -100,9 +100,10 @@ parameter classes. `SDL_GL_GetProcAddress` / `eglGetProcAddress` are wrapped: th
   cursor in the view centre (A31). Add a Bluetooth gamepad path if the game supports controllers *(unproven)*.
 - Audio: OpenAL games -> openal-soft for bionic with the OpenSL backend forced (A26); WZ sound device-run.
 - Display rate: request the panel's fastest mode (`WindowManager.LayoutParams.preferredDisplayModeId`) so vsync caps at
-  120 Hz instead of 60 *(built; device effect not confirmed: the owner still saw 60)*. A launcher toggle that edits the
-  game's config did not change the cap on the device (open; leading suspects in 10 section E). Do not quote a device
-  FPS as performance while it sits on a cap.
+  120 Hz instead of 60 (device-run, WZ: steady 120 FPS on the S23, at 2x game speed with fast camera moves, **with power
+  saving off**; with Samsung power saving on, the panel stays at 60 Hz whatever the app asks - T23). Ask the owner about
+  power saving first. A steady 120 is still the cap: it shows the frame time stays under 8.3 ms in that scene, not
+  the headroom. Uncapped FPS needs a verified VSync-off run *(unproven)*.
 - Campaign videos/cutscenes: check which data packages the distribution splits them into (Debian WZ: `sequences.wz` is
   not in `warzone2100-data`); say so up front instead of letting the owner discover the gap.
 

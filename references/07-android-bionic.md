@@ -256,8 +256,10 @@ What the owner's runs found, in order, and what to do from the first device buil
   - a Log viewer showing head + tail of the log with Copy/Share, and "Previous log" (the game rotates its log).
 - Libraries with Android-specific behaviour behind a normal API (PhysFS argv0 as `PHYSFS_AndroidInit*`, A27;
   openal-soft backends, A26): read their Android `#ifdef`s before linking them for an app.
-- Display: `preferredDisplayModeId` = the fastest mode at the current resolution (log requested/previous Hz). Settings
-  that the game reads at start need the game process restarted (T23).
+- Display: `preferredDisplayModeId` = the fastest mode at the current resolution (log requested/previous Hz and the
+  mode actually granted). Device-run on WZ: 120 FPS on the S23, but only with power saving off - Samsung power saving
+  caps the panel at 60 Hz (T23); ask the owner about it before chasing a 60 FPS cap. Settings that the game reads at
+  start need the game process restarted.
 - Owner feedback loop that worked: one step per message, the build tag + sha256 in the message, the owner sends the
   Log -> Share text or a screenshot, the agent logs it in the DEVLOG with `device-run` before changing anything.
 

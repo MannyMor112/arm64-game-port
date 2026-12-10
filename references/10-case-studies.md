@@ -168,9 +168,9 @@ videos (`sequences.wz`) are a separate download and were not included. No Androi
 | G6 replay, recompiled ARM64, Neoverse-N1 | 43.5 s CPU (3 runs: 43.5, 43.6, 43.4), all PASS, max RSS 154 MB |
 | Same replay, shipped x86 binary under qemu-x86_64 7.2 | 71.3 s CPU (3 runs: 71.5, 71.3, 71.3), all PASS (1.64x the recompiled CPU time) |
 | Same replay under Box64 v0.3.8 | did not run (wrapper gaps, then SIGILL in Box64's code); no number (T21) |
-| S23 frame rate | 60 FPS from WZ's counter, at the vsync cap; uncapped not measured (T23) |
+| S23 frame rate | 120 FPS steady (WZ's counter, owner's report, 2026-12-10) with power saving off, also at 2x game speed with fast camera moves; = the 120 Hz vsync cap, so frame time < 8.3 ms there. With power saving on: 60 (T23). Uncapped not measured |
 
-**Open**: uncapped device FPS (T23); pinch/twist/three-finger feel and pan speed; Box64 comparison (on the phone or
+**Open**: uncapped device FPS (VSync-off run verified in the game's log); pinch/twist/three-finger feel and pan speed; Box64 comparison (on the phone or
 with Box64 master); ARM64 apitrace for a full G3D-2; campaign videos (needs `sequences.wz` from the owner's copy);
 the exception path through cleanup-only frames (03 s5).
 

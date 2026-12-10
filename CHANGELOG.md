@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- T23 resolved (Warzone 2100, device-run 2026-12-10): the S23's 60 FPS cap was Samsung power saving, not the port;
+  with it off the same build runs a steady 120 FPS (the 120 Hz vsync cap), also at 2x game speed. 06 T23 rewritten
+  (ask about power saving first; log the display mode actually granted), 07 s12e, 11 s7, 10 E, SKILL.md perf row and
+  rule 18, IMPROVING item 1.
 - Project website (`docs/`, GitHub Pages) explaining the skill and how to install it in Claude Code, Codex, Gemini CLI
   and other agents; README rewritten around a quick start; `AGENTS.md` for agents that open this repository; issue
   templates (bug report, run report); `.github/FUNDING.yml`.
