@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Discoverability: SKILL.md `description` rewritten for search and skill matching, and made valid YAML (the old one
+  had an unquoted `: `, so strict loaders such as the `skills` CLI rejected the skill). The repo is now a Claude Code
+  plugin marketplace (`.claude-plugin/`). Website: descriptive title, Open Graph/Twitter image, schema.org JSON-LD,
+  `llms.txt` for agents; README and site list the plugin and `npx skills add` installs.
 - Run 5 (Alien Arena) reached **device-run** on the Galaxy S23 (2026-12-10, owner report + screen recordings): practice
   matches in 3D with sound and touch. `runs/alien-arena/PROJECT_STATE.md` G9, README and website updated. The RETRO
   lessons are still not folded into SKILL.md/references.

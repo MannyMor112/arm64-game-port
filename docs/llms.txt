@@ -1,0 +1,41 @@
+# arm64-game-port
+
+> An agent skill (SKILL.md) for AI coding agents that ports closed-source x86-64 Linux game binaries (glibc, C/C++) to native ARM64 Linux and Android by static recompilation: x86-64 machine code is lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 with a small runtime and an x86 interpreter fallback, and checked against the original binary with differential gates. It is not an emulator. MIT licensed; the repository contains no game files.
+
+Proven on five games, with verification labels: OpenTTD 15.3 (device-run, Galaxy S23), Chocolate Doom 3.1.1 (functionally tested, 41/41 oracle cases), Dwarf Fortress Classic 53.17 (device-run, 6.59 M instructions), Warzone 2100 4.3.3 (benchmarked, 1.64x less CPU than qemu-x86_64; 3D GLES on the S23), Alien Arena 7.71.3 (device-run, raw X11/GLX + desktop GL).
+
+## Install
+
+- Claude Code (plugin): `/plugin install arm64-game-port --marketplace MannyMor112/arm64-game-port`
+- Claude Code (plain skill): `git clone https://github.com/MannyMor112/arm64-game-port.git ~/.claude/skills/arm64-game-port`
+- OpenAI Codex: `git clone https://github.com/MannyMor112/arm64-game-port.git ~/.agents/skills/arm64-game-port`
+- Gemini CLI: `gemini skills install https://github.com/MannyMor112/arm64-game-port.git`
+- Cursor, Copilot, OpenCode and other agents: `npx skills add MannyMor112/arm64-game-port`
+- Any agent: clone the repository and tell the agent to read SKILL.md in full and follow it, starting with Phase 0.
+
+## Core files
+
+- [SKILL.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/SKILL.md): entry point. Hard rules, the eight gated phases (setup, pilot, lift, build, Linux parity, Android headless, display and input, performance) and the index.
+- [README.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/README.md): overview, results table, quick start.
+- [kit/README.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/kit/README.md): the full reference pipeline (Stage A analysis, chunked lift driver, IR passes, runtime, Android APK shell, toolchain) and which files are per-game.
+- [CONTRIBUTING.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/CONTRIBUTING.md): how a finished run is sent back as a pull request.
+
+## References
+
+- [01 Setup and decisions](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/01-setup-and-decisions.md)
+- [02 Lifting and passes](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/02-lifting-and-passes.md)
+- [03 Build, link and runtime](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/03-build-link-runtime.md)
+- [04 Verification gates](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/04-verification-gates.md)
+- [05 Debugging playbook](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/05-debugging-playbook.md)
+- [06 Bug classes](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/06-bug-classes.md): 110+ defect classes with symptom, cause, detection and fix.
+- [07 Android and bionic](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/07-android-bionic.md)
+- [08 Threads, display and input](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/08-threads-display-input.md)
+- [10 Case studies](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/10-case-studies.md)
+- [11 3D games](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/11-3d-games.md)
+- [12 Sessions and escalation](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/12-sessions-and-escalation.md)
+
+## Optional
+
+- [CHANGELOG.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/CHANGELOG.md)
+- [NOTICE.md](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/NOTICE.md): no game content; third-party licenses.
+- [Run records](https://github.com/MannyMor112/arm64-game-port/tree/main/runs)

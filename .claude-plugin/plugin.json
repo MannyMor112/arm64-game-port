@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "arm64-game-port",
+  "description": "Agent skill: port closed-source x86-64 Linux games to native ARM64 Linux and Android by static recompilation (LLVM lifting, x86 interpreter fallback, differential gates). Not an emulator.",
+  "author": {
+    "name": "MannyMor112",
+    "url": "https://github.com/MannyMor112"
+  },
+  "homepage": "https://mannymor112.github.io/arm64-game-port/",
+  "repository": "https://github.com/MannyMor112/arm64-game-port",
+  "license": "MIT",
+  "keywords": ["arm64", "aarch64", "android", "x86-64", "static-recompilation", "binary-translation", "llvm", "game-porting"],
+  "skills": ["./"]
+}

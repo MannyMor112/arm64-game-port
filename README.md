@@ -61,8 +61,15 @@ support load it automatically when you ask them to port, lift or recompile an x8
 <details open>
 <summary><b>Claude Code</b></summary>
 
+Install it as a plugin from inside Claude Code (updates with `/plugin update`):
+```
+/plugin install arm64-game-port --marketplace MannyMor112/arm64-game-port
+```
+On Claude Code older than 2.1.275, run `/plugin marketplace add MannyMor112/arm64-game-port` first, then
+`/plugin install arm64-game-port@arm64-game-port`.
+
+Or clone it as a plain personal skill:
 ```bash
-# personal skill, available in every project
 git clone https://github.com/MannyMor112/arm64-game-port.git \
   ~/.claude/skills/arm64-game-port
 ```
@@ -90,7 +97,16 @@ Add `--scope workspace` for the current project only, then run `/skills reload`.
 </details>
 
 <details>
-<summary><b>Cursor, Copilot, Aider, OpenHands or any other agent</b></summary>
+<summary><b>Cursor, Copilot, OpenCode, Cline and other agents (skills CLI)</b></summary>
+
+The open [`skills`](https://skills.sh) CLI installs it into the agents you pick:
+```bash
+npx skills add MannyMor112/arm64-game-port
+```
+</details>
+
+<details>
+<summary><b>Any other agent</b></summary>
 
 ```bash
 git clone https://github.com/MannyMor112/arm64-game-port.git
