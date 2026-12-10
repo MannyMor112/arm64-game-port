@@ -3,11 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>arm64-game-port</title>
-<meta name="description" content="An agent skill that statically recompiles closed-source x86-64 Linux game binaries to ARM64 Linux and Android: LLVM lifting, an x86 interpreter fallback and differential gates against the original binary.">
+<title>arm64-game-port · AI agent skill to port x86-64 Linux games to ARM64 &amp; Android</title>
+<meta name="description" content="arm64-game-port is an agent skill for Claude Code, Codex, Gemini CLI and other AI coding agents that ports closed-source x86-64 Linux games to native ARM64 Linux and Android by static recompilation: LLVM lifting, an x86 interpreter fallback and differential gates against the original binary.">
 <meta property="og:title" content="arm64-game-port: x86-64 games on ARM64 and Android">
 <meta property="og:description" content="Give your AI coding agent a proven procedure for porting shipped x86-64 Linux games to ARM64 and Android by static recompilation. Not an emulator.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://mannymor112.github.io/arm64-game-port/">
+<meta property="og:site_name" content="arm64-game-port">
+<meta property="og:image" content="https://mannymor112.github.io/arm64-game-port/assets/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="arm64-game-port: port x86-64 Linux games to ARM64 and Android. An AI agent skill for static recompilation.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="arm64-game-port: x86-64 games on ARM64 and Android">
+<meta name="twitter:description" content="An AI agent skill that ports closed x86-64 Linux games to ARM64 and Android by static recompilation. Not an emulator.">
+<meta name="twitter:image" content="https://mannymor112.github.io/arm64-game-port/assets/og.png">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "arm64-game-port", "alternateName": "x86-64 to ARM64 game recompilation skill", "description": "Agent skill that ports closed-source x86-64 Linux game binaries to native ARM64 Linux and Android by static recompilation (LLVM IR lifting, an x86 interpreter fallback and differential verification gates). Installs in Claude Code, OpenAI Codex, Gemini CLI and other AI coding agents.", "url": "https://mannymor112.github.io/arm64-game-port/", "codeRepository": "https://github.com/MannyMor112/arm64-game-port", "programmingLanguage": ["Python", "C", "LLVM IR", "Shell"], "runtimePlatform": ["Linux", "Android"], "license": "https://opensource.org/licenses/MIT", "image": "https://mannymor112.github.io/arm64-game-port/assets/og.png", "keywords": "agent skill, Claude Code skill, Codex skill, Gemini CLI skill, SKILL.md, static recompilation, binary translation, x86-64 to ARM64, aarch64, Android game porting, LLVM lifting", "author": {"@type": "Person", "name": "MannyMor112", "url": "https://github.com/MannyMor112"}}</script>
 <meta name="theme-color" content="#0b1012">
 <meta name="google-site-verification" content="_e-d7s40MUo1KBW82VEAXitOgRUI7sblhGYrx0wlrVI">
 <link rel="canonical" href="https://mannymor112.github.io/arm64-game-port/">
@@ -377,10 +389,12 @@ footer a{color:var(--muted)}
     </div>
 
     <div class="panel" role="tabpanel" id="p-claude" aria-labelledby="t-claude">
-      <p>Install as a personal skill, available in every project:</p>
+      <p>Install it as a plugin from inside Claude Code. It stays up to date through <code>/plugin update</code>:</p>
+      <div class="code"><span class="lbl">claude code</span><pre>/plugin install arm64-game-port --marketplace MannyMor112/arm64-game-port</pre><button class="copy" aria-label="Copy"></button></div>
+      <p>On Claude Code older than 2.1.275, run <code>/plugin marketplace add MannyMor112/arm64-game-port</code> first, then <code>/plugin install arm64-game-port@arm64-game-port</code>. Or clone it as a plain personal skill:</p>
       <div class="code"><span class="lbl">bash</span><pre>git clone https://github.com/MannyMor112/arm64-game-port.git \
   ~/.claude/skills/arm64-game-port</pre><button class="copy" aria-label="Copy"></button></div>
-      <p>Or only for one project: clone into <code>.claude/skills/arm64-game-port</code> inside it. Claude Code picks the skill up when you ask it to port, lift or recompile an x86-64 binary.</p>
+      <p>Claude Code picks the skill up when you ask it to port, lift or recompile an x86-64 binary.</p>
     </div>
 
     <div class="panel" role="tabpanel" id="p-codex" aria-labelledby="t-codex" hidden>
@@ -397,7 +411,9 @@ footer a{color:var(--muted)}
     </div>
 
     <div class="panel" role="tabpanel" id="p-other" aria-labelledby="t-other" hidden>
-      <p>Cursor, GitHub Copilot, Aider, OpenHands or your own harness: clone the skill next to your project and tell the agent where it is.</p>
+      <p>The open <a href="https://skills.sh">skills</a> CLI installs it into Cursor, GitHub Copilot, OpenCode, Cline and dozens of other agents, and asks which ones:</p>
+      <div class="code"><span class="lbl">bash</span><pre>npx skills add MannyMor112/arm64-game-port</pre><button class="copy" aria-label="Copy"></button></div>
+      <p>No skill support in your agent? Clone the skill next to your project and tell the agent where it is:</p>
       <div class="code"><span class="lbl">bash</span><pre>git clone https://github.com/MannyMor112/arm64-game-port.git</pre><button class="copy" aria-label="Copy"></button></div>
       <div class="code wrapc"><span class="lbl">prompt</span><pre>Read arm64-game-port/SKILL.md in full and follow it as your procedure. Start with Phase 0 and the references it lists. Keep DEVLOG.md and PROJECT_STATE.md as it describes.</pre><button class="copy" aria-label="Copy"></button></div>
       <p>VS Code with Copilot agent mode also reads skills from <code>.agents/skills/</code> and <code>.claude/skills/</code> in the workspace.</p>

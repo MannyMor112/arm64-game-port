@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "arm64-game-port",
+  "owner": {
+    "name": "MannyMor112",
+    "url": "https://github.com/MannyMor112"
+  },
+  "metadata": {
+    "description": "Static x86-64 to ARM64 / Android game recompilation skill for AI coding agents."
+  },
+  "plugins": [
+    {
+      "name": "arm64-game-port",
+      "source": "./",
+      "description": "Port closed-source x86-64 Linux games to native ARM64 Linux and Android by static recompilation. Not an emulator.",
+      "category": "development",
+      "homepage": "https://mannymor112.github.io/arm64-game-port/"
+    }
+  ]
+}
