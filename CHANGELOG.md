@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Run 5 (Alien Arena) reached **device-run** on the Galaxy S23 (2026-12-10, owner report + screen recordings): practice
+  matches in 3D with sound and touch. `runs/alien-arena/PROJECT_STATE.md` G9, README and website updated. The RETRO
+  lessons are still not folded into SKILL.md/references.
 - Adapted from Apple's Game Porting Toolkit agent skills (`apple/game-porting-toolkit`, Apache-2.0; ideas rewritten,
   no text copied). Not yet used in a run, so it is marked unproven: new `references/12-sessions-and-escalation.md`
   (session start protocol, gate-tagged `STUB(G<n>)`/`HARDCODED(G<n>)` markers, a budget of 5 hypotheses before

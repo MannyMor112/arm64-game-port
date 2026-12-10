@@ -49,7 +49,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 2 | Chocolate Doom 3.1.1 | Stripped PIE, PIC jump tables, audio thread | **functionally tested**: 41/41 oracle cases; plays in-app on the S23 |
 | 3 | Dwarf Fortress Classic 53.17 | 34 MB C++, 6.59 M instructions, lifted x86 libstdc++ | **device-run**: fortress + adventure mode on the S23 |
 | 4 | Warzone 2100 4.3.3 | First 3D game: static SDL2 seam, GLES3 thunks, C++ exceptions | **benchmarked**: 1.64× less CPU than qemu emulation; plays in 3D on the S23 with sound and touch |
-| 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **functionally tested** on ARM64 Linux (3D + sound); device bring-up in progress |
+| 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 

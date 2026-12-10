@@ -1,6 +1,6 @@
 # PROJECT_STATE: Alien Arena 7.71.3 -> ARM64 Linux -> Android (Galaxy S23)
 
-Skill version used: 0.7. Updated: 2026-12-10 09:10 UTC. Run 5 of the skill: first game with **raw X11/GLX + desktop
+Skill version used: 0.7. Updated: 2026-12-10 16:45 UTC. Run 5 of the skill: first game with **raw X11/GLX + desktop
 OpenGL 1.x/2.x (GLSL 1.20 with fixed-function built-ins)**, i.e. the "avoid / unproven" column of references/11.
 
 **Ground rule (AGENTS.md rule 1): port the shipped binary (`originals/extracted/usr/lib/games/alien-arena/alienarena`),
@@ -42,11 +42,14 @@ never compile Alien Arena source.** Upstream source (`build/upstream/`, Debian o
 | Sound (host) | PASS | functionally tested | menu music via OpenAL wave writer, 9/9.1 s above -50 dBFS |
 | G7 emulated Android (APK) | PASS 2/2 | executed (emulated bionic) | `run_apk_bionic.sh` APK sha256 61ee5622... |
 | G8 device start | PASS (to map load) | device-run | build 1 on S23: init, gl4es on Adreno 740, OpenAL, practice map loads; then FORTIFY abort in `__sprintf_chk` (fixed in build 2) |
-| G9 device play | pending | - | build 2 delivered (aa-apk-build2, sha256 15c23054...) |
+| G9 device play | **PASS** | device-run | owner's S23 (Adreno 740), 2026-12-10: launcher -> menu -> practice match vs bots on dm-deathray; 3D, sound, touch move/look/fire/jump/duck reported working; kills and scoreboard on the recordings (owner's `Screen_Recording_20261210_160009/_162729/_180025`). A weapon-switch rendering bug (gun solid magenta, walls flat white, persists after the switch) seen in the _162729 recording; owner reports it fixed, _180025 recording clean |
 | G10 perf | not measured | - | llvmpipe 5.7 fps is software rendering, not a benchmark |
 
 ## Open items / risks
 - Device: Adreno 740 reports `GL_MAX_VERTEX_UNIFORM_VECTORS` = 256 vs the skinning shader (~250 active vec4s): fits on paper, unverified in play.
-- Touch controls (`TouchLayer.java`) never run (no emulator with video): first contact is on the phone.
+- Touch controls (`TouchLayer.java`): device-run on the S23 (owner report + recordings, 2026-12-10).
+- Weapon-switch rendering bug (magenta weapon / white untextured walls): owner reports fixed; the cause and fix are not
+  recorded in this repository yet. Add them to RETRO.md and fold into 11-3d-games.md s9 when the run's notes come back.
+- Map load takes ~40-55 s on the S23 (recordings); not profiled.
 - Online play: curl offline, master server unreachable by design; LAN not tested.
 - Graphics preset: "Reading /proc/cpuinfo failed" -> PERFORMANCE preset auto-selected (reasonable on a phone).
