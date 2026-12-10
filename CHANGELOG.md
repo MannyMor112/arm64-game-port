@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Project website (`docs/`, GitHub Pages) explaining the skill and how to install it in Claude Code, Codex, Gemini CLI
+  and other agents; README rewritten around a quick start; `AGENTS.md` for agents that open this repository; issue
+  templates (bug report, run report).
+
 ## 0.7.1 (2026-12-10) - standalone public repository
 - Published as its own repository: `kit/` (full reference pipeline snapshot from run 5 + the SDL2 dynapi seam from run 4,
   host paths replaced by environment variables), `kit/toolchain/` (mini_lifter source + setup), `runs/` (RETRO and
