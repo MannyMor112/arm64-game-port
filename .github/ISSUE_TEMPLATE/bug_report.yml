@@ -1,0 +1,35 @@
+name: Bug in the skill, kit or scripts
+description: A rule, gate, script or runtime file in this repository is wrong or misleading.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not attach game binaries, data, lifted IR or APKs.** Short quotes of addresses or symbol names are fine.
+  - type: input
+    id: where
+    attributes:
+      label: File or rule
+      description: e.g. `kit/scripts/pass_jt.py`, SKILL.md rule 13, bug class L21
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Symptom, the command you ran, and the output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: env
+    attributes:
+      label: Host, target and skill version
+      placeholder: ARM64 Linux host, Android 14 device, skill v0.7.1
+  - type: input
+    id: game
+    attributes:
+      label: Game / binary (name and version only)

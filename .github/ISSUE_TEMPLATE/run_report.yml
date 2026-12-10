@@ -1,0 +1,36 @@
+name: Run report (no time for a PR)
+description: You ran the skill on a game. Share the outcome even if you cannot open a pull request yet.
+labels: [run-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A pull request with `runs/<game>/` is best (see CONTRIBUTING.md). If you cannot do that, this form still helps. **No game files, ever.**
+  - type: input
+    id: game
+    attributes:
+      label: Game / binary
+      placeholder: name, version, distro package
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host and target
+      placeholder: x86-64 Ubuntu host via qemu-user; Pixel 8
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Furthest point reached, with labels
+      description: built / linked / executed (qemu-user) / functionally tested / device-run / benchmarked
+    validations:
+      required: true
+  - type: textarea
+    id: sinks
+    attributes:
+      label: Top time sinks and surprises
+      description: New bug classes, gates that let a bug through, scripts you had to change.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and model used (optional)

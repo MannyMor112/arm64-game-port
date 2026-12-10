@@ -1,39 +1,179 @@
-# Static x86-64 → ARM64 game recompilation: an agent skill
+<div align="center">
 
-A **skill for AI coding agents** (and the humans directing them) that ports a shipped, closed-source **x86-64 Linux
-game binary** to **ARM64 Linux and Android** by *static recompilation*: the machine code is lifted to LLVM IR,
-repaired by a chain of passes, and compiled for AArch64. It is not an emulator. Unknown code paths fall back to an
-x86 interpreter, and every step is checked by differential gates against the original binary.
+<img src="docs/assets/logo.svg" width="88" height="88" alt="">
 
-The skill was written by doing it, and every rule in it comes from a real run:
+# x86-64 → ARM64 Game Recompilation Skill
 
-| Run | Game | Furthest point reached (labels as in the skill) |
+**An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
+Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
+
+[![Skill version](https://img.shields.io/badge/skill-v0.7.1-0d9488)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Games ported](https://img.shields.io/badge/games%20ported-5-success)](runs/)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+
+[**Website**](https://mannymor112.github.io/x86-arm64-game-recomp-skill/) ·
+[**Quick start**](#quick-start) ·
+[**SKILL.md**](SKILL.md) ·
+[**Results**](#results) ·
+[**Contributing**](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## Why this exists
+
+ARM64 machines and phones are everywhere, but many games only ship as x86-64 Linux binaries with no source.
+Emulators such as qemu or Box64 translate at run time and pay for it on every frame. This skill gives an AI coding
+agent a **tested, gated procedure** to translate the game once, ahead of time, into native AArch64 code, and to
+**prove** that the result behaves like the original.
+
+- **Static recompilation:** machine code → LLVM IR → a chain of IR repair passes → AArch64, plus a small runtime
+  (loader, indirect-jump resolver, x86 → AAPCS64 adapters, fair lifted-code lock).
+- **Safe fallback:** code paths the lift missed go to a built-in x86 interpreter, never to a crash.
+- **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
+  shipped x86 binary before the agent may move on.
+- **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
+- **Accumulated experience:** 19 hard rules, 8 gated phases and 110+ catalogued bug classes with detection and fix
+  scripts, all taken from real runs.
+
+## Results
+
+Every rule in the skill comes from porting a real game. Each result carries a
+[verification label](#verification-labels). Device results come only from a human's own run on the phone.
+
+| # | Game | What made it hard | Furthest point reached |
+|---|---|---|---|
+| 1 | OpenTTD 15.3 | First whole-binary lift, Android process model | **device-run** on a Galaxy S23 (video + touch) |
+| 2 | Chocolate Doom 3.1.1 | Stripped PIE, PIC jump tables, audio thread | **functionally tested**: 41/41 oracle cases; plays in-app on the S23 |
+| 3 | Dwarf Fortress Classic 53.17 | 34 MB C++, 6.59 M instructions, lifted x86 libstdc++ | **device-run**: fortress + adventure mode on the S23 |
+| 4 | Warzone 2100 4.3.3 | First 3D game: static SDL2 seam, GLES3 thunks, C++ exceptions | **benchmarked**: 1.64× less CPU than qemu emulation; plays in 3D on the S23 with sound and touch |
+| 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **functionally tested** on ARM64 Linux (3D + sound); device bring-up in progress |
+
+Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
+
+## Quick start
+
+`SKILL.md` carries standard skill frontmatter (`name: static-x86-to-arm64-recompilation`), so agents with skill
+support load it automatically when you ask them to port, lift or recompile an x86-64 binary.
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+```bash
+# personal skill, available in every project
+git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git \
+  ~/.claude/skills/static-x86-to-arm64-recompilation
+```
+For a single project, clone into `.claude/skills/static-x86-to-arm64-recompilation` inside it instead.
+</details>
+
+<details>
+<summary><b>OpenAI Codex</b></summary>
+
+```bash
+git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git \
+  ~/.agents/skills/static-x86-to-arm64-recompilation
+```
+For a single repository, clone into `.agents/skills/static-x86-to-arm64-recompilation` at its root. Restart Codex
+afterwards.
+</details>
+
+<details>
+<summary><b>Gemini CLI</b></summary>
+
+```bash
+gemini skills install https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git
+```
+Add `--scope workspace` for the current project only, then run `/skills reload`.
+</details>
+
+<details>
+<summary><b>Cursor, Copilot, Aider, OpenHands or any other agent</b></summary>
+
+```bash
+git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git recomp-skill
+```
+Then tell the agent:
+> Read `recomp-skill/SKILL.md` in full and follow it as your procedure. Start with Phase 0 and the references it
+> lists. Keep `DEVLOG.md` and `PROJECT_STATE.md` as it describes.
+
+VS Code with Copilot agent mode also reads skills from `.agents/skills/` and `.claude/skills/` in the workspace.
+</details>
+
+### Start a run
+
+> Use the static x86-to-ARM64 recompilation skill to port the game in `./originals/` (my own legal copy) to ARM64
+> Linux first, then to an Android APK. Set up the toolchain from `kit/toolchain`, copy `kit/` into this project, and
+> follow the phases and gates in SKILL.md. Label every result, log evidence in DEVLOG.md, and stop at each gate to
+> show me the result. When the run ends, write RETRO.md and prepare a pull request back to the skill repository.
+
+**You need:** your own lawful copy of a glibc x86-64 Linux game (C or C++); a Linux host (native ARM64 is fastest,
+x86-64 works through qemu-user) with tens of GB of free disk for large games; and, for Android, a device you can
+install test builds on. The toolchain (LLVM 14, RetDec v5, qemu-user, Android NDK r27c) is set up by
+[`kit/toolchain/`](kit/toolchain/TOOLCHAIN.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[x86-64 ELF<br/>shipped binary] --> B[Stage A<br/>function map, jump tables, imports]
+    B --> C[Decoder lift<br/>RetDec → LLVM IR, chunked]
+    C --> D[Pass chain<br/>CF repair, jt, TLS, EH, x87]
+    D --> E[AArch64 build<br/>+ runtime + interpreter]
+    E --> F[ARM64 Linux]
+    E --> G[Android APK]
+    A -. qemu-user reference .-> H{{Differential gates}}
+    F --> H
+    G --> H
+```
+
+| Phase | Do | Gate |
 |---|---|---|
-| 1 | OpenTTD 15.3 | device-run on a Galaxy S23 (video + touch) |
-| 2 | Chocolate Doom 3.1.1 | 41/41 differential oracle cases; in-app play on the S23 |
-| 3 | Dwarf Fortress Classic 53.17 (34 MB C++) | played on the S23 (fortress + adventure mode) |
-| 4 | Warzone 2100 4.3.3 (first 3D, GLES3) | plays in 3D on the S23 with sound and touch; 1.64x less CPU than qemu emulation |
-| 5 | Alien Arena 7.71.3 (raw X11/GLX + desktop GL) | ARM64 Linux 3D + sound functionally tested; device bring-up in progress |
+| 0. Setup | Host inventory, binary with hashes, Stage A analysis, up-front decisions | Decisions written in PROJECT_STATE |
+| 1. Pilot | Whole pipeline on a tiny binary with a perfect oracle | Byte-identical pilot output |
+| 2. Lift | Decoder lift (chunked when big), pass chain, resolver, data image, TLS | Every chunk `llvm-as` clean; full coverage |
+| 3. Build + runtime | Compile per chunk, link with a safe layout, runtime maps the image | 0 undefined; reaches lifted `main` |
+| 4. Linux parity | Crash by crash, then the differential ladder | `-h` → debug logs → configs → savegames |
+| 5. Android headless | NDK build, bionic shims, process model, emulated bionic rig, CI | Bionic parity in CI; device log |
+| 6. Display + input | SDLActivity or frame sharing, GLES via EGL, touch layouts | Frames and usable input on device |
+| 7. Perf + polish | Profile, remove redundant work, compare with emulation honestly | Measured numbers with method |
 
-Details and evidence are in [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
+Full procedure and the 19 hard rules: [`SKILL.md`](SKILL.md).
 
-## Using it
-1. Point your agent at [`SKILL.md`](SKILL.md) (it has the frontmatter that agent skill loaders expect). If your
-   agent uses skill folders, copy or symlink this repository in as a skill.
-2. The agent follows the phases in SKILL.md. Phase 0 tells it what to read first. It copies [`kit/`](kit/README.md)
-   (the full reference pipeline from the latest run) into a new project and swaps the per-game files.
-3. Toolchain: [`kit/toolchain/`](kit/toolchain/) (LLVM 14, RetDec v5 for the decoder-only `mini_lifter`, qemu-user,
-   Android NDK r27c). Native ARM64 Linux hosts are fastest. x86-64 hosts work through qemu.
+### Verification labels
 
-You need the game binary and data yourself, legally. **This repository contains no game files** and must never
-contain any (see [NOTICE.md](NOTICE.md)).
+Claims made while using the skill always carry one of these labels, weakest to strongest. The word "works" is not
+allowed.
 
-## Please contribute back (this is the point)
-The skill improves only when runs feed it. **If you or your agent ran this skill on any binary, successful or not,
-please open a pull request** with what you learned: new bug classes, gates that let a bug through, scripts you had to
-generalize, and a `runs/<game>/` record. [CONTRIBUTING.md](CONTRIBUTING.md) explains exactly what to send. Maintainers
-review every PR before merging.
+`built` → `linked` → `executed (qemu-user)` → `functionally tested` → `device-run` → `benchmarked`
 
-## License
-MIT ([LICENSE](LICENSE)) for everything written for this project. Third-party pieces keep their own licenses
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [`SKILL.md`](SKILL.md) | Entry point for agents: rules, phases, gates, index |
+| [`references/`](references/) | Setup, lifting passes, build/runtime, gates, debugging, bug classes, Android, threads/input, 3D |
+| [`kit/`](kit/README.md) | Complete reference pipeline from the latest run: Stage A, lift driver, every IR pass, runtime, Android shell, toolchain |
+| [`scripts/`](scripts/README.md) | Generic gate tools: 3D audit, JNI check, bionic closure, audio level, engine benchmark |
+| [`templates/`](templates/) | `DEVLOG`, `PROJECT_STATE` and `RETRO` templates for a run |
+| [`runs/`](runs/) | Project state and retrospective of every game ported so far |
+| [`docs/`](docs/) | Source of the [project website](https://mannymor112.github.io/x86-arm64-game-recomp-skill/) |
+
+## Contributing: send your run back
+
+The skill improves only when runs feed it. **If you or your agent ran it on any binary, successful or not, please
+open a pull request** with your `runs/<game>/` record and the lessons folded in: new bug classes, gates that let a
+bug through, scripts you had to generalize. [CONTRIBUTING.md](CONTRIBUTING.md) lists exactly what to send, and
+[IMPROVING.md](IMPROVING.md) explains the run → retro → fold-in loop. Bug reports, toolchain fixes, new hosts and a
+Vulkan path are welcome too.
+
+## Legal
+
+**This repository contains no game files and never will:** no binaries, data, lifted IR, generated tables or APKs.
+Use your own lawful copy of a game and respect its license when you distribute anything built from it. See
+[NOTICE.md](NOTICE.md).
+
+Everything written for this project is [MIT licensed](LICENSE). Third-party components keep their own licenses
 ([NOTICE.md](NOTICE.md)).
