@@ -2,7 +2,7 @@
 
 <img src="docs/assets/logo.svg" width="88" height="88" alt="">
 
-# x86-64 → ARM64 Game Recompilation Skill
+# arm64-game-port
 
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
@@ -12,7 +12,7 @@ Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked ag
 [![Games ported](https://img.shields.io/badge/games%20ported-5-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
-[**Website**](https://mannymor112.github.io/x86-arm64-game-recomp-skill/) ·
+[**Website**](https://mannymor112.github.io/arm64-game-port/) ·
 [**Quick start**](#quick-start) ·
 [**SKILL.md**](SKILL.md) ·
 [**Results**](#results) ·
@@ -55,7 +55,7 @@ Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-c
 
 ## Quick start
 
-`SKILL.md` carries standard skill frontmatter (`name: static-x86-to-arm64-recompilation`), so agents with skill
+`SKILL.md` carries standard skill frontmatter (`name: arm64-game-port`), so agents with skill
 support load it automatically when you ask them to port, lift or recompile an x86-64 binary.
 
 <details open>
@@ -63,20 +63,20 @@ support load it automatically when you ask them to port, lift or recompile an x8
 
 ```bash
 # personal skill, available in every project
-git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git \
-  ~/.claude/skills/static-x86-to-arm64-recompilation
+git clone https://github.com/MannyMor112/arm64-game-port.git \
+  ~/.claude/skills/arm64-game-port
 ```
-For a single project, clone into `.claude/skills/static-x86-to-arm64-recompilation` inside it instead.
+For a single project, clone into `.claude/skills/arm64-game-port` inside it instead.
 </details>
 
 <details>
 <summary><b>OpenAI Codex</b></summary>
 
 ```bash
-git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git \
-  ~/.agents/skills/static-x86-to-arm64-recompilation
+git clone https://github.com/MannyMor112/arm64-game-port.git \
+  ~/.agents/skills/arm64-game-port
 ```
-For a single repository, clone into `.agents/skills/static-x86-to-arm64-recompilation` at its root. Restart Codex
+For a single repository, clone into `.agents/skills/arm64-game-port` at its root. Restart Codex
 afterwards.
 </details>
 
@@ -84,7 +84,7 @@ afterwards.
 <summary><b>Gemini CLI</b></summary>
 
 ```bash
-gemini skills install https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git
+gemini skills install https://github.com/MannyMor112/arm64-game-port.git
 ```
 Add `--scope workspace` for the current project only, then run `/skills reload`.
 </details>
@@ -93,10 +93,10 @@ Add `--scope workspace` for the current project only, then run `/skills reload`.
 <summary><b>Cursor, Copilot, Aider, OpenHands or any other agent</b></summary>
 
 ```bash
-git clone https://github.com/MannyMor112/x86-arm64-game-recomp-skill.git recomp-skill
+git clone https://github.com/MannyMor112/arm64-game-port.git
 ```
 Then tell the agent:
-> Read `recomp-skill/SKILL.md` in full and follow it as your procedure. Start with Phase 0 and the references it
+> Read `arm64-game-port/SKILL.md` in full and follow it as your procedure. Start with Phase 0 and the references it
 > lists. Keep `DEVLOG.md` and `PROJECT_STATE.md` as it describes.
 
 VS Code with Copilot agent mode also reads skills from `.agents/skills/` and `.claude/skills/` in the workspace.
@@ -104,7 +104,7 @@ VS Code with Copilot agent mode also reads skills from `.agents/skills/` and `.c
 
 ### Start a run
 
-> Use the static x86-to-ARM64 recompilation skill to port the game in `./originals/` (my own legal copy) to ARM64
+> Use the arm64-game-port skill to port the game in `./originals/` (my own legal copy) to ARM64
 > Linux first, then to an Android APK. Set up the toolchain from `kit/toolchain`, copy `kit/` into this project, and
 > follow the phases and gates in SKILL.md. Label every result, log evidence in DEVLOG.md, and stop at each gate to
 > show me the result. When the run ends, write RETRO.md and prepare a pull request back to the skill repository.
@@ -159,7 +159,7 @@ allowed.
 | [`scripts/`](scripts/README.md) | Generic gate tools: 3D audit, JNI check, bionic closure, audio level, engine benchmark |
 | [`templates/`](templates/) | `DEVLOG`, `PROJECT_STATE` and `RETRO` templates for a run |
 | [`runs/`](runs/) | Project state and retrospective of every game ported so far |
-| [`docs/`](docs/) | Source of the [project website](https://mannymor112.github.io/x86-arm64-game-recomp-skill/) |
+| [`docs/`](docs/) | Source of the [project website](https://mannymor112.github.io/arm64-game-port/) |
 
 ## Contributing: send your run back
 

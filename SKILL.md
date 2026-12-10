@@ -1,5 +1,5 @@
 ---
-name: static-x86-to-arm64-recompilation
+name: arm64-game-port
 description: Procedure, gates and bug-class catalog for statically recompiling a closed x86-64 Linux game binary (glibc, C/C++) to AArch64 through an LLVM-IR lifter, with an x86 interpreter fallback, a differential harness, and an Android (bionic) APK as the delivery target. Use when asked to port, lift, recompile or run an x86-64 Linux binary on ARM64 / Android without its source. Version 0.7.1, derived from OpenTTD 15.3 -> Galaxy S23, Chocolate Doom 3.1.1 (Linux parity, CI emulated-Android gate, in-app play on the S23), Dwarf Fortress Classic 53.17 (34 MB C++ ET_EXEC + library, chunked lift, lifted x86 libstdc++, played on the S23 as an exec'd process), Warzone 2100 4.3.3 (first 3D game: static SDL2 via its dynamic-API seam, GLES3 through generated Khronos thunks, C++ exceptions, played in-app on the S23 with touch controls and sound), and the dfrotz pilot.
 ---
 

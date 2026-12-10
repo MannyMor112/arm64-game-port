@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Contributing guide
-    url: https://github.com/MannyMor112/x86-arm64-game-recomp-skill/blob/main/CONTRIBUTING.md
+    url: https://github.com/MannyMor112/arm64-game-port/blob/main/CONTRIBUTING.md
     about: How to send a run back as a pull request.
