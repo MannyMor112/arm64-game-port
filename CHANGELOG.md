@@ -3,7 +3,9 @@
 ## Unreleased
 - Project website (`docs/`, GitHub Pages) explaining the skill and how to install it in Claude Code, Codex, Gemini CLI
   and other agents; README rewritten around a quick start; `AGENTS.md` for agents that open this repository; issue
-  templates (bug report, run report).
+  templates (bug report, run report); `.github/FUNDING.yml`.
+- Renamed the repository to `arm64-game-port` and the skill (`name:` in SKILL.md) to match. Reinstall under the new
+  folder name; old GitHub URLs redirect, the website moved to https://mannymor112.github.io/arm64-game-port/.
 
 ## 0.7.1 (2026-12-10) - standalone public repository
 - Published as its own repository: `kit/` (full reference pipeline snapshot from run 5 + the SDL2 dynapi seam from run 4,
