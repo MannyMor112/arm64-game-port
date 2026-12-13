@@ -84,6 +84,12 @@ startup and Windows-oracle milestone for G2. Emit separate diagnostics for unsup
 targets, and unsupported imports. Diagnostics that stop at a boundary are for development; keep the interpreter
 fallback requirement for the port runtime.
 
+For an i386 CRT, audit the x87 control and status instructions even on paths with no floating-point
+arithmetic. Check the raw IR for missing effects, and keep the guest control word separate from the
+host floating-point environment. Seed the same initial control word in the reference and the lift.
+A load/store round trip verifies control-word storage and leaves x87 arithmetic and exception
+delivery as separate gates.
+
 For 3D, inspect which renderer is selected at runtime. A D3D import can be an optional backend, and a Windows OpenGL
 path still needs Win32/WGL adaptation. Inventory the real window/input/audio APIs and the graphics interface before
 choosing a bridge. For Direct3D, build a standalone device-creation and triangle/present spike first. COM vtable
