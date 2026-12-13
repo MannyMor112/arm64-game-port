@@ -1,0 +1,92 @@
+# 13. Windows PE: intake, ABI pilot, and game gates
+
+The Windows path is in development. Reuse the Linux runs' logging, differential testing, chunking and device gates.
+The PE loader, Win32 boundary, and x86-32 runtime need separate verification.
+
+## 1. Phase 0: pin the actual Windows input
+
+Record the product, edition, build and provenance (owned install, publisher-distributed demo, etc.). Hash the
+installer or source archive and each extracted image. Keep installer code and the actual game EXE/DLLs distinct.
+A demo is a development input; repeat Stage A and the oracle on the retail build before claiming retail parity.
+Keep proprietary inputs and derived outputs out of version control; use an ignored local input directory.
+
+Extract with a format-appropriate tool or install in an isolated Windows environment. Audit the extracted game tree:
+
+```sh
+python3 -m pip install pefile==2024.8.26
+python3 scripts/audit_pe_target.py "$GAME_DIR" > pe-audit.json
+```
+
+Run this from the skill's root directory. The tool parses
+PE metadata without loading guest code. Check its exit status, `errors`, and per-image `warnings`. Compare questionable
+fields with `llvm-readobj --file-headers --sections --coff-imports --coff-basereloc IMAGE`. Use COFF `Machine` together
+with the optional-header format (`I386`/PE32 vs `AMD64`/PE32+); PE32+ alone does not establish AMD64. Inventory the
+entry RVA, executable ranges, preferred bases, relocation types, regular and delay imports by name or ordinal,
+engine DLLs, export forwarders, TLS and exception metadata. The report inventories tables, not loaded dependencies:
+record `LoadLibrary`/`GetProcAddress` modules and symbols separately using the Windows oracle. A missing import table
+or a parser warning is a reason to investigate, especially for launchers and installers.
+
+Select function seeds from entry points, executable export RVAs (exclude forwarders), TLS callbacks, direct call targets
+and relocations pointing to code; validate boundaries before chunking. PE32 generally cannot use the ELF `.eh_frame`
+function-map approach. PE32+ `.pdata` can help where present, but does not cover every leaf function.
+
+## 2. Phase 1: prove the guest address and ABI model
+
+| Concern | PE32 (i386) | PE32+ (AMD64) |
+|---|---|---|
+| Decode, call stack, pointers | 32-bit x86 mode; 4-byte return addresses and guest pointers | 64-bit x86 mode; 8-byte return addresses and guest pointers |
+| Native crossings | Identify `cdecl`, `stdcall`, `thiscall`, `fastcall`, varargs and callbacks; check who cleans the stack and where `this` lives | Microsoft x64: RCX/RDX/R8/R9, positional XMM0–3, 32 bytes of caller shadow space, no SysV red zone |
+| Loader and OS state | `HIGHLOW` relocations, `FS`/TEB, i386 SEH | `DIR64` relocations, `GS`/TEB, Windows `.pdata`/`.xdata` unwind |
+
+The stock `mini_lifter` uses 64-bit mode even in raw mode. A byte such as `0x40` is `inc eax` in i386 and a REX
+prefix in AMD64. Verify the decoder output and return-slot width before adapting the existing passes. For PE32 reserve
+nonoverlapping guest image, stack, heap and thunk ranges that fit guest pointers. Either reserve low host VA with a
+collision check or translate guest addresses at every memory access; the Linux skill's `0x2000000000` guest base
+does not fit. Give native objects opaque guest handles or explicit marshaling; native pointers and vtables do not fit
+guest slots. Decide this before the Android in-app address probe.
+
+Run a small owned or synthetic PE built for the same machine. Pin inputs and compare against independent x86 execution:
+
+1. Decode a mode-sensitive instruction; compare arithmetic, flags used by following instructions, stack arguments,
+   nested calls, and exact SP deltas for caller and callee cleanup.
+2. Map PE sections and zero-fill, apply base relocations, then exercise a relocated data reference and a controlled
+   IAT call. Check explicit import errors; add delay loads and ordinal/forwarder resolution as the target requires.
+3. Pass a guest callback through a native adapter; check register preservation, pointer widths, and stack balance on
+   return. Add thread entry, TLS initialization/callbacks and exception/unwind cases when the target uses them.
+4. Link AArch64 and rerun the same cases. Missing imports, unhandled instructions, and unresolved guest targets must
+   be observable. A native function test does not pass the PE loader/startup gate.
+
+## 3. Game startup and graphics
+
+Capture the pinned original on Windows as the primary oracle (or on a pinned Wine build after checking that the
+reference case agrees with Windows). Record loaded DLL order, startup logs, repeatable configuration and gameplay
+milestones. Begin with a controlled error or the first title/menu frame if the game has no CLI oracle. For G2, reach
+the lifted PE entry and the first reproducible game-owned milestone through its DLL initialization path. For G3–G6,
+compare the same Windows edition and cases on the lifted build; use config/save hashes only after measuring baseline
+nondeterminism. Continue to bionic and the device only after the host gates pass.
+
+### Isolate the PE entry and CRT attach before the full loader gate
+
+Offline prelink is a useful intermediate step. Keep one manifest with each image's base, size and unbound IAT slots.
+Bind those slots to deterministic guest addresses and route all crossings through the guest resolver. Preserve the
+explicit PE32 return slot and check callee stack cleanup at each import. When the shipped CRT uses dynamic symbol
+lookup, return guest thunk addresses for system APIs and relocated addresses for packaged exports.
+
+Run the original x86 instructions and ARM64 lift against the same narrow Win32 model to localize decoder and
+dispatch problems. Compare import order, arguments, return values, and guest return PCs. Record the stop reason and
+address on both sides. Derive known guard addresses from the generated IR or instruction map so the native trace
+cannot set the reference's stopping point. Verify the model separately against Windows. Shared import behavior can
+agree on both sides while differing from Windows.
+
+Serious Sam II's October demo exercised direct EXE entry and one CRT's isolated process attach with this method.
+Direct entry skips loader initialization. Treat both probes as intermediate evidence and retain the full DLL/TLS
+startup and Windows-oracle milestone for G2. Emit separate diagnostics for unsupported instructions, unlifted guest
+targets, and unsupported imports. Diagnostics that stop at a boundary are for development; keep the interpreter
+fallback requirement for the port runtime.
+
+For 3D, inspect which renderer is selected at runtime. A D3D import can be an optional backend, and a Windows OpenGL
+path still needs Win32/WGL adaptation. Inventory the real window/input/audio APIs and the graphics interface before
+choosing a bridge. For Direct3D, build a standalone device-creation and triangle/present spike first. COM vtable
+slots, `this`, struct layouts, callbacks, resource lifetimes and return codes must agree with the guest ABI; a native
+renderer backend does not make guest objects ABI-compatible. Use API trace and frame comparisons against the
+original. Apply reference 11's Android 3D and input gates after the backend is demonstrated on the host.

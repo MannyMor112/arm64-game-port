@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Add Windows PE32/PE32+ intake, an ABI pilot, and a differential startup procedure. The Serious Sam II demo's
+  isolated EXE entry and CRT attach probes exercised lifted PE32 code on native ARM64 Linux.
 - Discoverability: SKILL.md `description` rewritten for search and skill matching, and made valid YAML (the old one
   had an unquoted `: `, so strict loaders such as the `skills` CLI rejected the skill). The repo is now a Claude Code
   plugin marketplace (`.claude-plugin/`). Website: descriptive title, Open Graph/Twitter image, schema.org JSON-LD,

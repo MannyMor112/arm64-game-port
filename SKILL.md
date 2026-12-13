@@ -1,12 +1,16 @@
 ---
 name: arm64-game-port
-description: Port a closed-source x86-64 Linux game binary (glibc, C or C++) to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL, OpenGL ES, touch controls). Use when asked to port, lift, recompile, translate or run an x86-64 (amd64) Linux executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100 and Alien Arena.
+description: Port a closed-source x86-64 Linux game binary (glibc, C or C++) to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL, OpenGL ES, touch controls). Use when asked to port, lift, recompile, translate or run an x86-64 (amd64) Linux executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Includes a Windows PE32/PE32+ intake and PE32 startup diagnostics. Proven Linux path demonstrated on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100 and Alien Arena.
 ---
 
 # Static x86-64 -> ARM64 recompilation (skill v0.7.1)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
+
+**Identify executable format and CPU mode first.** For Windows PE, start with
+[reference 13](references/13-windows-pe.md) and `scripts/audit_pe_target.py`. Run the Windows ABI and loader
+pilot before attempting the game. Full Windows game startup and Android delivery remain open.
 
 ## What this skill has proven so far (be honest about it)
 | Claim | Level reached (OpenTTD 15.3 / Chocolate Doom 3.1.1 / Dwarf Fortress 53.17 / Warzone 2100 4.3.3) |
@@ -120,6 +124,7 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/09-scripts-inventory.md](references/09-scripts-inventory.md): every script, its stage, and what is hard-coded for OpenTTD.
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
 - [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); Vulkan/desktop GL still open.
+- [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics.
 - [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
