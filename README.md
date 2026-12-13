@@ -130,6 +130,10 @@ x86-64 works through qemu-user) with tens of GB of free disk for large games; an
 install test builds on. The toolchain (LLVM 14, RetDec v5, qemu-user, Android NDK r27c) is set up by
 [`kit/toolchain/`](kit/toolchain/TOOLCHAIN.md).
 
+For a Windows game, start with the [Windows PE workflow](references/13-windows-pe.md). It covers
+binary intake, ABI checks, and isolated PE32 startup diagnostics. Full Windows game startup and
+Android delivery are still under development.
+
 ## How it works
 
 ```mermaid
