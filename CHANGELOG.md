@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add Windows dependency startup checks and separate packaged Android executable tests from device gameplay.
 - Add Windows PE32/PE32+ intake, an ABI pilot, and a differential startup procedure. The Serious Sam II demo's
   isolated EXE entry and CRT attach probes exercised lifted PE32 code on native ARM64 Linux.
 - Discoverability: SKILL.md `description` rewritten for search and skill matching, and made valid YAML (the old one

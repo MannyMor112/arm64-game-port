@@ -96,3 +96,18 @@ choosing a bridge. For Direct3D, build a standalone device-creation and triangle
 slots, `this`, struct layouts, callbacks, resource lifetimes and return codes must agree with the guest ABI; a native
 renderer backend does not make guest objects ABI-compatible. Use API trace and frame comparisons against the
 original. Apply reference 11's Android 3D and input gates after the backend is demonstrated on the host.
+
+### Verify dependency startup and Android packaging separately
+
+1. Record an attach order from the dependency graph and check it against a Windows trace when available.
+   Initialize static TLS before code reads it. Preserve the same guest memory, thread and loader state
+   across each DLL entry and the EXE. Check the return value and stack after each attach.
+2. Keep isolated attach tests while adding a combined launch test. Compare ordered calls, arguments,
+   results and stopping addresses against x86. Bound mismatch output to the first differing calls.
+   When both runs share adapters, agreement tests the lift. Check the adapters separately against Windows,
+   especially clock, code page, directory enumeration and file error behavior.
+3. Build the Android target with the same verified inputs. Verify signing and native library alignment,
+   extract the signed APK, and run its exact executable and data under the target linker where available.
+   Compare the resulting trace to the host test. Record this as a packaged executable test.
+4. On a device, separately check installation, Activity startup, packaged file access, first frame,
+   controls, audio, gameplay and suspend/resume. A successful DLL attach alone leaves all these gates open.
