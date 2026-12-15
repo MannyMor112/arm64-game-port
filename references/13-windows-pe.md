@@ -111,3 +111,20 @@ original. Apply reference 11's Android 3D and input gates after the backend is d
    Compare the resulting trace to the host test. Record this as a packaged executable test.
 4. On a device, separately check installation, Activity startup, packaged file access, first frame,
    controls, audio, gameplay and suspend/resume. A successful DLL attach alone leaves all these gates open.
+
+### Check split modules and worker startup
+
+- When a PE image requires several compilation passes, exclude **all emitted symbols** of earlier passes from
+  later discovery. Include their addresses when lowering fallthroughs. Reject duplicate dispatch entries.
+  Check that direct transfers, callbacks and import stubs land on instruction boundaries. A relocation into
+  executable memory may name a switch table. Check the bytes before treating it as a function.
+- Distinguish the loader's relocated image from the original on-disk file. If the game reads both, expose the
+  original bytes through an allowlisted guest path. Test the packaged data in isolation from the build tree.
+- When the main thread blocks, identify who signals its event. Run that guest code. A successful thread
+  handle or a forced successful wait cannot demonstrate worker initialization. For a cooperative pilot,
+  preserve the host call stack, guest registers and flags, x87 stack, thread environment block, last error,
+  TLS and FLS at every switch. Give each thread a distinct guest stack. Test the initial handoff, signal,
+  retry, auto-reset and return to the caller. Report deadlocks and unimplemented exits explicitly.
+- Compare the same scheduling decisions against original guest instructions. Keep full import traces for
+  differential tests and bound on-device logs. Record the last common event separately from the first
+  displayed frame, input response, audio output and suspend/resume results.
