@@ -128,3 +128,30 @@ original. Apply reference 11's Android 3D and input gates after the backend is d
 - Compare the same scheduling decisions against original guest instructions. Keep full import traces for
   differential tests and bound on-device logs. Record the last common event separately from the first
   displayed frame, input response, audio output and suspend/resume results.
+
+### From a PE32 launch trace to visible frames
+
+1. Audit every exit from a translated range. A branch to an empty labelled LLVM
+   block ending in `ret i32 undef` can denote a continuation in another object.
+   Resolve the label against the guest instruction map and dispatch that PC.
+   Report unresolved addresses. Test both outcomes of conditional branches.
+   A repeating prologue with decreasing ESP suggests a stale PC. Increasing the
+   stack only postpones the fault.
+2. Test floating point operations with the original x86 routine and identical
+   inputs. Compare x87 TOP, live registers, output bytes and return ESP. Check
+   non-popping operations separately from popping forms. Isolate SIMD codec
+   kernels with vectors covering stride, saturation and signed rounding.
+3. Validate graphics through the guest vtable. Draw a synthetic indexed
+   triangle using a stream offset, a declaration and a sampled texture.
+   Check interior and exterior pixels and the stack after each call. Trace
+   format negotiation, lock pitch and upload size together. Packed YUY2
+   has two luma values and shared chroma in four bytes. A duplicated,
+   tinted image can signal a 16-bit upload read as 32-bit pixels.
+4. Keep logs off the binary frame channel. Bound dimensions and read each
+   frame completely. Run the executable extracted from the signed APK with
+   the same environment, working files and input pipe as the Activity.
+   Limit presentations in tests only. Check multiple changing frames and
+   inspect a non-black one. Refresh the watchdog on each complete frame.
+5. Record separate results for boot, visible intro, interactive menu,
+   level entry, input, sound output, resume and a physical device run.
+   Buffer cursor movement alone cannot verify audible playback.

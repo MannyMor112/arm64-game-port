@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add PE32 branch continuation, codec, indexed rendering and Android frame verification checks.
 - Cover split PE compilation, original file reads, worker scheduling and bounded phone diagnostics.
 - Add Windows dependency startup checks and separate packaged Android executable tests from device gameplay.
 - Add Windows PE32/PE32+ intake, an ABI pilot, and a differential startup procedure. The Serious Sam II demo's
