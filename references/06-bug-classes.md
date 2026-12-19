@@ -346,3 +346,36 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   setting; (2) log the display mode the system actually granted (`Display.getMode()` after the request, and the refresh
   rate on every change), not only the one requested; (3) a game setting toggled in a launcher must still kill the game
   process and have the game log the value it applied.
+
+## W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](14-windows-i386-runtime.md))
+- **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0
+  the back-edge re-runs the AArch64 prologue (`str x30,[sp,#176]`), so the epilogue `ret`s to the last call's LR and
+  the estack is popped dry (symptoms: `ebp` = an argument, a code address, or a huge value; `ret` into mid-function).
+  Detect: watch the host LR-save slot or the guest `ebp`; a function whose first label is a branch target. Fix:
+  separate entry block (`entry_sec_<hex>: br label %L_<hex>`) for every such function (lifter emits it).
+- **W2. 3-operand `imul r, r/m, imm` lifted as `op0 * op1`**: table index becomes `ecx*ecx`; symptom is a write far
+  outside the table (often into `.rsrc` or `.data`). Fix: operands `op1 * op2` when `len(ops)==3`.
+- **W3. 8/16-bit flags computed at i32 sign**: `cmp al, x` / `setcc` on 8-bit operands used the i32 result sign for SF
+  and "same sign" for OF. Compute SF/OF at the operation width.
+- **W4. Host pointer stored in guest memory** (critical-section `this`, argv, handles): truncating a 64-bit host
+  pointer to the guest's 4-byte field. On Android the truncated value (~0xa4xxxxxx) may look like a valid guest
+  address; on glibc it is garbage. Fix: handle tables / guest allocations (`w32_guest_alloc`) for every value the
+  guest keeps.
+- **W5. Data-import misclassification**: "no `ff 15 <iat>` call site" used to mark an import as data; engines also call
+  via `mov reg,[iat]; call reg`, so ~50 functions got zeroed cells and were called as code (resolver said "call to
+  arena address"). Fix: whitelist CRT data symbols only; everything else gets a function stub.
+- **W6. Unknown import bound with arity 0**: a stdcall Win32 import whose name has no shim entry cleans up 0 words;
+  each call leaks its arguments and `esp` drifts (symptoms: locals read as pointers a few calls later). Fix: exact
+  arity for every implemented shim; derive from call sites only as a fallback; keep the "MISSING import" log line.
+- **W7. `GetSystemInfo` with wrong page size/granularity**: the engine's own allocator returns NULL and the caller
+  dereferences it (`mov [eax],1` with eax=0). Give realistic values (PageSize 0x1000, Granularity 0x10000, 2 CPUs,
+  Architecture 0) and a Win7-era `GetVersionEx`.
+- **W8. Mid-function call targets left unlifted**: the engine calls addresses inside larger functions through thunk
+  tables; unlifted targets returned 0 silently and crashed later. Fix: also mark imm32 values in `.text` as starts
+  (124,545 fns vs 120,979 in run 6b) — the too-eager split is only a problem for W1 (fixed by the entry block rule).
+- **W9. Null `fs_base` (SEH TE B)**: first `push fs:[0]` in `__tmainCRTStartup`/prologues faults. Build a TEB in the
+  arena: `[0]=-1`, `[0x18]=self`; fold `fs:`/`gs:` operands to a base global in the lifter.
+- **W10. Bionic `_errno()` and `-Ttext-segment`**: msvcrt shims must not call glibc-only `__errno_location` (own
+  per-thread cell); NDK lld rejects `-Ttext-segment` (use PIE; the runtime must tolerate its own random high base).
+- **W11. 12 parallel clang jobs on a 10 GB VM**: the link never runs; the box locks up. Bound the lifted-chunk build
+  to 3 jobs (or `wait -n`).

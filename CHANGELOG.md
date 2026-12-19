@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Run 6b (Far Cry 3, Windows i386 PE32, in progress): new `references/14-windows-i386-runtime.md` (4 GiB arena, TEB,
+  import stub window + arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes,
+  bionic build bounds) and bug classes W1-W11 in `references/06-bug-classes.md`; `runs/far-cry-3/PROJECT_STATE.md`.
+  Label reached: executed on host (exe CRT, WinMain, engine DLL CRT attach, allocator); APK build 2 device-run log
+  only.
 - Add PE32 branch continuation, codec, indexed rendering and Android frame verification checks.
 - Cover split PE compilation, original file reads, worker scheduling and bounded phone diagnostics.
 - Add Windows dependency startup checks and separate packaged Android executable tests from device gameplay.

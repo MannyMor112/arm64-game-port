@@ -10,7 +10,9 @@ retrospective; the retrospective is folded back into these files (see [IMPROVING
 
 **Identify executable format and CPU mode first.** For Windows PE, start with
 [reference 13](references/13-windows-pe.md) and `scripts/audit_pe_target.py`. Run the Windows ABI and loader
-pilot before attempting the game. Full Windows game startup and Android delivery remain open.
+pilot before attempting the game; for a 32-bit (i386) Windows game also read [reference 14](references/14-windows-i386-runtime.md)
+(arena, TEB, import window, mid-function starts, entry-block rule, boot-walk recipes). Full Windows game startup and
+Android delivery remain open (run 6b, Far Cry 3: engine CRT attach and allocator run lifted on ARM64, not yet at D3D9).
 
 ## What this skill has proven so far (be honest about it)
 | Claim | Level reached (OpenTTD 15.3 / Chocolate Doom 3.1.1 / Dwarf Fortress 53.17 / Warzone 2100 4.3.3) |
@@ -125,6 +127,7 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
 - [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); Vulkan/desktop GL still open.
 - [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics.
+- [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3, in progress).
 - [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
