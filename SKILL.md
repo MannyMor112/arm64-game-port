@@ -1,9 +1,9 @@
 ---
 name: arm64-game-port
-description: Port a closed-source x86-64 Linux game binary (glibc, C or C++) to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL, OpenGL ES, touch controls). Use when asked to port, lift, recompile, translate or run an x86-64 (amd64) Linux executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Includes a Windows PE32/PE32+ intake and PE32 startup and frame verification guidance. Proven Linux path demonstrated on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100 and Alien Arena.
+description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, and Serious Sam 2 (Windows PE32 / Direct3D 9, device-run on Galaxy S23).
 ---
 
-# Static x86-64 -> ARM64 recompilation (skill v0.7.1)
+# Static x86/x86-64 -> ARM64 recompilation (skill v0.9)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
@@ -11,8 +11,9 @@ retrospective; the retrospective is folded back into these files (see [IMPROVING
 **Identify executable format and CPU mode first.** For Windows PE, start with
 [reference 13](references/13-windows-pe.md) and `scripts/audit_pe_target.py`. Run the Windows ABI and loader
 pilot before attempting the game; for a 32-bit (i386) Windows game also read [reference 14](references/14-windows-i386-runtime.md)
-(arena, TEB, import window, mid-function starts, entry-block rule, boot-walk recipes). Full Windows game startup and
-Android delivery remain open (run 6b, Far Cry 3: engine CRT attach and allocator run lifted on ARM64, not yet at D3D9).
+(arena, TEB, import window, mid-function starts, entry-block rule, boot-walk recipes) and use `templates/d3d9-gles/`
+for Direct3D 9 shader translation. Windows PE32 + Direct3D 9 gameplay is now **device-run on Galaxy S23** (run 6,
+Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT attach and allocator lifted on ARM64).
 
 ## What this skill has proven so far (be honest about it)
 | Claim | Level reached (OpenTTD 15.3 / Chocolate Doom 3.1.1 / Dwarf Fortress 53.17 / Warzone 2100 4.3.3) |
@@ -26,6 +27,7 @@ Android delivery remain open (run 6b, Far Cry 3: engine CRT attach and allocator
 | Threads / audio callbacks | Chocolate Doom: functionally tested on Linux (lifted-code lock; OPL callback on SDL's audio thread, 41/41); audio NOT device-run. Dwarf Fortress: executed - simulation + render threads and 2,590 `lock` instructions under the same lock; FMOD emulated on SDL_mixer, music recorded (not listened to) |
 | C++ exceptions caught by lifted code | Warzone 2100: functionally tested (339 + 275 catch functions wrapped; real `std::stoi` throws recovered inside oracle runs that PASS; 03 s5). Cleanup-only frames on the throw path not tested |
 | 3D / GPU rendering (OpenGL ES) | Warzone 2100: functionally tested on ARM64 Linux (Mesa llvmpipe frames vs x86 within tolerance; oracle 4/4 incl. replay end state), executed under emulated bionic from the APK (4/4), **device-run on the S23** (Adreno 740 GLES 3.2: campaign + tutorial in 3D, 60 FPS at the vsync cap, sound, RTS touch gestures). Vulkan and desktop-GL-only games: NOT done ([references/11-3d-games.md](references/11-3d-games.md)) |
+| Windows PE32 game, Direct3D 9 | Serious Sam 2 (2005 Demo 2, 14 PE32/i386 images): lifted at `-O1` (96 MB), D3D9→GLES 3 backend (`templates/d3d9-gles/`, 310/310 shaders compile, intro matches software reference within 2/255), DirectSound mixer (WAV verified on Linux; private FIFO → Android `AudioTrack` on device), signed APK verified byte-identical under emulated bionic (`android/check_package.sh`), **device-run on the S23** (Adreno 740 GLES 3.2 + hardware S3TC, builds 13–16: Greendale loads in 69.3 s, plays in 3D with sound and fullscreen landscape FPS touch controls; build 15 telemetry 12.5–16.9 FPS outdoors / 30 FPS in cave before build 16 VBO orphaning and dispatch cache) ([13](references/13-windows-pe.md) s4, [10](references/10-case-studies.md) F) |
 | Performance | OpenTTD: NOT benchmarked (user-reported 30-55 fps idle). Chocolate Doom: `-timedemo` measured on native ARM64 Linux (317-318 fps, Neoverse-N1); S23 32.97 fps from one run, method not settled, not a benchmark. Dwarf Fortress: `-O1` = 2.7x the `-O0` main loop (native ARM64 Linux); S23 game FPS counter seen by the owner (e.g. 129 (43) in adventure mode), not a benchmark. Warzone 2100: **benchmarked** on ARM64 Linux (Neoverse-N1) against emulation of the shipped binary on the same replay, PASS required: median of 3 runs 43.5 s CPU recompiled vs 71.3 s qemu-x86_64 (1.64x); Box64 could not run it (no number); S23 steady 120 FPS = the panel's vsync cap (power saving off; 60 with it on, T23), headroom not measured |
 
 Verification labels, always one of: **built / linked / executed (qemu-user) / functionally tested (differential) /

@@ -177,3 +177,55 @@ the exception path through cleanup-only frames (03 s5).
 **Lessons that changed the skill** (v0.7): 3D chapter rewritten from evidence (11); static SDL dynapi seam; generated
 GL thunks; exception support; device-build-1 checklist (07 s12e); JNI gate; centre cursor parking; read the consumer's
 handler; time-box third-party engines; header-aware audio checks; generic scripts in `scripts/`.
+
+
+## F. Serious Sam II (2005) — Run 6, first Windows PE32 / Direct3D 9 game (device-run on Galaxy S23)
+
+**Target**: October 2005 public Demo 2 (`Serious Sam 2 - New Demo.exe`, SHA-256 `324fac53...0b85796`, 388.5 MB),
+14 PE32/i386 images (`Sam2.exe` fixed at `0x00400000`, 11 game DLLs preferring `0x10000000` relocated at 64 KiB
+boundaries from `0x30000000`, plus bundled VC7.1 `msvcr71.dll`/`msvcp71.dll`), 490,259 `HIGHLOW` relocations, Direct3D 9
+(`GfxD3D.dll`), DirectSound (`SfxDSD.dll`), 4 `.gro` archives (`All_PC_Demo.gro` + 3 locale packs).
+
+**What was built (2026-12-11 .. 2026-12-17, builds 1–16)**
+- **Phases 0–2 (PE32 intake, pilot, multi-DLL lift)**: RetDec 5 decoder in 32-bit mode + LLVM 14 lowering across 15
+  lifted modules (~80K functions in `native_tables.inc`), offline pre-linking of all 14 images, cooperative worker
+  scheduling, static TLS for `Core.dll`, differential x86 startup verification through 3.5M+ events.
+- **Phase 3 (D3D9 → GLES 3 + DirectSound)**:
+  - Standalone D3D9 bytecode → GLSL ES 3.00 translator (`templates/d3d9-gles/`, vs/ps 1_1–3_0; 310/310 demo shaders
+    compile). Fixed `vs_1_x` 4-component `expp`/`logp` (W13) using per-draw capture (`SS2_GL_CAPTURE`), and GLSL block
+    member naming (W14). Intro frames match the software reference device within 2/255.
+  - DirectSound software mixer (`44.1 kHz` stereo s16 with dB volume, pan, 3D inverse-distance rolloff), verified via
+    `wav_level.py` on Linux.
+- **Device rounds on Galaxy S23 (Adreno 740, GLES 3.2 with hardware S3TC, builds 13–16)**:
+  - Build 13: Greendale loaded on the phone in 187.3 s and rendered in 3D, but ran in portrait with opaque button rows,
+    low FPS (`-O0` lifted code + sync `glReadPixels` + client-side arrays), and `Win32 hook WH_GETMESSAGE` spam hid the
+    `exit(2)` crash line (W12).
+  - Build 14: Compiled all 15 lifted modules at `-O1` (140 MB → 96 MB), backed D3D9 buffers with GLES VBOs/IBOs, added
+    async double-buffered PBO RGBA presentation (`SS2_FRAME_PIPE=rgba` → `Bitmap.copyPixelsFromBuffer`, W20), silenced
+    hook spam, and locked immersive fullscreen landscape with a translucent FPS HUD (floating left stick, right look
+    drag, aim-while-firing `FIRE`/`ALT`). Reached 15 FPS outdoors / 30 FPS in cave, then hit `IDirect3DDevice9!slot26`
+    (`CreateVertexBuffer` exhausting the 256 MB guest heap, W15) and `Audio output aaudio unavailable`.
+  - Build 15: Expanded guest heap to 480 MB (`0x32000000..0x50000000`) and buffer table to 4,096 slots, added AAudio
+    diagnostics (`requestStart failed (-899)` `AAUDIO_ERROR_DISCONNECTED`, W18), and added `SS2_PERF=1` 5-second +
+    `FINAL` + `JAVA PERF` telemetry. Confirmed `-O1` cut Greendale load from 222.6 s to 69.3 s (3.2× faster), heap
+    peaked at 254.0 MB, steady-state outdoor combat ran 12.5–16.9 FPS (121k tris/frame: `cpu=44–58 ms`,
+    `gles=8–13 ms` with `buf=5.3–14.4 ms` VBO stalls, `pres=7–8.4 ms`, Java `bmp_copy=0.49 ms` / `ui_draw=0.02 ms`),
+    and pinpointed the next crash: `Unsupported lifted code at 0x7c343a5f` (`msvcr71.dll!asin`, W16).
+  - Build 16: Intercepted all `msvcr71.dll` cdecl + `_CI*` math exports via native ARM64 `libm` (W16), added a 16K
+    direct-mapped `find_lifted()` cache (W19), added VBO/IBO buffer orphaning + unsynchronized `glMapBufferRange`
+    (W17), and switched Android audio to a private FIFO (`Os.mkfifo` + `SS2_AUDIO_FIFO`) streaming into `MainActivity`'s
+    `AudioTrack` (W18). Verified byte-identical on `android/check_package.sh`; owner reported build 16 working well on
+    the Galaxy S23.
+
+**Numbers**
+| Item | Value |
+|---|---|
+| Lifted Android binary / APK (`-O1`) | 96 MB (`sam2`, down from 140 MB at `-O0`) / 41 MB APK (user imports 4 `.gro` archives) |
+| Shaders translated & compiled | 310 / 310 (`vs_1_1`, `ps_1_1`, `ps_1_4`, `ps_2_0`) |
+| Greendale load time on Galaxy S23 | 69.3 s at `-O1` (down from 187–222.6 s at `-O0`, 3.2× speedup) |
+| Galaxy S23 gameplay (build 15 telemetry, pre-build-16 VBO/dispatch fixes) | 12.5–16.9 FPS outdoors (~121k tris, 274–352 draws; `cpu=44–58 ms`, `buf=5.3–14.4 ms`, `pres=7–8.4 ms`), 30 FPS in cave; Java `bmp_copy=0.49 ms`, `ui_draw=0.02 ms`; heap peak 254.0 / 480 MB |
+
+**Lessons that changed the skill** (v0.8–v0.9): `templates/d3d9-gles/` reusable D3D9→GLES translator; per-draw capture
+(`SS2_GL_CAPTURE`); bug classes W12–W20 (hook log spam, `vs_1_x` `expp`, GLSL block names, 480 MB guest heap & buffer
+table, native `msvcr71` math, VBO orphaning on Adreno, child-process AAudio `-899` → FIFO `AudioTrack`, `-O1` lifted
+code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry; fullscreen landscape FPS HUD.

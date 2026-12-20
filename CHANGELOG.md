@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9 (2026-12-20) - Serious Sam 2 (run 6, first Windows PE32 / Direct3D 9 game) device-run on Galaxy S23
+- Added `templates/d3d9-gles/` (standalone D3D9 bytecode → GLSL ES 3.00 translator for vs/ps 1_1–3_0, execution checks,
+  and shader-corpus compile gate; 310/310 Serious Sam 2 shaders compile) and `runs/serious-sam-2/` (`PROJECT_STATE.md`,
+  `DEVLOG.md`).
+- `references/13-windows-pe.md` s4: full Windows PE32 + Direct3D 9 on-device guide from builds 13–16 on Galaxy S23
+  (Adreno 740, GLES 3.2 + S3TC): shader translation traps, per-draw capture (`SS2_GL_CAPTURE`), VBO/IBO backing with
+  `DISCARD` orphaning + `NOOVERWRITE` unsynchronized `glMapBufferRange` (eliminating 10.6 ms/frame Adreno stalls),
+  async double-buffered PBO RGBA presentation (`SS2_FRAME_PIPE=rgba` → `Bitmap.copyPixelsFromBuffer`), `-O1` lifted
+  builds (140 MB → 96 MB, Greendale load 222.6 s → 69.3 s) + 16K `find_lifted()` cache, native `msvcr71.dll` math
+  interception, 480 MB guest heap + 4,096 buffer slots, private FIFO → Android `AudioTrack` (working around AAudio
+  `-899` `AAUDIO_ERROR_DISCONNECTED` from exec'd child processes), `SS2_PERF=1` + `JAVA PERF` telemetry, and fullscreen
+  landscape FPS touch HUD.
+- `references/06-bug-classes.md`: added bug classes **W12–W20** from Serious Sam 2 (builds 12–16).
+- `references/10-case-studies.md`: added Case Study F (Serious Sam II, builds 1–16).
+- `SKILL.md` and `README.md`: bumped to v0.9, added Windows PE32 / Direct3D 9 proof row and Serious Sam 2 to Results.
+
 ## Unreleased
 - Run 6b (Far Cry 3, Windows i386 PE32, in progress): new `references/14-windows-i386-runtime.md` (4 GiB arena, TEB,
   import stub window + arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes,

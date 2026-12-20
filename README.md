@@ -7,9 +7,9 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.7.1-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.9-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Games ported](https://img.shields.io/badge/games%20ported-5-success)](runs/)
+[![Games ported](https://img.shields.io/badge/games%20ported-6-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
@@ -50,6 +50,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 3 | Dwarf Fortress Classic 53.17 | 34 MB C++, 6.59 M instructions, lifted x86 libstdc++ | **device-run**: fortress + adventure mode on the S23 |
 | 4 | Warzone 2100 4.3.3 | First 3D game: static SDL2 seam, GLES3 thunks, C++ exceptions | **benchmarked**: 1.64× less CPU than qemu emulation; plays in 3D on the S23 with sound and touch |
 | 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch |
+| 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 

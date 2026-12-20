@@ -379,3 +379,44 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   per-thread cell); NDK lld rejects `-Ttext-segment` (use PIE; the runtime must tolerate its own random high base).
 - **W11. 12 parallel clang jobs on a 10 GB VM**: the link never runs; the box locks up. Bound the lifted-chunk build
   to 3 jobs (or `wait -n`).
+- **W12. `WH_GETMESSAGE` hook unread / hook trace floods device log** (run 6, SS2): menu input arrived through a
+  `SetWindowsHookExA(WH_GETMESSAGE)` callback; calling the hook unblocked menu->gameplay, but `SS2_QUIET=1` only
+  suppressed `Win32 import ` lines, so `Win32 hook WH_GETMESSAGE` filled the 32 KB log tail and hid the first device
+  `exit(2)` crash. Fix: suppress both `Win32 import ` and `Win32 hook ` under `SS2_QUIET=1`, flush `stderr` before
+  every `exit(2)`, and display the final non-empty log line in the Activity status banner.
+- **W13. `vs_1_x` `expp`/`logp` lowered as scalar `exp2`/`log2`** (run 6, SS2): in Shader Model 1.x, `expp` writes
+  `(2^floor(x), x - floor(x), 2^x, 1)` and shaders use `.y` for trig range reduction; lowering it as scalar `exp2`
+  blew up additive billboards to cover the screen in white. Fix: implement 4-component `expp1`/`logp1` for `vs_1_x`
+  (scalar only in SM2+), verified with a per-draw capture (`SS2_GL_CAPTURE`) and an execution unit test.
+- **W14. GLSL uniform block member name collision across stages** (run 6, SS2): declaring `uniform VC { vec4 c[256]; }`
+  and `uniform PC { vec4 c[224]; }` in the same linked program fails to link because uniform block member names share
+  program scope in GLSL ES 3.00. Fix: use distinct names (`vc[]` and `pc[]`).
+- **W15. Guest heap / D3D9 buffer table exhaustion during level gameplay** (run 6, SS2 build 14): Greendale loaded to
+  252–254 MB in guest heap and crashed `CreateVertexBuffer` (`IDirect3DDevice9!slot26` returning `false`) when a 1.42
+  MB allocation pushed past the 256 MB heap (or 1,024-slot buffer table). Expanding the heap to `0x51000000+0x20000000`
+  collided with `VirtualAlloc`'s `VM_BASE` (`0x60000000`, caught by `check-startup-components.sh`). Fix: map the heap
+  at `0x32000000..0x50000000` (480 MB, clear of relocated DLLs, `THUNKS` at `0x50000000` and `VM_BASE` at `0x60000000`),
+  bump `buffers[]` to 4,096, and log explicit allocation failures.
+- **W16. Lifted `msvcr71.dll` x87 math edge-case abort** (run 6, SS2 build 15): gameplay hit `Unsupported lifted code
+  at 0x7c343a5f` inside `msvcr71.dll!asin` when a domain/range check took an unmodelled x87 path. Fix: intercept all
+  `msvcr71.dll` cdecl and `_CI*` math exports (`asin`, `acos`, `atan`, `atan2`, `sin`, `cos`, `tan`, `sinh`, `cosh`,
+  `tanh`, `exp`, `fmod`, `log`, `log10`, `pow`, `sqrt`, `floor`, `ceil`) in `dispatch()` via native ARM64 `libm`.
+- **W17. Dynamic VBO `glBufferSubData` stalls Adreno GPU pipeline** (run 6, SS2 build 15): device telemetry (`SS2_PERF=1`)
+  showed `buf=10.5–14.4 ms/frame` for only 87–246 KB of VBO uploads because Adreno stalled waiting for in-flight draws
+  reading the same VBO. Fix: forward D3D9 `Lock` flags; orphan full-buffer and `D3DLOCK_DISCARD` (`0x2000`) updates via
+  `glBufferData(..., NULL, GL_STREAM_DRAW)`, and update `D3DLOCK_NOOVERWRITE` (`0x1000`) / dynamic sub-ranges with
+  `glMapBufferRange(..., GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT)`.
+- **W18. AAudio `AAUDIO_ERROR_DISCONNECTED` (-899) from an exec'd Android child process** (run 6, SS2 builds 14–15):
+  `AAudioStream_requestStart` returned `-899` on Galaxy S23 even after falling back from `LOW_LATENCY` to `NONE`. Fix:
+  create a private FIFO (`Os.mkfifo` in `getFilesDir()`), write non-blocking 44.1 kHz stereo s16 PCM from the child
+  (`SS2_AUDIO_FIFO`, `SIGPIPE` ignored), and stream it into `MainActivity`'s `AudioTrack` (`USAGE_GAME`).
+- **W19. Lifted IR shipped at `-O0` causes multi-minute level loads and low FPS** (run 6, SS2 build 13): compiling the
+  15 lifted `.arm.ll` modules at `-O0` produced a 140 MB binary that took 187–222 s to load Greendale on Galaxy S23.
+  Fix: compile lifted modules at `-O1` (parallelized with `wait -n` into a separate `obj-O1/` cache) and add a 16K
+  direct-mapped cache in front of `find_lifted()`. Binary shrunk to 96 MB, load dropped to 69.3 s (3.2x faster), and
+  `android/check_package.sh` remained byte-identical to `-O0`.
+- **W20. Synchronous `glReadPixels` + CPU swizzle + Java `Bitmap.setPixels` stalls presentation** (run 6, SS2 build 13):
+  reading back 1024×768 RGBA synchronously, swizzling to XRGB in C, and looping over 786,432 ints in Java before
+  `Bitmap.setPixels` added heavy per-frame overhead. Fix: add `SS2_FRAME_PIPE=rgba` using double-buffered GLES 3 PBOs
+  (`GL_PIXEL_PACK_BUFFER`) into `Bitmap.copyPixelsFromBuffer` with `setHasAlpha(false)` (Java side measured `0.49 ms`
+  copy + `0.02 ms` UI draw on Galaxy S23), keeping `SS2_FRAME_PIPE=1` for deterministic frame diffs.
