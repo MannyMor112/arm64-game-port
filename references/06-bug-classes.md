@@ -420,3 +420,19 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   `Bitmap.setPixels` added heavy per-frame overhead. Fix: add `SS2_FRAME_PIPE=rgba` using double-buffered GLES 3 PBOs
   (`GL_PIXEL_PACK_BUFFER`) into `Bitmap.copyPixelsFromBuffer` with `setHasAlpha(false)` (Java side measured `0.49 ms`
   copy + `0.02 ms` UI draw on Galaxy S23), keeping `SS2_FRAME_PIPE=1` for deterministic frame diffs.
+- **W21. Conditional fall-through into a lifted function start returned instead of tail-calling** (run 6b, Far Cry 3,
+  b76): a conditional branch whose fall-through `nxt` was itself a discovered function start (so outside the current
+  range) made the emitter `ret` from the current function; the caller's `pop ebp` then read the return address
+  (`ebp = 0x896c6`) and the next deref faulted with `ecx = 0xfffffff8`. Fix: in `lift_pe.py` `finish_fall`, when the
+  fall-through address is another function start, emit `musttail call @f_<nxt>()` + `ret` (not a bare `ret`);
+  iterate discovery to a fixpoint (referenced `@f_<hex>` targets, up to 8 rounds; 152,035 fns lifted).
+- **W22. Local taken branch dropped when fall-through ends the function range; retroactive label needs a terminator**
+  (run 6b, Far Cry 3, b76): `jcc/loop` with a local taken target calls `finish_fall`; when the fall-through left the
+  range `finish_fall` returned `"term"`, and the code returned `"term"` for the whole instruction, so the local
+  target block was never emitted — 84 undefined `L_<addr>` labels across the chunks (`br label %L_5cbff` with no
+  defining block). Separately, labelling an instruction already emitted mid-block (misaligned function start decoded
+  into another block, e.g. 0x5cbfa -> 0x5cbff) must insert `br label %L_x` before `L_x:` or llvm-as fails
+  ("expected instruction opcode"). Fix: return `[t]` when `finish_fall` returns `"term"` in both conditional and
+  loop/jecxz paths; in `translate()` when `addr in seen` flush the pending `br` target by retroactively inserting
+  `br label %L_x` (if previous line not a terminator) + `L_x:` and shifting `addr_line`; `pending_label` flushed in
+  `body()`. Pilot-lift the offending addresses with `--only` and `llvm-as` before a full re-lift.

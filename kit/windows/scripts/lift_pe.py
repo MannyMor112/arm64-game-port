@@ -203,12 +203,14 @@ def discover(pe, md):
                         starts.add(t)
     # linear sweep: E8 rel32 targets (call) and E9 rel32 (jmp) inside code sections
     for lo, hi in pe.code_ranges:
-        for m in re.finditer(rb"\xe8", pe.code_bytes(lo, hi - lo)):
-            p = lo + m.start()
-            if p + 5 <= hi:
-                t = p + 5 + int.from_bytes(pe.mem[p + 1:p + 5], "little", signed=True)
-                if pe.is_code(t):
-                    starts.add(t)
+        blob = pe.code_bytes(lo, hi - lo)
+        for op in (0xE8, 0xE9):                     # direct call and direct jmp targets are function entries
+            for m in re.finditer(bytes([op]), blob):
+                p = lo + m.start()
+                if p + 5 <= hi:
+                    t = p + 5 + int.from_bytes(pe.mem[p + 1:p + 5], "little", signed=True)
+                    if pe.is_code(t):
+                        starts.add(t)
     return starts
 
 
@@ -234,6 +236,7 @@ class Fn:
         self.end = end
         self.n = 0
         self.lines = []
+        self.addr_line = {}
         self.labels = set()
         self.pending_label = None
 
@@ -266,6 +269,10 @@ class Fn:
         return False
 
     def body(self):
+        if self.pending_label:
+            self.lines.append(f"{self.pending_label}:")
+            self.lines.append("  ret i32 0")
+            self.pending_label = None
         lines = self.lines if self.lines else [f"L_{self.start:x}:", "  ret i32 0"]
         # a guest loop back-edge to the first instruction must not re-enter the LLVM entry block
         # (its AArch64 prologue saves x30; re-running it clobbers the return address)
@@ -297,6 +304,7 @@ class Emitter:
 
     def set_pc(self, fn, addr):
         fn.emit(f"store volatile i64 {self.pe.base + addr}, i64* @_asm_program_counter")
+        fn.addr_line[addr] = len(fn.lines) - 1
 
     def load_r(self, fn, reg):
         reg = R16.get(reg, reg)
@@ -686,6 +694,24 @@ class Emitter:
                             fn.emit("ret i32 0")
                         break
                     if addr in seen:
+                        if f"L_{addr:x}" not in fn.labels and addr in fn.addr_line:
+                            # a block that started mid-instruction already emitted this address (W13): put a
+                            # label on that instruction so the branch resolves
+                            idx = fn.addr_line[addr]
+                            prev = ""
+                            for pl in reversed(fn.lines[:idx]):
+                                if pl.strip():
+                                    prev = pl.strip()
+                                    break
+                            ins_lines = [f"L_{addr:x}:"]
+                            if not prev.startswith(("br ", "ret ", "unreachable", "switch ", "indirectbr")):
+                                ins_lines.insert(0, f"  br label %L_{addr:x}")
+                            fn.lines[idx:idx] = ins_lines
+                            fn.labels.add(f"L_{addr:x}")
+                            shift = len(ins_lines)
+                            for k, v in list(fn.addr_line.items()):
+                                if v >= idx:
+                                    fn.addr_line[k] = v + shift
                         fn.emit(f"br label %L_{addr:x}")
                         break
                     continue
@@ -701,6 +727,14 @@ class Emitter:
             return None
         fn.pending_label = None
         fn.label(nxt)
+        if self.pe.is_code(nxt) and nxt in self.known_starts:
+            # the fall-through leaves this function's range but is itself a lifted function: continue into it.
+            # A bare `ret` here silently drops the rest of the function (and its epilogue pops -> estack leak),
+            # which then corrupts the caller's ebp/esp (W12).
+            r = fn.t("ft")
+            fn.emit(f"{r} = musttail call i32 @f_{self.opts.prefix}{nxt:x}()")
+            fn.emit(f"ret i32 {r}")
+            return "term"
         v = self.load_r(fn, "eax")
         fn.emit(f"ret i32 {v}")
         return "term"
@@ -741,7 +775,8 @@ class Emitter:
             if self.is_local(t, start, end):
                 fn.emit(f"br i1 {c}, label %L_{t:x}, label %L_{nxt:x}")
                 fin = self.finish_fall(fn, nxt, end)
-                return "term" if fin else [t, nxt]
+                # the taken edge is still a local block even when the fall-through leaves the range (W13)
+                return [t] if fin else [t, nxt]
             # out-of-function conditional: take it as a tail call on the taken edge
             fn.emit(f"br i1 {c}, label %L_{addr:x}_jt, label %L_{nxt:x}")
             fn.pending_label = f"L_{addr:x}_jt"
@@ -776,9 +811,11 @@ class Emitter:
                     c = n
             if self.is_local(t, start, end):
                 fn.emit(f"br i1 {c}, label %L_{t:x}, label %L_{nxt:x}")
-                return [t, nxt]
+                fin = self.finish_fall(fn, nxt, end)
+                return [t] if fin else [t, nxt]
             fn.emit(f"br label %L_{nxt:x}")
-            return [nxt]
+            fin = self.finish_fall(fn, nxt, end)
+            return "term" if fin else [nxt]
         if m == "call":
             if op(0).type == X.X86_OP_IMM:
                 t = op(0).imm - pe.base if op(0).imm >= pe.base else op(0).imm
@@ -1566,12 +1603,46 @@ def main():
     em = Emitter(pe, a, known_starts=bounds)
     fns = []
     covered = 0
-    for i, s in enumerate(order):
-        fn, seen = em.translate(s, bounds[s])
-        covered += len(seen)
-        fns.append(fn)
-        if (i + 1) % 200 == 0:
-            print(f"  {i + 1}/{len(order)} fns, {covered} insns, {len(em.unhandled)} unhandled mnemonics")
+    lifted = set()
+    rounds = 0
+    pat = re.compile(r"@f_" + re.escape(PFX) + r"([0-9a-f]+)\(")
+    while True:
+        order = [s for s in sorted(bounds) if s not in lifted]
+        if a.only:
+            want = {int(x, 16) for x in a.only.split(",")}
+            order = [s for s in order if s in want]
+        if a.limit:
+            order = order[:a.limit]
+        if not order:
+            break
+        for s in order:
+            fn, seen = em.translate(s, bounds[s])
+            covered += len(seen)
+            fns.append(fn)
+            lifted.add(s)
+            if len(lifted) % 200 == 0:
+                print(f"  {len(lifted)} fns, {covered} insns, {len(em.unhandled)} unhandled mnemonics")
+        # fixpoint: a target the emitter turned into a call (branch out of range, short jcc target, ...) must
+        # itself be lifted, otherwise it is a stub that silently skips code and its epilogue pops (W12)
+        new = set()
+        for fn in fns:
+            for line in fn.lines:
+                if "@f_" not in line:
+                    continue
+                for m in pat.finditer(line):
+                    t = int(m.group(1), 16)
+                    if t not in bounds and pe.is_code(t):
+                        new.add(t)
+        if not new or rounds >= 8:
+            print(f"fixpoint: {len(new)} unresolved targets after {rounds} extra round(s)")
+            break
+        rounds += 1
+        print(f"fixpoint round {rounds}: +{len(new)} starts (was {len(bounds)})")
+        starts |= new
+        bounds = find_function_bounds(pe, starts, None)
+        em.known_starts = bounds
+    order = sorted(lifted)
+    print(f"functions: {len(bounds)} discovered, lifted {len(order)}")
 
     # chunk by function count, so each chunk is a compile unit
     n = max(1, a.chunks)

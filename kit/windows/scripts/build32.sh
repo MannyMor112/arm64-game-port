@@ -26,13 +26,20 @@ for spec in "$@"; do
     python3 "$P/scripts/derive_arity.py" "$path" > "$IR/$id/arity.tsv" 2>/dev/null || true
     IMGARGS+=(--image "$id=$path" --arity "$id=$IR/$id/arity.tsv")
     FLARGS+=(--funclist "$id=$outdir/funclist.txt")
-    for f in "$outdir"/c*.ll; do
-        o="${f%.ll}.o"
-        [ "$o" -nt "$f" ] && [ "${FORCE:-0}" != 1 ] && { OBJS+=("$o"); continue; }
-        $CC -c "$f" -o "$o"
-        OBJS+=("$o")
-    done
 done
+# compile the changed chunks with bounded parallelism (JOBS, default 3): unbounded clang starves the VM
+JOBS="${JOBS:-3}"
+pending=0
+for f in "$IR"/*/c*.ll; do
+    [ -f "$f" ] || continue
+    o="${f%.ll}.o"
+    [ "$o" -nt "$f" ] && [ "${FORCE:-0}" != 1 ] && { OBJS+=("$o"); continue; }
+    OBJS+=("$o")
+    $CC -c "$f" -o "$o" &
+    pending=$((pending + 1))
+    if [ "$pending" -ge "$JOBS" ]; then wait; pending=0; fi
+done
+wait
 
 python3 "$P/scripts/gen_unlifted.py" || true
 python3 "$P/scripts/gen_crt.py" $(for spec in "$@"; do echo "$GAMEDIR/${spec#*=}"; done) --out "$P/src/gen/crt_shims.c" || true

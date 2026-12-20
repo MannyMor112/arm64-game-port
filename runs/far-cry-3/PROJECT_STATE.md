@@ -1,6 +1,6 @@
 # Run 6b - Far Cry 3 (Windows PE32, i386) -> ARM64 -> Android (Galaxy S23)
 
-Status: **in progress**, stopped at **executed (host)**: CRT startup, `WinMain`/`RunGame`, engine DLL CRT attach and
+Status: **in progress**, stopped at **executed (host)**; W12/W13 (lift emitter: conditional fall-through into a lifted start; local taken branch kept when fall-through ends range) fixed and re-lift b77 built; boot walk continues past the ebp=0 wall next.
 allocator init run lifted; not yet at D3D9 or device gameplay. Skill version: 0.7.1 + Windows i386 runtime notes
 (references/14).
 
@@ -30,6 +30,6 @@ allocator init run lifted; not yet at D3D9 or device gameplay. Skill version: 0.
 - **NOT device-run** for any new code path since build 2; **NOT playable**.
 
 ## Open items
-- `ebp` clobber after the allocator's lazy-init call (next fix).
+- Boot walk continues past the `ebp=0xfffffff8` wall after W21/W22 re-lift (b77).
 - D3D9 -> GL translation (device is stub-backed).
 - Engine data files not yet in the APK (only `bin/`), video/input not wired.
