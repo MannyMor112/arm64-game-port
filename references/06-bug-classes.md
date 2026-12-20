@@ -436,16 +436,3 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   loop/jecxz paths; in `translate()` when `addr in seen` flush the pending `br` target by retroactively inserting
   `br label %L_x` (if previous line not a terminator) + `L_x:` and shifting `addr_line`; `pending_label` flushed in
   `body()`. Pilot-lift the offending addresses with `--only` and `llvm-as` before a full re-lift.
-- **W21. Conditional fall-through into a lifted function start returned instead of tail-calling** (run 6b, Far Cry 3):
-  a conditional branch whose fall-through `nxt` was another function's start (end of this function's range) emitted
-  `ret i32 0` instead of `musttail call @f_<nxt>()`. The caller's epilogue pops never ran for that path, so a caller
-  later saw `ebp=0` (`lea ecx,[ebp-8]` -> `mov eax,[ecx]` at `0xfffffff8`). Fix: when `nxt < end` is false and `nxt`
-  is a known lifted start, emit `musttail call @f_<nxt>()` + `ret`; also raise the discovery/lift fixpoint to 8 rounds
-  and lift every referenced `@f_<hex>` target (141,356 -> 152,035 fns, 11 unresolved).
-- **W22. Local taken branch dropped when the fall-through ends the range; mid-block label needs a terminator**
-  (run 6b, Far Cry 3): for `jcc local_target` at the end of a function range, `finish_fall` returned `"term"` for the
-  fall-through tail-call and the whole conditional also returned `"term"`, so the taken block was never emitted
-  (84 undefined `L_<addr>` labels across the game chunks). Fix: return `[t]` (the emitted tail-call is the other
-  exit) in both the `jcc` and `loop/jecxz` local-target paths. Separately, when a fall-through lands in the middle of
-  an already-emitted instruction (misaligned start decoded into it), inserting `L_x:` alone is invalid LLVM; insert
-  `br label %L_x` before `L_x:` unless the preceding line is already a terminator, and shift the `addr_line` map.
