@@ -1,7 +1,6 @@
 # Run 6b - Far Cry 3 (Windows PE32, i386) -> ARM64 -> Android (Galaxy S23)
 
-Status: **in progress**, **built (host rebuild b77 running)**: CR
-T startup, `WinMain`/`RunGame`, engine DLL CRT attach and
+Status: **in progress**, **built (host rebuild b77 running)**: CRT startup, `WinMain`/`RunGame`, engine DLL CRT attach and
 allocator init run lifted; not yet at D3D9 or device gameplay. Skill version: v0.9 (references/14).
 
 ## Target
