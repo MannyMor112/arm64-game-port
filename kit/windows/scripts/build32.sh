@@ -20,6 +20,8 @@ for spec in "$@"; do
     outdir="$IR/$id"
     if [ "${NOLIFT:-0}" != 1 ]; then
         echo "lifting $id ($file)"
+        # W23b: a new discovery set can yield fewer chunks; drop stale c*.ll/.o or old functions leak into the link
+        rm -f "$outdir"/c*.ll "$outdir"/c*.o
         python3 "$P/scripts/lift_pe.py" "$path" --outdir "$outdir" --chunks "$CH" --prefix "${id}_" \
             ${BASE_OVERRIDE:+--load-base "$BASE_OVERRIDE"}
     fi

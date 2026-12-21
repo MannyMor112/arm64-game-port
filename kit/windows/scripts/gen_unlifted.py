@@ -14,7 +14,7 @@ for f in glob.glob('build/ir/*/c*.ll'):
             decl.add(m.group(1))
 miss = sorted(decl - defined)
 with open('src/gen/unlifted.c', 'w') as f:
-    f.write('#include <stdint.h>\n#include "w32.h"\n\nint32_t w32_unlifted(uint32_t vma);\n')
+    f.write('#include <stdint.h>\n#include "w32.h"\n\nint32_t w32_unlifted_call(uint32_t vma);\n')
     for n in miss:
-        f.write(f"int32_t {n}(void) {{ return w32_unlifted(0x{n.rsplit('_', 1)[-1]}); }}\n")
+        f.write(f"int32_t {n}(void) {{ return w32_unlifted_call(0x{n.rsplit('_', 1)[-1]}); }}\n")
 print(f"{len(miss)} unlifted stubs")

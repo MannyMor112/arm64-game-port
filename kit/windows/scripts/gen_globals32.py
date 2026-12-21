@@ -26,7 +26,7 @@ for i in range(8):
 for i in range(8):
     w(f"@st{i} = hidden global x86_fp80 0xK00000000000000000000\n")
 for i in range(8):
-    w(f"@mm{i} = hidden global i64 0")
+    w(f"@mm{i} = hidden global i128 0, align 16\n")
 w("@fptop = hidden global i8 0\n")
 w("@fpu_cw = hidden global i16 895\n")
 w("@fpu_sw = hidden global i16 0\n")

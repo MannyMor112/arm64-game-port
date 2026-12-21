@@ -436,3 +436,20 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   loop/jecxz paths; in `translate()` when `addr in seen` flush the pending `br` target by retroactively inserting
   `br label %L_x` (if previous line not a terminator) + `L_x:` and shifting `addr_line`; `pending_label` flushed in
   `body()`. Pilot-lift the offending addresses with `--only` and `llvm-as` before a full re-lift.
+- **W23. PE discovery treated small immediates as RVAs -> false function starts and UNDEF wall** (run 6b, Far Cry 3,
+  b78): `discover()`'s imm32 scan compared immediate values directly against code RVA ranges, but image pointers in
+  FC3.dll are VAs (`base + RVA`); small constants like `mov eax,0x2020` / `xor eax,0x201f` became bogus starts that
+  sliced real functions (`f_game_201f` = 1 byte, undecodable -> `w32_undef` then CRT abort). Fix: only accept
+  immediate operands in `[base, base+image_size)` and normalize to `t = v - base` before `pe.is_code(t)`.
+- **W23b. Stale chunk files survive a re-lift with fewer chunks** (run 6b, Far Cry 3, b79): after discovery shrank
+  from 148k to 137k functions, old `build/ir/exe/c11.ll/.o` stayed on disk and the link failed with duplicate
+  definitions (`f_exe_1738`, ...). Fix: `build32.sh` removes `$outdir/c*.ll` and `$outdir/c*.o` before lifting.
+- **W24. Vtable/function-pointer targets missed by code-only discovery -> unlifted stub returns 0 and corrupts
+  refcounts** (run 6b, Far Cry 3, b80): methods reached only through vtable slots (e.g. 0x10089352 in a `.rdata`
+  vtable) were never function starts because no direct call/jmp/imm referenced them; `__ij_resolve` returned the
+  unlifted stub (returns 0), and a later refcount helper stored through `ecx` (0 -> 0x4) and faulted at host 0x4.
+  Fix: in `discover()` parse `.reloc` IMAGE_REL_BASED_HIGHLOW entries; any relocated dword whose stored value is a
+  code VA (`pref_base <= v < pref_base + image_size`) is an address-taken code pointer (vtables, function-pointer
+  tables, static initializers, inline switch tables) -> add `v - pref_base` as a start. FC3.dll 137,619 -> 220,029
+  starts; farcry3.exe 33 -> 40. Re-lift after changing discovery: a mid-function or table-base start only adds
+  unused lifted code, but missing indirect targets fail at runtime.

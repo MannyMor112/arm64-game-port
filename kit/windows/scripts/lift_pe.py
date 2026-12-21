@@ -193,8 +193,15 @@ def discover(pe, md):
     for lo, hi in pe.code_ranges:
         for ins in md2.disasm(pe.code_bytes(lo, hi - lo), lo):
             for op in ins.operands:
-                if op.type == X.X86_OP_IMM and pe.is_code(op.imm & 0xFFFFFFFF):
-                    t = op.imm & 0xFFFFFFFF
+                if op.type == X.X86_OP_IMM:
+                    v = op.imm & 0xFFFFFFFF
+                    # absolute code pointers are image VAs (base + RVA), not raw RVAs: a small constant
+                    # such as `mov eax, 0x2020` must not become a function start in the middle of code (W23)
+                    if not (pe.base <= v < pe.base + pe.image_size):
+                        continue
+                    t = v - pe.base
+                    if not pe.is_code(t):
+                        continue
                     prev = pe.u8(t - 1)
                     if prev in (0xCC, 0xC3, 0x90) and pe.is_code(t):
                         starts.add(t)
@@ -211,6 +218,33 @@ def discover(pe, md):
                     t = p + 5 + int.from_bytes(pe.mem[p + 1:p + 5], "little", signed=True)
                     if pe.is_code(t):
                         starts.add(t)
+    # base relocations whose stored dword is a code VA: address-taken code pointers in vtables, function-pointer
+    # tables, static initializers and inline switch tables. These are reached only indirectly (call [reg+off],
+    # jmp [reg+off]) so the code scan above never sees them; without this they resolve to the unlifted stub (W24)
+    for s in pe.sections:
+        if s["name"] != ".reloc":
+            continue
+        lo, hi = s["rva"], s["rva"] + s["vsize"]
+        blob = pe.mem[lo:hi]
+        pos = 0
+        while pos + 8 <= len(blob):
+            page = int.from_bytes(blob[pos:pos + 4], "little")
+            bsz = int.from_bytes(blob[pos + 4:pos + 8], "little")
+            if bsz < 8 or pos + bsz > len(blob):
+                break
+            for j in range(pos + 8, pos + bsz, 2):
+                ent = int.from_bytes(blob[j:j + 2], "little")
+                if ent >> 12 != 3:                  # IMAGE_REL_BASED_HIGHLOW
+                    continue
+                loc = page + (ent & 0xFFF)
+                if loc + 4 > pe.image_size:
+                    continue
+                val = int.from_bytes(pe.mem[loc:loc + 4], "little")
+                if pe.pref_base <= val < pe.pref_base + pe.image_size:
+                    t = val - pe.pref_base
+                    if pe.is_code(t):
+                        starts.add(t)
+            pos += bsz
     return starts
 
 
@@ -239,6 +273,7 @@ class Fn:
         self.addr_line = {}
         self.labels = set()
         self.pending_label = None
+        self.required = set()          # labels referenced by emitted branches
 
     def t(self, prefix="t"):
         self.n += 1
@@ -258,6 +293,29 @@ class Fn:
             self.lines.append(f"  br label %{name}")
         self.labels.add(name)
         self.pending_label = name
+
+    def need(self, addr):
+        """Reference L_<addr>; if the instruction was already emitted, insert the label there (W22)."""
+        name = f"L_{addr:x}"
+        self.required.add(addr)
+        if name in self.labels:
+            return
+        if addr in self.addr_line:
+            idx = self.addr_line[addr]
+            prev = ""
+            for pl in reversed(self.lines[:idx]):
+                if pl.strip():
+                    prev = pl.strip()
+                    break
+            ins_lines = [f"{name}:"]
+            if not prev.startswith(("br ", "ret ", "unreachable", "switch ", "indirectbr", "resume ")):
+                ins_lines.insert(0, f"  br label %{name}")
+            self.lines[idx:idx] = ins_lines
+            self.labels.add(name)
+            shift = len(ins_lines)
+            for k, v in list(self.addr_line.items()):
+                if v >= idx:
+                    self.addr_line[k] = v + shift
 
     def _closed(self):
         for line in reversed(self.lines):
@@ -652,11 +710,13 @@ class Emitter:
                 break
             ins = insns[0]
             mn = ins.mnemonic.lower().split(" ")[-1]
-            if ins.operands and ins.operands[0].type == X.X86_OP_IMM and (mn == "jmp" or mn.startswith("j") or
-                                                                         mn in ("call", "loop", "jecxz", "jcxz")):
+            br = bool(ins.operands) and ins.operands[0].type == X.X86_OP_IMM and \
+                (mn == "jmp" or mn.startswith("j") or mn.startswith("loop") or mn == "call")
+            if br:
                 t = ins.operands[0].imm - pe.base if ins.operands[0].imm >= pe.base else ins.operands[0].imm
                 if start <= t < end and pe.is_code(t):
                     targets.add(t)
+            if br or mn == "into":
                 nxt = a + ins.size
                 if start <= nxt < end and pe.is_code(nxt):
                     targets.add(nxt)
@@ -665,11 +725,15 @@ class Emitter:
         seen = set()
         while work:
             addr = work.pop(0)
-            if addr in seen or not (start <= addr < end) or not pe.is_code(addr):
+            if not (start <= addr < end) or not pe.is_code(addr):
+                continue
+            if addr in seen:
+                if addr in fn.required:
+                    fn.need(addr)
                 continue
             fn.label(addr)
             while True:
-                if addr in targets:
+                if addr in targets or addr in fn.required:
                     fn.label(addr)
                 seen.add(addr)
                 self.set_pc(fn, addr)
@@ -694,24 +758,8 @@ class Emitter:
                             fn.emit("ret i32 0")
                         break
                     if addr in seen:
-                        if f"L_{addr:x}" not in fn.labels and addr in fn.addr_line:
-                            # a block that started mid-instruction already emitted this address (W13): put a
-                            # label on that instruction so the branch resolves
-                            idx = fn.addr_line[addr]
-                            prev = ""
-                            for pl in reversed(fn.lines[:idx]):
-                                if pl.strip():
-                                    prev = pl.strip()
-                                    break
-                            ins_lines = [f"L_{addr:x}:"]
-                            if not prev.startswith(("br ", "ret ", "unreachable", "switch ", "indirectbr")):
-                                ins_lines.insert(0, f"  br label %L_{addr:x}")
-                            fn.lines[idx:idx] = ins_lines
-                            fn.labels.add(f"L_{addr:x}")
-                            shift = len(ins_lines)
-                            for k, v in list(fn.addr_line.items()):
-                                if v >= idx:
-                                    fn.addr_line[k] = v + shift
+                        if addr in fn.addr_line:
+                            fn.need(addr)   # W22: land on an instruction already emitted mid-block
                         fn.emit(f"br label %L_{addr:x}")
                         break
                     continue
@@ -719,10 +767,16 @@ class Emitter:
                     break
                 work.extend(flow)
                 break
+        for a in sorted(fn.required):
+            if f"L_{a:x}" not in fn.labels:
+                fn.need(a)
+                if f"L_{a:x}" not in fn.labels:
+                    fn.label(a)
         return fn, seen
 
     def finish_fall(self, fn, nxt, end):
         """define the fall-through block for a conditional whose target is out of range, as a terminal"""
+        fn.need(nxt)
         if nxt < end and self.pe.is_code(nxt):
             return None
         fn.pending_label = None
@@ -760,6 +814,7 @@ class Emitter:
             if op(0).type == X.X86_OP_IMM:
                 t = op(0).imm - pe.base if op(0).imm >= pe.base else op(0).imm
                 if self.is_local(t, start, end):
+                    fn.need(t)
                     fn.emit(f"br label %L_{t:x}")
                     return [t]
                 r = fn.t("tj")
@@ -773,11 +828,14 @@ class Emitter:
             t = op(0).imm - pe.base if op(0).imm >= pe.base else op(0).imm
             c = self.cond(fn, CC[m[1:]])
             if self.is_local(t, start, end):
+                fn.need(t)
+                fn.need(nxt)
                 fn.emit(f"br i1 {c}, label %L_{t:x}, label %L_{nxt:x}")
                 fin = self.finish_fall(fn, nxt, end)
                 # the taken edge is still a local block even when the fall-through leaves the range (W13)
                 return [t] if fin else [t, nxt]
             # out-of-function conditional: take it as a tail call on the taken edge
+            fn.need(nxt)
             fn.emit(f"br i1 {c}, label %L_{addr:x}_jt, label %L_{nxt:x}")
             fn.pending_label = f"L_{addr:x}_jt"
             r = fn.t("tj")
@@ -810,10 +868,18 @@ class Emitter:
                         n = n2
                     c = n
             if self.is_local(t, start, end):
+                fn.need(t)
+                fn.need(nxt)
                 fn.emit(f"br i1 {c}, label %L_{t:x}, label %L_{nxt:x}")
                 fin = self.finish_fall(fn, nxt, end)
                 return [t] if fin else [t, nxt]
-            fn.emit(f"br label %L_{nxt:x}")
+            # loop target outside the range: tail-call it on the taken edge, as jcc does
+            fn.need(nxt)
+            fn.emit(f"br i1 {c}, label %L_{addr:x}_jt, label %L_{nxt:x}")
+            fn.pending_label = f"L_{addr:x}_jt"
+            r = fn.t("tj")
+            fn.emit(f"{r} = musttail call i32 @f_{self.opts.prefix}{t:x}()")
+            fn.emit(f"ret i32 {r}")
             fin = self.finish_fall(fn, nxt, end)
             return "term" if fin else [nxt]
         if m == "call":
@@ -1130,6 +1196,7 @@ class Emitter:
             return "fall"
         if m == "into":
             c = self.load_flag(fn, "of")
+            fn.need(nxt)
             fn.emit(f"br i1 {c}, label %L_{addr:x}_into, label %L_{nxt:x}")
             fn.pending_label = f"L_{addr:x}_into"
             fn.emit(f"call void @w32_int(i32 {addr}, i32 4)")
@@ -1544,7 +1611,7 @@ def bank_decls():
     d += [f"@{i} = external hidden global i128, align 16" for i in ("xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5",
                                                                     "xmm6", "xmm7")]
     d += [f"@st{i} = external hidden global x86_fp80" for i in range(8)]
-    d += [f"@mm{i} = external hidden global i64" for i in range(8)]
+    d += [f"@mm{i} = external hidden global i128, align 16" for i in range(8)]
     d += ["@fptop = external hidden global i8", "@fpu_cw = external hidden global i16",
           "@fpu_sw = external hidden global i16", "@__tls_arena = external hidden global [65536 x i8]"]
     return "\n".join(d)
