@@ -30,7 +30,7 @@ page=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["html_url
 # replace an asset of the same name
 old=$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(next((a["id"] for a in r.get("assets",[]) if a["name"]==sys.argv[2]), ""))' "$TMP/rel.json" "$NAME")
 [ -z "$old" ] || curl -sf "${H[@]}" -X DELETE "$API/repos/$REPO/releases/assets/$old"
-curl -sf "${H[@]}" -H "Content-Type: application/octet-stream" --data-binary @"$FILE" \
+curl -sf "${H[@]}" -X POST -H "Content-Type: application/octet-stream" -T "$FILE" \
     "https://uploads.github.com/repos/$REPO/releases/$rid/assets?name=$NAME" > "$TMP/asset.json"
 aid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/asset.json")
 curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
