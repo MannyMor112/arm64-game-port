@@ -13,6 +13,7 @@ Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked ag
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
+[**Downloads**](https://mannymor112.github.io/recomp-games/) ·
 [**Quick start**](#quick-start) ·
 [**SKILL.md**](SKILL.md) ·
 [**Results**](#results) ·
@@ -53,6 +54,22 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
+
+## Download the ported games
+
+Playable ARM64 Android builds (Android 10+) are hosted on the separate
+[**Recompiled Games**](https://mannymor112.github.io/recomp-games/) download page:
+
+| Game | Build | Download | Notes |
+|---|---|---|---|
+| Serious Sam II (October 2005 Demo 2) | build 16 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk) + [four Demo 2 `.gro` files](https://mannymor112.github.io/recomp-games/#serious-sam-2) | **device-run** on a Galaxy S23; load all four `.gro` files in-app |
+| Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) | **device-run** on a Galaxy S23; self-contained with the full data set |
+
+Install notes, controls and SHA-256 checksums are on the
+[download page](https://mannymor112.github.io/recomp-games/); files live in the separate
+[`recomp-games` `games-v1` release](https://github.com/MannyMor112/recomp-games/releases/tag/games-v1),
+not in this repository. Runs whose game data is not publicly redistributable stay local; see
+[`runs/`](runs/).
 
 ## Quick start
 

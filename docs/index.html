@@ -147,6 +147,16 @@ h3{font-size:18px;margin:0 0 8px;letter-spacing:-.01em}
 .feat .ic svg{width:20px;height:20px}
 .feat p{color:var(--muted);font-size:15px;margin:0}
 
+/* downloads */
+.dl-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:8px}
+@media (max-width:860px){.dl-grid{grid-template-columns:1fr}}
+.dl-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px}
+.dl-card .dl-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.dl-card h3{font-size:21px;margin:0}
+.dl-card .dl-meta{font:500 12.5px "JetBrains Mono",monospace;color:var(--faint)}
+.dl-card p{color:var(--muted);font-size:15px;margin:0}
+.dl-card .cta{margin:8px 0 0}
+
 /* results table */
 .tbl-wrap{border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--surface);overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:15px;min-width:640px}
@@ -245,6 +255,7 @@ footer a{color:var(--muted)}
     <nav aria-label="Sections">
       <a href="#how">How it works</a>
       <a href="#results">Results</a>
+      <a href="#downloads">Downloads</a>
       <a href="#agents">Use with agents</a>
       <a href="#phases">Procedure</a>
       <a href="#contribute">Contribute</a>
@@ -273,6 +284,8 @@ footer a{color:var(--muted)}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Install in your agent</a>
         <a class="btn btn-ghost" href="https://github.com/MannyMor112/arm64-game-port/blob/main/SKILL.md">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Read SKILL.md</a>
+        <a class="btn btn-ghost" href="#downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download games</a>
       </div>
       <div class="hero-note">Works with Claude Code, Codex, Gemini CLI, Copilot and any agent that can read files and run a shell.</div>
     </div>
@@ -295,7 +308,7 @@ footer a{color:var(--muted)}
   </div>
   <div class="wrap">
     <div class="stats">
-      <div class="stat"><b>5</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX</small></div>
+      <div class="stat"><b>6</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32</small></div>
       <div class="stat"><b>1.64×</b><span>less CPU than qemu emulation</span><small>Warzone 2100 replay, median of 3</small></div>
       <div class="stat"><b>6.59 M</b><span>x86 instructions lifted</span><small>Dwarf Fortress + its libstdc++</small></div>
       <div class="stat"><b>110+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
@@ -357,6 +370,7 @@ footer a{color:var(--muted)}
           <tr><td class="mono">3</td><td><span class="g">Dwarf Fortress Classic</span><span class="v">53.17 · 34 MB C++</span></td><td class="r">6.59 M instructions, chunked lift, lifted x86 libstdc++</td><td><span class="pill p-device">device-run</span><br><span class="v">fortress + adventure mode on the S23</span></td></tr>
           <tr><td class="mono">4</td><td><span class="g">Warzone 2100</span><span class="v">4.3.3 · first 3D</span></td><td class="r">Static SDL2 seam, GLES3 thunks, C++ exceptions</td><td><span class="pill p-bench">benchmarked</span><br><span class="v">3D on the S23 with sound and touch; 1.64× less CPU than qemu</span></td></tr>
           <tr><td class="mono">5</td><td><span class="g">Alien Arena</span><span class="v">7.71.3</span></td><td class="r">Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20</td><td><span class="pill p-device">device-run</span><br><span class="v">3D matches on the S23 with sound and touch</span></td></tr>
+          <tr><td class="mono">6</td><td><span class="g">Serious Sam II</span><span class="v">2005 Demo 2 · first Windows game</span></td><td class="r">Windows PE32, 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack</td><td><span class="pill p-device">device-run</span><br><span class="v">Greendale plays in 3D on the S23 with sound and touch</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -369,6 +383,42 @@ footer a{color:var(--muted)}
       <span class="pill p-bench">benchmarked</span>
     </div>
     <p class="labels-note">The skill forbids the word "works". Every claim an agent makes while using it has to carry one of these six labels, with the command that produced the evidence. Full records are in <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs"><code>runs/</code></a> and <a href="https://github.com/MannyMor112/arm64-game-port/blob/main/references/10-case-studies.md">the case studies</a>.</p>
+  </div>
+</section>
+
+<!-- DOWNLOADS -->
+<section id="downloads">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker">Downloads</div>
+      <h2>Play the results on your phone.</h2>
+      <p>Two <strong>device-run</strong> ARM64 Android builds are available now on the separate <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games</a> download page. They are sideload APKs for Android 10+; no Play Store or account needed.</p>
+    </div>
+    <div class="dl-grid">
+      <div class="dl-card">
+        <div class="dl-top">
+          <div><h3>Serious Sam II</h3><div class="dl-meta">October 2005 Demo 2 · build 16</div></div>
+          <span class="pill p-device">device-run</span>
+        </div>
+        <p>Greendale &amp; Siriusopolis Uptown in 3D, with sound and touch controls. Download the 42.6 MB APK and the four unmodified Demo 2 <code>.gro</code> files (340 MB), then select all four in-app.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk">Download APK (build 16)</a>
+          <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#serious-sam-2">Demo 2 data files &amp; install notes</a>
+        </div>
+      </div>
+      <div class="dl-card">
+        <div class="dl-top">
+          <div><h3>Alien Arena 7.71.3</h3><div class="dl-meta">Arena FPS · build 4</div></div>
+          <span class="pill p-device">device-run</span>
+        </div>
+        <p>Practice matches against bots in 3D with the full data set, sound and touch controls. The 942 MB APK is self-contained; a Google Play build 5 bundle is prepared and pending upload.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk">Download APK (build 4)</a>
+          <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#alien-arena">Install notes &amp; controls</a>
+        </div>
+      </div>
+    </div>
+    <p class="labels-note">Controls, requirements and SHA-256 checksums are on the <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games page</a>; files live in the separate <a href="https://github.com/MannyMor112/recomp-games/releases/tag/games-v1"><code>games-v1</code> release</a>, not in this repository. Other runs stayed local where the game data is not publicly redistributable; see <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs"><code>runs/</code></a>.</p>
   </div>
 </section>
 

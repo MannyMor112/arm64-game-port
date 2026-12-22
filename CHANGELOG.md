@@ -36,6 +36,10 @@
 - `SKILL.md` and `README.md`: bumped to v0.9, added Windows PE32 / Direct3D 9 proof row and Serious Sam 2 to Results.
 
 ## Unreleased
+- Front page (README and website): added a Downloads section linking the public, device-run Android builds on
+  [Recompiled Games](https://mannymor112.github.io/recomp-games/): Serious Sam II build 16 (APK + four Demo 2
+  `.gro` files) and Alien Arena 7.71.3 build 4 (APK). Website Results table and `llms.txt` now include
+  Serious Sam II (6 runs).
 - Run 6b (Far Cry 3, Windows i386 PE32, in progress): new `references/14-windows-i386-runtime.md` (4 GiB arena, TEB,
   import stub window + arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes,
   bionic build bounds) and bug classes W1-W11 in `references/06-bug-classes.md`; `runs/far-cry-3/PROJECT_STATE.md`.
