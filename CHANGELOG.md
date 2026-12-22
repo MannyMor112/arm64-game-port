@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10 (2026-12-22) - Unity Mono PC -> Native Android path (Project Digimon Rumble Arena Remake v1.17)
+- Added [references/15-unity-games.md](references/15-unity-games.md): full native Android porting path for shipped Unity
+  Mono PC games (`UnityPlayer.dll` + `MonoBleedingEdge` + `Managed/Assembly-CSharp.dll`, zero custom native plugins)
+  without requiring Unity Editor or x86 emulation.
+- Added reusable scripts to `scripts/`:
+  - `dxbc2gles3.cpp` + `validate_gles3.c`: thin C wrappers around `Unity-Technologies/HLSLcc` (DXBC -> GLSL ES 3.00)
+    and headless Mesa EGL/GLES3 (`glCompileShader`) verification.
+  - `unity_transcode_shaders.py`: parses Unity 2021.3 `m_CommonParameters` + per-variant parameter blobs
+    (`ver=202012090`, handling 4-int texture bindings `btype=0` vs 3-int CB/buffer/UAV/sampler bindings), reconstructs
+    stripped DXBC `RDEF` chunks (SM4 24B / SM5 40B), translates DXBC -> GLSL ES 3.00 (`UNITY_SUPPORTS_UNIFORM_LOCATION 0`),
+    repacks `platform=9` (`kShaderCompPlatformGLES3Plus`) LZ4 blobs, and gates every subprogram against Mesa GLES3.
+  - `unity_transcode_textures.py`: decodes PC-only `DXT1`/`DXT5`/`BC7`/`Crunch` and oversized `RGBA32`/`RGB24` textures
+    via `texture2ddecoder`, detects opaque alpha channels for 2x smaller `ETC2_RGB`, caps max resolution for mobile VRAM
+    and 32-bit `.resS`/APK limits, preserves `m_IsReadable` textures as `RGBA32`, and encodes Android-universal `ETC2`
+    via `etcpak` with stream deduplication.
+  - `unity_patch_android.py`: patches `globalgamemanagers` (`BuildSettings.m_GraphicsAPIs = [11]` OpenGLES3, landscape
+    orientation) and `boot.config`.
+- Updated `SKILL.md` to route Unity Mono PC targets directly to `references/15-unity-games.md` during Phase 0 intake.
+
 ## 0.9 (2026-12-20) - Serious Sam 2 (run 6, first Windows PE32 / Direct3D 9 game) device-run on Galaxy S23
 - Added `templates/d3d9-gles/` (standalone D3D9 bytecode → GLSL ES 3.00 translator for vs/ps 1_1–3_0, execution checks,
   and shader-corpus compile gate; 310/310 Serious Sam 2 shaders compile) and `runs/serious-sam-2/` (`PROJECT_STATE.md`,

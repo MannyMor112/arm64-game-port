@@ -3,12 +3,14 @@ name: arm64-game-port
 description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, and Serious Sam 2 (Windows PE32 / Direct3D 9, device-run on Galaxy S23).
 ---
 
-# Static x86/x86-64 -> ARM64 recompilation (skill v0.9)
+# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.10)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
 
-**Identify executable format and CPU mode first.** For Windows PE, start with
+**Identify executable format, engine, and CPU mode first.**
+- **Unity Mono PC games** (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `Managed/Assembly-CSharp.dll` with no custom native Windows plugins): **do not statically recompile `UnityPlayer.dll` or Mono JIT**. Use the native Unity Android runtime-swap + offline asset/shader/texture transcoding path in [reference 15](references/15-unity-games.md) (`scripts/unity_transcode_shaders.py`, `scripts/unity_transcode_textures.py`, `scripts/unity_patch_android.py`).
+- **Native Windows PE games** (non-Unity/non-JIT): start with
 [reference 13](references/13-windows-pe.md) and `scripts/audit_pe_target.py`. Run the Windows ABI and loader
 pilot before attempting the game; for a 32-bit (i386) Windows game also read [reference 14](references/14-windows-i386-runtime.md)
 (arena, TEB, import window, mid-function starts, entry-block rule, boot-walk recipes) and use `templates/d3d9-gles/`
@@ -130,6 +132,7 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); Vulkan/desktop GL still open.
 - [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics.
 - [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3, in progress).
+- [references/15-unity-games.md](references/15-unity-games.md): Unity Mono PC -> native Android runtime swap + offline asset/shader/texture transcoding (`AndroidPlayer` CDN acquisition, `HLSLcc` DXBC+RDEF -> GLSL ES 3.00 with Mesa compile gate, `etcpak` ETC2 + opaque-alpha `.resS` repacking, `globalgamemanagers` GLES3 patching, multi-touch `InputManager` overlay, APK packaging).
 - [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
