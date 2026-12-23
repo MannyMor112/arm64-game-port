@@ -6,8 +6,8 @@
   that stopped loading (R30).
 - 23 bug classes: L33-L37, R26-R34, A32-A35, T24-T28.
 - 08 s3b: touch controls for mouse games with a free camera; gesture recogniser test with untidy fingers.
-- `runs/the-colonists/`, case study G, front page status and direct download links for every publicly available file. No download for The Colonists: it is
-  a commercial game.
+- `runs/the-colonists/`, case study G, front page status and direct download links for every publicly available file. The Colonists build 8 APK is
+  published as a self-contained unofficial fan build (commercial game, full game data included).
 
 ## 0.10 (2026-12-22) - Unity Mono PC -> Native Android path (Project Digimon Rumble Arena Remake v1.17)
 - Added [references/15-unity-games.md](references/15-unity-games.md): full native Android porting path for shipped Unity

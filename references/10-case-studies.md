@@ -232,7 +232,7 @@ code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry
 
 ## G. The Colonists 1.9.25 (Unity 2021.3.45f2 Mono, Linux x86-64 -> ARM64 Linux -> APK; first Unity and first Vulkan game, device-run)
 - Input: `UnityPlayer.so` with 6,727,576 instructions, 73,701 FDEs, 1,361 parsed jump tables; 188 managed DLLs, used unchanged; Mono replaced by a native build.
-- 18 chunks at -O2: binary 444 MB (-O0) -> 132 MB. APK 726 MB with the game data, delivered privately only: a commercial game.
+- 18 chunks at -O2: binary 444 MB (-O0) -> 132 MB. APK 726 MB with the game data, published as a self-contained unofficial fan build (commercial game).
 - 7 h from the first commit to APK build 1. Build 2 failed on a library name (A32), build 3 on the lock convoy (R30) and window loss (A34); build 4 finished loading;
   build 5 was played; builds 6-8 were speed, touch controls and a tutorial written for touch.
 - CPU time per frame about 42 -> 24 ms (ARM64 Linux, machine load differed: not a benchmark; R31-R33).

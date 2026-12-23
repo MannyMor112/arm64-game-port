@@ -52,7 +52,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 4 | Warzone 2100 4.3.3 | First 3D game: static SDL2 seam, GLES3 thunks, C++ exceptions | **benchmarked**: 1.64× less CPU than qemu emulation; plays in 3D on the S23 with sound and touch |
 | 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk)) |
 | 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls ([download](#download-the-ported-games)) |
-| 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet (no download: commercial game) |
+| 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/colonists-recomp-build8.apk)) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -65,9 +65,10 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 |---|---|---|---|
 | Serious Sam II (October 2005 Demo 2) | build 16 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk) (43 MB)<br>and all four data files: [`All_PC_Demo.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/All_PC_Demo.gro) (338 MB), [`Content_PC_DEMO_FRA.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_PC_DEMO_FRA.gro) (18 MB), [`Content_DEU.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_DEU.gro) (206 KB), [`Content_ITL.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_ITL.gro) (195 KB) | **device-run** on a Galaxy S23; load all four `.gro` files in-app |
 | Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) (942 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build5.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
+| The Colonists 1.9.25 | build 8 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/colonists-recomp-build8.apk) (726 MB) | **device-run** on a Galaxy S23; self-contained with the full game data; commercial game, unofficial fan build |
 
-**The Colonists has no download.** It is a commercial game and its app contains the game's own files, so sharing it would be
-copying the game. See its [status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
+**The Colonists is a commercial game** and its build 8 APK contains the game's own files, published as an unofficial fan build.
+See its [download, status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate
