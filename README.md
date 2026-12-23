@@ -67,7 +67,7 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 | Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) (942 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build5.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
 
 **The Colonists has no download.** It is a commercial game and its app contains the game's own files, so sharing it would be
-copying the game. Its [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
+copying the game. See its [status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate
