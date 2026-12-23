@@ -51,10 +51,21 @@ public class AAActivity extends SDLActivity {
         List<String> a = new ArrayList<>();
         for (String s : ("+set gl_mode -1 +set vid_width " + surfW + " +set vid_height " + surfH + " +set vid_fullscreen 0").split(" ")) a.add(s);
         Intent i = getIntent();
+        // launcher "UI size": font sizes as a fraction of the render height (the game's auto size is h/48 for menus,
+        // h/65 HUD, h/52 console, h/45 centre prints; it clamps to 8..48 px, centre 16..64). +set is re-applied after
+        // config.cfg (Qcommon_Init: Cbuf_AddEarlyCommands(true)), so these win over saved values.
+        int ui = i != null ? i.getIntExtra("ui", 1) : 1;
+        if (ui > 0) {
+            float[] d = ui == 1 ? new float[]{27f, 40f, 32f, 30f} : new float[]{20f, 30f, 26f, 22f};
+            String[] v = {"fnt_menu_size", "fnt_game_size", "fnt_console_size", "fnt_center_size"};
+            for (int k = 0; k < 4; k++) { a.add("+set"); a.add(v[k]); a.add(String.valueOf(Math.round(surfH / d[k]))); }
+        }
         String extra = i != null ? i.getStringExtra("args") : null;
         if (extra != null && !extra.isEmpty()) for (String s : extra.split(" ")) a.add(s);
         return a.toArray(new String[0]);
     }
+
+    float lookSpeed() { Intent i = getIntent(); return i != null ? i.getFloatExtra("look", 2.0f) : 2.0f; }
 
     static String probeWindow() {
         final long lo = 0x2000000000L, hi = 0x2500000000L;   // aa image (+197 MB BSS), import vectors, thunks

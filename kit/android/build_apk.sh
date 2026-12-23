@@ -13,6 +13,11 @@ LIBS="libalienarena.so libSDL2.so libgl4es.so libc++_shared.so libopenal.so libj
       libogg.so libvorbis.so libvorbisfile.so"
 W=build/android/apk_aa
 rm -rf "$W"; mkdir -p "$W/classes" "$W/stage/lib/arm64-v8a" "$W/stage/assets"
+# libgl4es.so is staged by build_android_libs.sh; a gl4es patch made after that would silently miss the APK (build 3: caught by
+# checksum). Always take the current build, and refuse if the gl4es sources are newer than it.
+G=build/gl4es-android/libgl4es.so
+[ -n "$(find build/third_party/gl4es-1.1.6/src -newer "$G" -name '*.c' | head -1)" ] && { echo "gl4es sources newer than $G: run scripts/build_gl4es.sh android" >&2; exit 1; }
+cp -f "$G" "$AOUT/lib/libgl4es.so"
 for l in $LIBS; do
     [ -f "$AOUT/lib/$l" ] || { echo "Missing $AOUT/lib/$l" >&2; exit 1; }
     strip -o "$W/stage/lib/arm64-v8a/$l" "$AOUT/lib/$l"; done

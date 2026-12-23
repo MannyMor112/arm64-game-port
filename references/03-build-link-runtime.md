@@ -98,4 +98,4 @@ from lifted code is still not supported.
 - Init order is ld.so's: DT_INIT + DT_INIT_ARRAY of libgcc_s, libstdc++, game libraries, then the executable; then
   `main` through a `__libc_start_main` emulation; x86 `__cxa_atexit` handlers run in reverse from the exit shim.
 - Cost: the lifted libstdc++ adds ~264 k instructions; locale code then needs glibc `locale_t` internals on bionic (A20).
-- Exceptions: section 5 (solved in v0.7). Still open: `longjmp` from lifted code (DF `_setjmp` returns 0, `longjmp` is fatal).
+- Exceptions: section 5 (solved in v0.7). `longjmp` from lifted code: solved in run 5 (R37, `kit/src/x86raw.c`).

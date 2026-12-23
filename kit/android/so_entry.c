@@ -12,9 +12,12 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     if (dd && chdir(dd) != 0) cd_log("chdir(%s) failed", dd);
     return cd_run_x86_start(argc, argv, environ);
 }
-__attribute__((visibility("default"))) void Java_org_recomp_aa_AAActivity_nativeInput(JNIEnv *env, jclass cls, jint type, jint a, jint b) {
-    (void)env; (void)cls; aa_inject(type, a, b);
-}
-__attribute__((visibility("default"))) jint Java_org_recomp_aa_AAActivity_nativeGrabbed(JNIEnv *env, jclass cls) {
-    (void)env; (void)cls; return aa_grabbed;
-}
+/* one pair per Java package that ships this library: a JNI name contains the package, so a renamed app id needs its own
+ * exports (the Play build 5 bundle had only org.recomp.aa -> UnsatisfiedLinkError on the first touch) */
+#define AA_JNI(PKG) \
+__attribute__((visibility("default"))) void Java_##PKG##_AAActivity_nativeInput(JNIEnv *env, jclass cls, jint type, jint a, jint b) { \
+    (void)env; (void)cls; aa_inject(type, a, b); } \
+__attribute__((visibility("default"))) jint Java_##PKG##_AAActivity_nativeGrabbed(JNIEnv *env, jclass cls) { \
+    (void)env; (void)cls; return aa_grabbed; }
+AA_JNI(org_recomp_aa)
+AA_JNI(io_github_mannymor112_alienarena)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13 (2026-12-23) - Alien Arena (run 5) folded in: raw X11/GLX, desktop GL, Google Play package
+- 11 s10: raw X11/GLX and desktop GL 1.x/2.x are no longer "unproven": device-run on the S23. gl4es now has 11 patches in the kit (only patch 4 was published before).
+- New [references/17-google-play-release.md](references/17-google-play-release.md) and `kit/android-play/`. The bundle is built and gated, not uploaded.
+- 15 bug classes: R35-R37, A36-A43, T33-T36. New gates GI and GP; the JNI gate must read the finished package, because a renamed app passed every other check (A39).
+- Kit synced with run 5's later builds: hit effect, settings saved in the background, Back key, UI size, look speed.
+
 ## 0.12 (2026-12-23) - Project Digimon Rumble Arena Remake (run 8, first Unity runtime swap) device-run on Galaxy S23
 - **Corrections:** the converters of v0.10 passed every gate and still broke the game. The texture script dropped meshes that stream from the same file (U12), the patcher
   emptied `globalgamemanagers` (U1), the shader script wrote a layout the player cannot use (U8). They are removed from `scripts/`; **do not use old copies**.

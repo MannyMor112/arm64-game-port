@@ -6,6 +6,7 @@
 #include "cd_rt.h"
 #include "gen/gl_registry_gen.h"
 #include <dlfcn.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -111,6 +112,12 @@ static void aa_glShaderSource(unsigned sh, int count, const char *const *strs, c
             r = str_replace_all(t, FIXES[f][0], FIXES[f][1], &g_shader_rewrites[2 + f]);
             if (r) { free(t); t = r; }
         }
+        const char *sub = getenv("RECOMP_SHADER_SUB");   /* diagnostics: "old|new" exact replacement */
+        if (sub && strchr(sub, '|')) {
+            char o[256]; size_t k = (size_t)(strchr(sub, '|') - sub); if (k > 255) k = 255;
+            memcpy(o, sub, k); o[k] = 0; int n = 0;
+            r = str_replace_all(t, o, sub + k + 1, &n); if (r) { free(t); t = r; cd_log("RECOMP_SHADER_SUB applied %d", n); }
+        }
         cp[i] = t; use[i] = t;
     }
     /* 4. the game prepends its lighting library (declares `varying vec3 EyeDir`) to EVERY fragment shader, also the
@@ -165,17 +172,28 @@ void *SDL_GL_GetProcAddress(const char *proc);
 /* ---- draw probe (diagnostics): RECOMP_GL_DRAWPROBE=x,y,frame -> after every draw call in that frame, read pixel
  *      (x,y) (GL coords) and log the draw whose result changed it, with the x86 return address of the call ---- */
 extern long aa_frame_no(void);
-static int g_probe_x = -1, g_probe_y, g_probe_frame, g_probe_init;
+static int g_probe_x = -1, g_probe_y, g_probe_frame, g_probe_init, g_probe_px;
 static unsigned g_probe_last;
 typedef void (*rp_t)(int, int, int, int, unsigned, unsigned, void *);
 static void probe_after(const char *what, uint64_t ret) {
     if (!g_probe_init) {
         g_probe_init = 1; const char *e = getenv("RECOMP_GL_DRAWPROBE");
-        if (e) sscanf(e, "%d,%d,%d", &g_probe_x, &g_probe_y, &g_probe_frame);
+        if (e) sscanf(e, "%d,%d,%d,%d", &g_probe_x, &g_probe_y, &g_probe_frame, &g_probe_px);
     }
-    if (g_probe_x < 0 || aa_frame_no() != g_probe_frame) return;
+    if (g_probe_x < 0 || (g_probe_frame >= 0 && aa_frame_no() != g_probe_frame)) return;   /* frame -1 = every frame */
     static rp_t rp; if (!rp) rp = (rp_t)gl4es_GetProcAddress("glReadPixels");
     extern int aa_win_w, aa_win_h;
+    if (g_probe_px) {   /* mode 1: log every draw that changes the single pixel (x, y) */
+        unsigned char q[4]; rp(g_probe_x, g_probe_y, 1, 1, 0x1908, 0x1401, q);
+        unsigned v = (unsigned)q[0] << 16 | (unsigned)q[1] << 8 | q[2];
+        if (v != g_probe_last && (g_probe_px != 2 || v == 0)) {   /* mode 2: only draws that make the pixel black */
+            int prog = 0; typedef void (*giv_t)(unsigned, int *); static giv_t giv; if (!giv) giv = (giv_t)gl4es_GetProcAddress("glGetIntegerv");
+            giv(0x8B8D, &prog); int fbo = -1; giv(0x8CA6, &fbo);
+            cd_log("drawprobe: f%ld %s from x86 0x%llx prog=%d fbo=%d pixel %06x -> %06x", aa_frame_no(), what, (unsigned long long)ret, prog, fbo, g_probe_last, v);
+        }
+        g_probe_last = v;
+        return;
+    }
     static unsigned char *buf; if (!buf) buf = malloc((size_t)aa_win_w * aa_win_h * 4);
     rp(0, 0, aa_win_w, aa_win_h, 0x1908, 0x1401, buf);
     unsigned v = 0;
@@ -196,11 +214,62 @@ typedef void (*da_t)(unsigned, int, int); static da_t r_da;
 typedef void (*dre_t)(unsigned, unsigned, unsigned, int, unsigned, const void *); static dre_t r_dre;
 typedef void (*v0_t)(void); static v0_t r_end;
 static void w_de(unsigned m, int c, unsigned t, const void *i) { uint64_t ra = *(uint64_t *)(uintptr_t)rsp; r_de(m, c, t, i); probe_after("glDrawElements", ra); }
-static void w_da(unsigned m, int f, int c) { uint64_t ra = *(uint64_t *)(uintptr_t)rsp; r_da(m, f, c); probe_after("glDrawArrays", ra); }
+static void distort_dbg(uint64_t ra) {   /* diagnostics: state at the game's distortion draw (RECOMP_DISTORT_DBG) */
+    if (!getenv("RECOMP_DISTORT_DBG") || ra != 0x2000000000ULL + 0x979ed) return;
+    typedef void (*giv_t)(unsigned, int *); typedef void (*at_t)(unsigned); typedef void (*bf_t)(unsigned, unsigned);
+    typedef void (*rp_t2)(int, int, int, int, unsigned, unsigned, void *);
+    giv_t giv = (giv_t)gl4es_GetProcAddress("glGetIntegerv"); at_t at = (at_t)gl4es_GetProcAddress("glActiveTexture");
+    bf_t bf = (bf_t)gl4es_GetProcAddress("glBindFramebuffer"); rp_t2 rp = (rp_t2)gl4es_GetProcAddress("glReadPixels");
+    int act = 0, t0 = -1, t1 = -1, rfb = -1, dfb = -1; giv(0x84E0, &act);
+    at(0x84C0); giv(0x8069, &t0); at(0x84C1); giv(0x8069, &t1); at((unsigned)act);
+    giv(0x8CAA, &rfb); giv(0x8CA6, &dfb);
+    extern int aa_win_w, aa_win_h; unsigned char q[4] = {9, 9, 9, 9};
+    bf(0x8CA8 /*READ*/, 1); rp(aa_win_w / 2, aa_win_h / 2, 1, 1, 0x1908, 0x1401, q); bf(0x8CA8, (unsigned)rfb);
+    cd_log("distort-dbg: active=%x tex0=%d tex1=%d readfb=%d drawfb=%d fbo1 centre=%02x%02x%02x", act, t0, t1, rfb, dfb, q[0], q[1], q[2]);
+}
+static void distort_after(uint64_t ra) {
+    if (!getenv("RECOMP_DISTORT_DBG") || ra != 0x2000000000ULL + 0x979ed) return;
+    typedef void (*giv_t)(unsigned, int *); typedef void (*rp_t2)(int, int, int, int, unsigned, unsigned, void *);
+    giv_t giv = (giv_t)gl4es_GetProcAddress("glGetIntegerv"); rp_t2 rp = (rp_t2)gl4es_GetProcAddress("glReadPixels");
+    int vp[4] = {0}; giv(0x0BA2, vp); unsigned char q[4] = {9, 9, 9, 9};
+    rp(vp[0] + vp[2] / 2 + 3, vp[1] + vp[3] / 2 + 3, 1, 1, 0x1908, 0x1401, q);
+    cd_log("distort-after: f%ld vp=%d,%d %dx%d centre=%02x%02x%02x", aa_frame_no(), vp[0], vp[1], vp[2], vp[3], q[0], q[1], q[2]);
+}
+static void w_da(unsigned m, int f, int c) { uint64_t ra = *(uint64_t *)(uintptr_t)rsp; distort_dbg(ra); r_da(m, f, c); distort_after(ra); probe_after("glDrawArrays", ra); }
 static void w_dre(unsigned m, unsigned s, unsigned e, int c, unsigned t, const void *i) { uint64_t ra = *(uint64_t *)(uintptr_t)rsp; r_dre(m, s, e, c, t, i); probe_after("glDrawRangeElements", ra); }
 typedef void (*att_t)(unsigned, unsigned); static att_t r_att;
 static void w_att(unsigned p, unsigned sh) { cd_log("attach prog %u <- shader %u", p, sh); r_att(p, sh); }
 static void w_end(void) { uint64_t ra = *(uint64_t *)(uintptr_t)rsp; r_end(); probe_after("glEnd", ra); }
+
+/* ---- damage tint ("I can't see when I get shot") ----
+ * R_Flash draws a full-screen quad with qglColor4fv(v_blend). The server sets it to (1, k, k) with alpha 0.2..0.6 per hit
+ * (red = health, white = armour) and it takes about a second to fade; while it is up the game also re-triggers "pain
+ * distortion fx" (cl_paindist: blood ring + a blur that halves green and blue). The in-game option only controls the
+ * second part. Here the option controls both: cl_paindist on = the original look, off = tint at AA_TINT_LIGHT strength.
+ * Water, slime, lava, power-up and pickup tints have other colours and stay as they are. */
+#define AA_IMG 0x2000000000ULL
+#define AA_VMA_V_BLEND 0x5622520ULL        /* float v_blend[4] */
+#define AA_VMA_CL_PAINDIST 0x41893e0ULL    /* cvar_t *cl_paindist; cvar_t.integer at +0x30 */
+#define AA_TINT_LIGHT 0.3f
+typedef void (*c4fv_t)(const float *); static c4fv_t r_c4fv;
+int aa_light_damage_tint(const float *v, float out[4]) {
+    memcpy(out, v, 4 * sizeof(float));
+    if (v[0] < 0.7f || v[1] - v[2] > 0.15f || v[2] - v[1] > 0.15f) return 0;
+    out[3] = v[3] * AA_TINT_LIGHT;
+    return 1;
+}
+static void w_c4fv(const float *v) {
+    if ((uint64_t)(uintptr_t)v == AA_IMG + AA_VMA_V_BLEND) {
+        const char *cv = *(const char *const *)(uintptr_t)(AA_IMG + AA_VMA_CL_PAINDIST);
+        float t[4];
+        if (cv && *(const int *)(cv + 0x30) == 0 && aa_light_damage_tint(v, t)) {
+            if (cd_env_on("RECOMP_TINT_TRACE")) cd_log("tint: f%ld (%.2f %.2f %.2f) alpha %.2f -> %.2f", aa_frame_no(), v[0], v[1], v[2], v[3], t[3]);
+            r_c4fv(t); return;
+        }
+        if (cd_env_on("RECOMP_TINT_TRACE")) cd_log("tint: f%ld (%.2f %.2f %.2f) alpha %.2f unchanged", aa_frame_no(), v[0], v[1], v[2], v[3]);
+    }
+    r_c4fv(v);
+}
 
 void *aa_gl_proc(const char *name) {
     if (!name) return 0;
@@ -230,6 +299,7 @@ void *aa_gl_proc(const char *name) {
     }
     if (!strcmp(name, "glUniformMatrix3x4fv") || !strcmp(name, "glUniformMatrix3x4fvARB"))
         return thunk_for(name, (void *)aa_glUniformMatrix3x4fv);
+    if (!strcmp(name, "glColor4fv")) { r_c4fv = (c4fv_t)gl4es_GetProcAddress(name); return thunk_for(name, (void *)w_c4fv); }
     void *real = gl4es_GetProcAddress(name);
     if (!real && cd_env_on("RECOMP_IMPTRACE")) cd_log("gl: %s not provided by gl4es", name);
     return thunk_for(name, real);

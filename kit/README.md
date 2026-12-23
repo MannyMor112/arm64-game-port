@@ -21,7 +21,7 @@ Expected project layout (scripts resolve paths from their own location):
 | `scripts/build_aa.sh`, `run_client_*.sh`, `test_wz_so.sh` | Linux link and run harnesses |
 | `src/aa_shims.c` | game-specific import shims (e.g. curl offline, jpeg source manager trampolines) |
 | `src/aa_x11.c` | Xlib/XF86VidMode/GLX on SDL2. **Generic for raw-X11 games** except the window title and grab policy |
-| `src/gl_thunks.c` | dlopen'd GL/AL virtual handles + thunk slots (generic). The `FIXES` shader-rewrite table is per game |
+| `src/gl_thunks.c` | dlopen'd GL/AL virtual handles + thunk slots (generic). The `FIXES` shader-rewrite table and the `AA_VMA_*` hit-effect hook are per game |
 | `src/x86ref/` | x86 reference harness (same X11 shim built for x86, LD_PRELOAD under qemu) |
 | `android/*` | `so_entry.c`, `libalienarena.map`, `build_*.sh`, `aa_apk/` (manifest + Launcher/Game/Touch/Log activities): rename the package and library. The Launcher's unpack-on-first-run and the log/exit-info kit are generic |
 | `seams/sdl2-dynapi/` | for games that **statically link SDL2**: route SDL's `SDL_DYNAMIC_API` table to native SDL (`gen_sdl_dynapi.py`, `sdl_dynapi.c`), WZ config and shims as the example |
@@ -39,9 +39,12 @@ Expected project layout (scripts resolve paths from their own location):
   (fair lifted-code lock), `x86va.c` (x86 va_list → native printf/scanf, R15), `x86raw.c` (raw-convention shims incl.
   setjmp/longjmp), `eh.c` (C++ exceptions), `x87_rt.c`, `intrinsics_*`, `bionic_shims.c` + `ctype_compat.c`
   (glibc-only imports on Android), `debug.c` (fatal handler with x86 state + estack dump).
-- 3D: `build_gl4es.sh` + `gl4es_patch4.py` (desktop GL 1.x/2.x on GLES2, with 4 bug fixes for real games).
-- Android: `run_apk_bionic.sh` (G7: run from the APK's own files under a real Android bionic root),
+- 3D: `build_gl4es.sh` + `gl4es_patch4.py` to `gl4es_patch11.py` (desktop GL 1.x/2.x on GLES2, with 11 bug fixes for real games; list in references/11 s10).
+- Android: `run_apk_bionic.sh` (G7: run from the APK or `.aab`'s own files under a real Android bionic root),
   `check_bionic_closure.py`, `check_jni.py`.
+
+## Google Play bundle
+[`android-play/`](android-play/README.md) (run 5): Gradle project with an install-time asset pack, 16 KB libraries, bundle gates, source archive. Reference 17.
 
 ## Unity Mono overlay
 [`unity-mono/`](unity-mono/README.md) (run 7): newer lock, Vulkan seam, native Mono bridge, extra lift fixers, touch camera and its gesture test. Copy it over `kit/`.

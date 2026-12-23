@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.recomp.aa" android:versionCode="2" android:versionName="0.2-run5">
+    package="org.recomp.aa" android:versionCode="4" android:versionName="0.4-run5">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="33" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />

@@ -7,7 +7,7 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.12-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.13-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Games ported](https://img.shields.io/badge/games%20ported-8-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
@@ -36,7 +36,7 @@ agent a **tested, gated procedure** to translate the game once, ahead of time, i
 - **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
   shipped x86 binary before the agent may move on.
 - **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
-- **Accumulated experience:** 19 hard rules, 8 gated phases and 170+ catalogued bug classes with detection and fix
+- **Accumulated experience:** 19 hard rules, 8 gated phases and 200+ catalogued bug classes with detection and fix
   scripts, all taken from real runs.
 
 ## Results

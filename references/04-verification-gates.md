@@ -15,7 +15,9 @@
 | G9 | Device interactive | frames shown, input usable for the game's controls, no crash at exit; human report + persistent log | device-run |
 | G10 | Performance | measured with a stated method (frame times, CPU share), several runs; "faster than emulation" = the same oracle case under each engine, timed only when it PASSes, CPU time (`scripts/bench_engines.sh` in the skill) | benchmarked |
 | G3D-1..4 | 3D (11 s5) | import inventory vs Khronos registry; apitrace / shader order on llvmpipe; llvmpipe frames with tolerance; device screenshots + log | functionally tested / device-run |
-| GJ | JNI gate (every APK) | skill `scripts/check_jni.py`: every Java `native` has an exported symbol (A30) | built |
+| GJ | JNI gate (every APK) | skill `scripts/check_jni.py`: every Java `native` has an exported symbol (A30), checked on the libraries inside the finished APK or bundle (A39) | built |
+| GI | Import ABI check (before G7) | every import exists in bionic with the same prototype, `_chk` functions one by one (A37, A38) | built |
+| GP | Play bundle (17) | `kit/android-play/scripts/verify_bundle.sh`, then G7 from the `.aab` | built / executed |
 | GU | Converted Unity data (15 s4c) | `kit/unity-swap/checks/`: no emptied object, every streamed reference readable, sprites unchanged, every level drawn and looked at | functionally tested |
 
 ## Commands that worked (OpenTTD)

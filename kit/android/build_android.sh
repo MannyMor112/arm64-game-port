@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cross-compile libalienarena.so for Android bionic arm64 (API 29): lifted aa chunks + runtime (+ embedded x86 image),
-# exports SDL_main + 2 JNI calls, -z text, no SHN_ABS; links the bionic libs staged by build_android_libs.sh.
+# exports SDL_main + 2 JNI calls per Java package, -z text, no SHN_ABS; links the bionic libs staged by build_android_libs.sh.
 set -euo pipefail
 . "$(dirname "$0")/ndk_env.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
@@ -32,7 +32,7 @@ BAD_ABS=$(readelf --dyn-syms -W "$SO" | awk '$7=="ABS" {print $0}' || true)
 [ -z "$BAD_ABS" ] || { echo "GATE FAIL: SHN_ABS symbols in $SO: $BAD_ABS" >&2; exit 1; }
 EXPORTS=$(readelf --dyn-syms -W "$SO" | awk '$7!="UND" && $5=="GLOBAL" {print $8}' | sort | tr '\n' ' ')
 echo "exports: [$EXPORTS]"
-[ "$(echo $EXPORTS | wc -w)" = 3 ] || { echo "GATE FAIL: unexpected exports" >&2; exit 1; }
+[ "$(echo $EXPORTS | wc -w)" = 5 ] || { echo "GATE FAIL: unexpected exports" >&2; exit 1; }
 if readelf -d "$SO" | grep -E '\(NEEDED\)' | grep -q '\.so\.[0-9]'; then echo "GATE FAIL: versioned DT_NEEDED" >&2; exit 1; fi
 echo "Built $SO ($(stat -c %s "$SO") bytes)"; readelf -d "$SO" | grep NEEDED
 python3 android/check_bionic_closure.py "$BIONIC_ROOT" --extra-dir "$AOUT/lib" libalienarena.so

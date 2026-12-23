@@ -3,5 +3,7 @@
     SDL_main;
     Java_org_recomp_aa_AAActivity_nativeInput;
     Java_org_recomp_aa_AAActivity_nativeGrabbed;
+    Java_io_github_mannymor112_alienarena_AAActivity_nativeInput;
+    Java_io_github_mannymor112_alienarena_AAActivity_nativeGrabbed;
   local: *;
 };

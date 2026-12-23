@@ -71,6 +71,9 @@
 | Device: wrong colours, see-through window, garbage tiles, Z-fighting | GLES/EGL config or desktop-GL habit, not lifting (unless the lifted call stream differs) | rendering-symptom router, 11 s9 |
 | Device: sound library loads, no sound | backend silently compiled out (A26) | `readelf -d` the audio lib for the platform backend |
 | Abort inside the lifted libgcc_s (`abort` from `_Unwind_RaiseException`) | throw with no wrapped catcher (R14) | `pass_eh.py` coverage; `RECOMP_EH_TRACE=1` |
+| Render fault with desktop GL on GLES | gl4es or GLSL rewrite, not the lift | run the lifted binary on desktop GL, then the one-pixel draw probe (11 s10) |
+| `FORTIFY: ... size > SSIZE_MAX` | glibc's "unknown size" (A38) | clamp in the `_chk` shim |
+| Options back to default after a restart | config written only on quit (A41) | save on the background event |
 
 ## 4. Investigation discipline
 - Prove a hypothesis with one measurement before fixing; record disproven hypotheses (they saved later runs time).

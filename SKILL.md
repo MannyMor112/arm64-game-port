@@ -3,7 +3,7 @@ name: arm64-game-port
 description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, Serious Sam 2 (Windows PE32 / Direct3D 9), The Colonists (Unity Mono / Vulkan) and Project Digimon Rumble Arena Remake (Windows Unity / Direct3D 11), the last three device-run on a Galaxy S23.
 ---
 
-# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.12)
+# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.13)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
@@ -133,13 +133,14 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/08-threads-display-input.md](references/08-threads-display-input.md): threading options, frame sharing, input, profiler, watchdog.
 - [references/09-scripts-inventory.md](references/09-scripts-inventory.md): every script, its stage, and what is hard-coded for OpenTTD.
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
-- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); desktop GL: Alien Arena (gl4es); Vulkan: [16](references/16-unity-linux-lift.md).
+- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); desktop GL and raw X11 (s10, gl4es with patches); Vulkan: [16](references/16-unity-linux-lift.md).
 - [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics.
 - [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3, in progress).
 - [references/15-unity-games.md](references/15-unity-games.md): Windows Unity Mono game -> Android runtime swap: matching player and DLLs, shaders in Unity's own GLES3 layout, textures and sprites, whole-file gates, OBB pair with small updates, touch controls and game state.
 - [kit/unity-swap/](kit/unity-swap/README.md): converters, data checks, OBB/APK builders and Java shell for reference 15.
 - [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
 - [references/16-unity-linux-lift.md](references/16-unity-linux-lift.md): Unity Mono Linux player: lifted engine + native ARM64 Mono + Vulkan, choice between the two Unity paths, GC and lock rules, changing UI/settings through internal calls.
+- [references/17-google-play-release.md](references/17-google-play-release.md): Google Play bundle: rights, requirements, asset pack, 16 KB libraries, gates on the bundle, what breaks when a sideloaded app is renamed.
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
 

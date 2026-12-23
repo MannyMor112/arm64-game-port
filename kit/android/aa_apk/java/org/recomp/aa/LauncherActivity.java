@@ -28,11 +28,16 @@ public class LauncherActivity extends Activity {
     final Handler ui = new Handler(Looper.getMainLooper());
     TextView status;
     ProgressBar bar;
-    Button play, resBtn;
+    Button play, resBtn, uiBtn, lookBtn;
 
     SharedPreferences prefs() { return getSharedPreferences("aa", MODE_PRIVATE); }
     int scale() { return prefs().getInt("scale", 1); }
     void updateRes() { ui.post(() -> resBtn.setText(scale() == 1 ? "Resolution: full" : "Resolution: 1/" + scale())); }
+    static final String[] UI_NAMES = {"UI size: game default", "UI size: large", "UI size: huge"};
+    static final float[] LOOK = {1f, 1.5f, 2f, 3f, 4f};
+    int uiSize() { return prefs().getInt("ui", 1); }
+    int lookIdx() { return prefs().getInt("look", 2); }
+    void updateOpts() { ui.post(() -> { uiBtn.setText(UI_NAMES[uiSize()]); lookBtn.setText("Look speed: " + LOOK[lookIdx()] + "x"); }); }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,7 +63,8 @@ public class LauncherActivity extends Activity {
         play = new Button(this);
         play.setText("Play");
         play.setEnabled(false);
-        play.setOnClickListener(v -> startActivity(new Intent(this, AAActivity.class).putExtra("scale", scale())));
+        play.setOnClickListener(v -> startActivity(new Intent(this, AAActivity.class).putExtra("scale", scale())
+            .putExtra("ui", uiSize()).putExtra("look", LOOK[lookIdx()])));
         Button log = new Button(this);
         log.setText("Log");
         log.setOnClickListener(v -> startActivity(new Intent(this, LogActivity.class)));
@@ -69,12 +75,22 @@ public class LauncherActivity extends Activity {
         resBtn.setOnClickListener(v -> { int s = scale(); prefs().edit().putInt("scale", s == 1 ? 2 : (s == 2 ? 3 : 1)).apply(); updateRes(); });
         for (Button x : new Button[]{play, log, prev, resBtn}) row.addView(x, new LinearLayout.LayoutParams(0, -2, 1f));
         root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout row2 = new LinearLayout(this);
+        uiBtn = new Button(this);
+        uiBtn.setOnClickListener(v -> { prefs().edit().putInt("ui", (uiSize() + 1) % 3).apply(); updateOpts(); });
+        lookBtn = new Button(this);
+        lookBtn.setOnClickListener(v -> { prefs().edit().putInt("look", (lookIdx() + 1) % LOOK.length).apply(); updateOpts(); });
+        for (Button x : new Button[]{uiBtn, lookBtn}) row2.addView(x, new LinearLayout.LayoutParams(0, -2, 1f));
+        root.addView(row2, new LinearLayout.LayoutParams(-1, -2));
+        updateOpts();
         TextView help = new TextView(this);
         help.setTextColor(0xff8a96a0);
         help.setTextSize(12f);
         help.setText("Menus: tap = click, drag = move the pointer.\n"
             + "In game: left half = move stick, right half = look. Buttons: FIRE, ALT (alt-fire), JUMP, DUCK, WPN (next weapon),\n"
             + "ESC (menu), SCORE, KBD (keyboard, e.g. for the console or player name). Android Back = Esc.\n"
+            + "In menus ESC / KBD / CON sit on the right edge. UI size = menu and HUD text size; Look speed = touch look sensitivity\n"
+            + "(the game's own Options > Input > mouse speed multiplies it). Lower Resolution also makes the UI larger.\n"
             + "Practice offline = local game against bots. Online play is not supported in this build.");
         root.addView(help);
         setContentView(root);

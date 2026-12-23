@@ -155,6 +155,15 @@ static KeySym sdl_to_keysym(SDL_Keycode k) {
     return 0;
 }
 
+/* The game writes config.cfg only in CL_Shutdown (a clean Quit). Android apps are swiped away or killed in the background,
+ * which lost every in-game option. Call the game's own CL_WriteConfiguration when the app leaves the foreground: this event
+ * arrives on the game thread inside XPending, i.e. between frames. */
+#define AA_CL_WRITECONFIGURATION (0x2000000000ULL + 0x30f70)
+static void save_config(void) {
+    cd_x86_call(AA_CL_WRITECONFIGURATION);
+    cd_log("app to background: config saved");
+}
+
 static void pump_sdl(void) {
     if (!g_win) return;
     SDL_Event ev;
@@ -190,6 +199,7 @@ static void pump_sdl(void) {
                 if (w > 0 && h > 0 && (w != aa_win_w || h != aa_win_h)) { aa_win_w = w; aa_win_h = h; push_configure(); }
             }
             break;
+        case SDL_APP_WILLENTERBACKGROUND: save_config(); break;
         case SDL_QUIT: {
             XEvent e; memset(&e, 0, sizeof e);
             e.xclient.type = ClientMessage; e.xclient.display = g_dpy; e.xclient.window = AA_GAME_WIN;
@@ -206,7 +216,7 @@ static void pump_sdl(void) {
 }
 
 /* ---- scripted input for host tests: RECOMP_INPUT_SCRIPT="frame:cmd[,frame:cmd...]" cmd = key:<ks>:<0|1> |
- *      btn:<b>:<0|1> | move:<dx>:<dy> | abs:<x>:<y>  (frames counted in glXSwapBuffers) ---- */
+ *      btn:<b>:<0|1> | move:<dx>:<dy> | abs:<x>:<y> | bg:0:0 (app to background)  (frames counted in glXSwapBuffers) ---- */
 static long g_frame;
 long aa_frame_no(void) { return g_frame; }
 static void scripted_input(void) {
@@ -228,6 +238,7 @@ static void scripted_input(void) {
         else if (!strcmp(cmd, "btn")) aa_inject(1, (int)a, (int)b);
         else if (!strcmp(cmd, "move")) aa_inject(2, (int)a, (int)b);
         else if (!strcmp(cmd, "abs")) { g_px = (int)a; g_py = (int)b; push_motion(g_px, g_py); }
+        else if (!strcmp(cmd, "bg")) { SDL_Event ev; memset(&ev, 0, sizeof ev); ev.type = SDL_APP_WILLENTERBACKGROUND; SDL_PushEvent(&ev); }
         cd_log("input-script frame %ld: %s %ld %ld", g_frame, cmd, a, b);
     }
 }

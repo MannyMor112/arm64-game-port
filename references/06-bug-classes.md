@@ -226,6 +226,11 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
 - **R33. Lock given up around calls of a few instructions** (run 7): GC write barrier 7,100 times per frame, all `vkCmd*`. Count lock takes per frame
   (18,600 here), then extend the keep list with calls that cannot block or call back.
 - **R34. C# or C++ `bool` result read as int** (run 7): only the low byte is defined; inactive objects looked active. Mask it.
+- **R35. Virtual `dlopen` handle, but `dlerror` still set** (run 5): the game treats a non-NULL `dlerror()` after a good `dlsym` as failure. Clear it on success.
+- **R36. Data import resolved too early** (run 5): looking up native DATA symbols in preinit dlopened libstdc++ before libc was ready; crash in its init.
+  Fix: in preinit use only libraries that are already loaded.
+- **R37. `longjmp` from lifted code** (run 5, Quake's `Com_Error`): was fatal. Fix: wrap the callers of `_setjmp` with the exception frames (`pass_eh`), and let
+  `longjmp` continue in the interpreter at the saved VMA. Test: provoke the game's recoverable error and compare with x86.
 
 ## A. Android / bionic classes (details in 07)
 - **A1.** `RTLD_DEFAULT` resolver inside the exe finds the exe's own symbols -> use `RTLD_NEXT`.
@@ -327,6 +332,21 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   in the driver. Fix: wait while there is no window; acquire never fails (drop the frame); present reports OUT_OF_DATE. Test by destroying the window
   repeatedly, also while loading.
 - **A35. Changed asset of the same size is not unpacked again** (run 7): the launcher compared sizes. Put a hash into the payload list for changed files.
+- **A36. GL calls go to a context that is gone** (run 5): gl4es makes and destroys a probe context; SDL still believes its own is current and skips the bind.
+  Fix: start gl4es after the SDL context exists, then force a real unbind and bind.
+- **A37. Same import name, different ABI in bionic** (run 5): `__fread_chk` differs; `__fdelt_chk` is missing. Detect: list all imports against bionic's
+  exports and compare every `_chk` prototype before the first emulated run.
+- **A38. Object size -1 trips FORTIFY** (run 5, S23 build 1): glibc passes "unknown" as `(size_t)-1` to `__vsnprintf_chk`; forwarded as the buffer size, bionic aborts
+  (`size > SSIZE_MAX`). Fix: clamp in the shim. Detect: scan for `mov $-1,%rdx` before `_chk` calls. The headless G7 case never reached it: add a client case.
+- **A39. App package renamed, JNI names not** (run 5, first Play bundle): exports are `Java_<package>_...`. The first native call throws `UnsatisfiedLinkError`. Fix: a macro that
+  exports for each package. Detect: `check_jni.py` on the libraries **inside the bundle**.
+- **A40. Back key dead at target API 36** (run 5): Android 16 does not deliver `KEYCODE_BACK`. Fix: `OnBackInvokedCallback` (SDK 33+), send Esc from it (built; not yet device-run).
+- **A41. Settings are lost although the menu "saves" them** (run 5): the game writes its config only on a clean quit; phone apps are swiped away. Fix: call the lifted
+  save function on `SDL_APP_WILLENTERBACKGROUND`. Test: background event, `kill -9`, start again (functionally tested on Linux; not yet device-run).
+- **A42. Desktop damage effect hides a phone screen** (run 5, S23 build 4): correct lifting, unusable result. A full-screen tint of alpha 0.2-0.6 starts again with every hit, and a blur
+  goes with it. Fix: default the game's own option to off, and make the option cover the whole effect; "on" keeps the original look. Pass defaults only when the saved config lacks them.
+  Functionally tested on Linux; not yet device-run.
+- **A43. Game is silent because stdout is not a terminal** (run 5): `isatty` false turns its console off. Report a TTY while the runtime log is active.
 
 ## T. Toolchain / process incidents (prevent, do not just fix)
 - **T1.** Function-global SSA name mapping in a fixer corrupted 1,246 + 43,035 sites (rule: function-scoped).
@@ -401,6 +421,12 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   the engine's own tools wrote.
 - **T32. First plausible cause shipped as the explanation** (run 8, build 5): dark stripes were blamed on precision (U10, a real defect) while most of the scene was garbage
   geometry (U12). When a rendering fault has a plausible cause, still draw the scene offline before you name it.
+- **T33. Patch guard that never matches** (run 5): "already applied" looked for text the patch did not write; the patch was applied 4 times. Write a marker `recomp patch N`
+  and test for that marker. Rebuild once from a fresh tarball before a release.
+- **T34. The compiler is not the one you think** (run 5): an x86 clang earlier in `PATH` ran under emulation, and the native one was a link into another project that had been
+  deleted. Links took minutes instead of 5 s. Check `file $(readlink -f $(which clang-14))` at session start; never depend on another project's `tools/`.
+- **T35. A/B test of an option that a preset resets** (run 5): the command line set it, a config file set it back. Check the final value in the game's log before you conclude.
+- **T36. Release text names another build** (run 5): the in-app source offer still said build 5 in bundle 6. Derive the number; grep the previous number before building.
 
 ## W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](14-windows-i386-runtime.md))
 - **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0

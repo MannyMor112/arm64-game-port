@@ -34,18 +34,22 @@ public class TouchLayer extends View {
               duck = new Btn("DUCK", 0, XK_C), wpn = new Btn("WPN", 2, 4),
               esc = new Btn("ESC", 0, XK_ESC), score = new Btn("SCORE", 0, XK_TAB), kbd = new Btn("KBD", 3, 0),
               con = new Btn("CON", 0, XK_GRAVE);
+    // menus get their own copies on the right edge: the in-game top bar covered the first rows of the option pages
+    final Btn mesc = new Btn("ESC", 0, XK_ESC), mkbd = new Btn("KBD", 3, 0), mcon = new Btn("CON", 0, XK_GRAVE);
     final Btn[] game = {fire, alt, jump, duck, wpn, esc, score, kbd, con};
-    final Btn[] menu = {esc, kbd, con};
+    final Btn[] menu = {mesc, mkbd, mcon};
+    final Btn[] all = {fire, alt, jump, duck, wpn, esc, score, kbd, con, mesc, mkbd, mcon};
 
     int stickId = -1, lookId = -1, menuId = -1;
     float stickX, stickY, stickCX, stickCY, lookX, lookY;
     boolean kw, ka, ks, kd;
     boolean grabbed;
-    float lookSens = 1.0f;
+    float lookSens;   // look pixels -> X pointer pixels (launcher "Look speed", default 2x)
 
     public TouchLayer(AAActivity a) {
         super(a);
         act = a;
+        lookSens = a.lookSpeed();
         text.setColor(0xe0ffffff); text.setTextAlign(Paint.Align.CENTER); text.setFakeBoldText(true);
         line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(3f); line.setColor(0x90ffffff);
         fill.setStyle(Paint.Style.FILL);
@@ -77,8 +81,15 @@ public class TouchLayer extends View {
             top[i].box = new RectF(x0, y0, x0 + bw, y0 + bh);
             top[i].x = top[i].box.centerX(); top[i].y = top[i].box.centerY();
         }
+        Btn[] side = {mesc, mkbd, mcon};
+        float mw = h * 0.13f, mh = h * 0.085f;
+        for (int i = 0; i < side.length; i++) {
+            side[i].rect = true;
+            float x0 = w - mw - h * 0.015f, y1 = h * 0.50f + i * (mh + h * 0.02f);
+            side[i].box = new RectF(x0, y1, x0 + mw, y1 + mh);
+            side[i].x = side[i].box.centerX(); side[i].y = side[i].box.centerY();
+        }
         text.setTextSize(h * 0.032f);
-        lookSens = 1.0f;
     }
     static void place(Btn b, float x, float y, float r) { b.x = x; b.y = y; b.r = r; }
 
@@ -98,7 +109,7 @@ public class TouchLayer extends View {
         if (d != kd) key(XK_D, kd = d);
     }
     void releaseAll() {
-        for (Btn b : game) if (b.pid >= 0) { press(b, false); b.pid = -1; }
+        for (Btn b : all) if (b.pid >= 0) { press(b, false); b.pid = -1; }
         setMove(false, false, false, false);
         if (menuId >= 0) AAActivity.nativeInput(1, 1, 0);
         stickId = lookId = menuId = -1;
@@ -145,7 +156,7 @@ public class TouchLayer extends View {
             case MotionEvent.ACTION_UP: case MotionEvent.ACTION_POINTER_UP: case MotionEvent.ACTION_CANCEL: {
                 int id = e.getPointerId(idx);
                 if (act_ == MotionEvent.ACTION_CANCEL) { releaseAll(); invalidate(); break; }
-                for (Btn b : game) if (b.pid == id) { press(b, false); b.pid = -1; }
+                for (Btn b : all) if (b.pid == id) { press(b, false); b.pid = -1; }
                 if (id == menuId) { AAActivity.nativeInput(1, 1, 0); menuId = -1; }
                 if (id == stickId) { stickId = -1; setMove(false, false, false, false); }
                 if (id == lookId) lookId = -1;

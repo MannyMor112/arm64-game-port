@@ -5,13 +5,14 @@
 (G3-G6 oracle parity, Mesa llvmpipe frames), executed under emulated bionic from the APK (G7 4/4), and **device-run on
 the S23** (Adreno 740, GLES 3.2: campaign and tutorial in 3D at the 60 FPS vsync cap, sound, touch). Runs 1-3 drew in
 software. Items still unproven are marked *(unproven)*. Case data: 10 section E.
+**Desktop GL and raw X11 (v0.13):** device-run with Alien Arena (run 5): s10.
 
 ## 1. Choosing the 3D target (Phase 0 additions)
 Inventory before committing (`readelf -d`, `readelf --dyn-syms`, `strings`; WZ: `scripts/stage_a_3d_audit.py`):
 | Check | Prefer | Avoid or plan for |
 |---|---|---|
-| Graphics API | A GLES 2/3 backend selectable at run time (WZ `--gfxbackend=opengles`), or OpenGL 3.x via SDL2, or Vulkan via SDL2 | Raw GLX/X11 (emulate GLX on EGL), D3D-through-wrapper builds |
-| Window/input layer | SDL2, ideally **statically linked with `SDL_DYNAMIC_API`** (s2b), or dynamic SDL2 | GLFW/X11 (no Android backend; write a shim) |
+| Graphics API | A GLES 2/3 backend selectable at run time (WZ `--gfxbackend=opengles`), or OpenGL 3.x via SDL2, or Vulkan via SDL2 | D3D-through-wrapper builds. Raw X11/GLX with GL 1.x/2.x costs more but is proven (s10) |
+| Window/input layer | SDL2, ideally **statically linked with `SDL_DYNAMIC_API`** (s2b), or dynamic SDL2 | GLFW *(unproven)*; raw X11: use the seam in s10 |
 | Extension loading | Any count: the generated registry (s3) handles WZ's 435 GL + 28 EGL names | Loaders that call through pointers the decoder constant-folds (L32) - scan for them |
 | JIT | `mprotect`/`mmap` with `PROT_EXEC`: none (WZ: QuickJS interpreter only, 0 PROT_EXEC) | A JIT (LuaJIT, V8): needs the interpreter for generated code; stop or disable it |
 | Store/DRM | DRM-free Linux build | Steam API (`libsteam_api.so`: stub it), anti-cheat (stop) |
@@ -59,9 +60,8 @@ parameter classes. `SDL_GL_GetProcAddress` / `eglGetProcAddress` are wrapped: th
 ## 4. GLES on the phone
 - Pick the game's own GLES backend when it has one: WZ's GLES3 path ran unchanged on Adreno 740 (all 40 shaders
   compiled, WZ's own `--gfxdebug` per-call checks reported no GL error). No GL->GLES translation, no shader rewriting.
-- Desktop-GL-only games still need translation (gl4es for GL 1.x/2.x; shader `#version 330` -> `300 es` rewriting in a
-  `glShaderSource` wrapper for GL 3.3 core) *(unproven)*. Vulkan structs are LP64-identical; callbacks need the
-  CALLBACK class *(unproven)*.
+- Desktop GL 1.x/2.x: gl4es with patches, device-run (s10). GL 3.3 core still needs translation (shader `#version 330` -> `300 es` rewriting in a
+  `glShaderSource` wrapper) *(unproven)*. Vulkan: 16.
 - Before blaming the GPU for a black scene, check the camera and input (A31): WZ's "black 3D" on the device was a
   phantom cursor edge-scrolling the camera off the map, not a renderer defect. A precision hypothesis (mediump) was
   ruled out by reading the binary's shader prelude (`precision highp float` injected). Ship a diagnostics switch for
@@ -150,3 +150,32 @@ Note for the lifted path: a wrong-but-valid GL call is just as likely to come fr
 a float argument passed in the wrong register, STACK_MIX order) as from the GL port. If the x86 original under
 qemu-x86_64 on llvmpipe renders correctly and the lifted build does not, diff the call stream (G3D-2) before you
 apply any row above.
+
+## 10. Raw X11/GLX + desktop GL 1.x/2.x (run 5, Alien Arena: device-run)
+**Window and input.** Implement the imported Xlib, XF86VidMode and GLX functions on native SDL2 (`kit/src/aa_x11.c`; 44 functions here). Use the real LP64 Xlib structs from
+vendored headers. `XWarpPointer` must queue a `MotionNotify`, or mouse look drifts. The grab state tells the touch layer "game" or "menu".
+
+**Loading GL and AL.** The game calls `dlopen("libGL.so.1")` and `dlsym`. Return a virtual handle and thunk slots (`kit/src/gl_thunks.c`), and see R35.
+
+**GL to GLES2.** gl4es 1.1.6 with 11 patches (`kit/scripts/build_gl4es.sh`, `gl4es_patch4.py` to `gl4es_patch11.py`; 1-3 are in the build script). Unpatched, it failed this game in these ways:
+| Patch | Fault without it |
+|---|---|
+| 1-4 | NULL shader buffer; varying names; fog mode fixed at link; vertex-only programs get a fragment stage at link |
+| 5 | fixed-function texture state not refreshed while a program is bound: untextured surfaces |
+| 6, 11 | `GL_TEXTURE_MAX_LEVEL` ignored; `glGenerateMipmap` on a framebuffer texture during the first blit: one black square at the first explosion |
+| 7-10 | copies and blits from the default framebuffer: wrong size, RGBA from RGBX, filters, wrong unit restored. Bloom and distortion were broken |
+
+Start it after the SDL context and bind again (A36).
+
+**Shaders.** Rewrite the binary's GLSL 1.20 text in the `glShaderSource` wrapper, as exact string replacements with logged counts: `mat3x4` to `vec4[]`, shadow samplers to the game's own fallback,
+int to float, `ftransform ()`. Gate: 0 shader errors, and every rewrite count above 0.
+
+**Phone settings.** Fonts that scale with the render height become tiny: the launcher offers a UI size that sets the game's own font options. Keep overlay buttons away from the menu's content. Offer look
+speed outside the game, because the in-game slider may not be reachable. Then A41 and A42.
+
+**Finding a render fault** (the "grey patches" cost 1.5 h, the largest item of the run):
+1. Run the *lifted* binary on desktop GL (`RECOMP_DESKTOP_GL`). Correct there: the fault is in the GL translation, not in the lift.
+2. Probe one bad pixel after every draw. Report the draw that changes it, with x86 call site, program and framebuffer.
+3. For an effect caused by a weapon or a hit: use cheats and console commands through the scripted input, dump the frames, scan them for black areas or a colour.
+4. Random spawn points defeat screenshot comparison: count pixels of a known colour, or find a fixed view.
+5. When the owner says an effect "does not make sense", read what the original draws before calling it a fault or a feature. In run 5 it was both: correct, and unusable on a phone (A42).

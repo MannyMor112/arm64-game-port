@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# G7: APK-faithful emulated-Android run. Everything comes out of the built APK: lib/arm64-v8a/* and assets/data/**.
+# G7: APK-faithful emulated-Android run (also accepts a Play .aab). Everything comes out of the built package: lib/arm64-v8a/* and assets/data/**.
 # Android 14's own linker64 + bionic (BIONIC_ROOT) runs inapp_dlopen_host (cross-compiled for bionic), which loads
 # libSDL2.so RTLD_GLOBAL, starts spinner threads and dlopens libalienarena.so on a non-main thread like SDLActivity.
 # Cases (dedicated server, no video; under a pty because the game silences stdout otherwise):
@@ -17,10 +17,13 @@ import os, sys, zipfile
 apk, w = sys.argv[1], sys.argv[2]; n_lib = n_dat = 0
 with zipfile.ZipFile(apk) as z:
     for i in z.infolist():
-        if i.filename.startswith("lib/arm64-v8a/"):
-            open(os.path.join(w, "lib", os.path.basename(i.filename)), "wb").write(z.read(i)); n_lib += 1
-        elif i.filename.startswith("assets/data/") and not i.is_dir():
-            rel = i.filename[len("assets/data/"):]
+        name = i.filename                                 # an .aab (Play bundle) keeps the same files under module folders
+        for m in ("base/", "aa_data/"):
+            if name.startswith(m): name = name[len(m):]
+        if name.startswith("lib/arm64-v8a/"):
+            open(os.path.join(w, "lib", os.path.basename(name)), "wb").write(z.read(i)); n_lib += 1
+        elif name.startswith("assets/data/") and not i.is_dir():
+            rel = name[len("assets/data/"):]
             if not (rel.startswith("arena/") or rel.startswith("data1/default") or rel.startswith("data1/maps/dm-dynamo")
                     or rel == "data1/pics/colormap.pcx" or rel.startswith("data1/botinfo/") or rel.startswith("data1/scripts/") or rel.endswith(".cfg")):
                 continue      # the dedicated-server cases need only these (the full set is unpacked on the phone)

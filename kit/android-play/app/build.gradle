@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace 'com.example.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.example.game'
+        minSdk 29
+        targetSdk 36
+        versionCode 6
+        versionName '7.71.3-build6'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    assetPacks = [':aa_data']
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    packagingOptions {
+        jniLibs {
+            // Uncompressed 16 KB-aligned libs (AGP default) are map-loaded on Android 15+;
+            // no extractNativeLibs / useLegacyPackaging override is needed.
+        }
+    }
+}

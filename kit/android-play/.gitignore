@@ -1,0 +1,22 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+aa_data/build/
+local.properties
+
+# Staged at build time by scripts/stage_inputs.sh (not committed)
+/app/src/main/assets/payload.txt
+/app/src/main/jniLibs/
+/aa_data/src/main/assets/
+
+# Upload key is private; keep a backed-up copy outside git
+/keystore/
+/keystore.properties
+
+# Listing and launcher graphics are committed despite the repository-wide *.png ignore
+!listing/icon-512.png
+!listing/feature-graphic-1024x500.png
+!listing/screenshots/*.png
+!app/src/main/res/drawable/ic_launcher_foreground.png
+!app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
