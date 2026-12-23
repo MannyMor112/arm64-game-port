@@ -1,6 +1,6 @@
 # 15. Unity Mono PC Games -> Native Android (Runtime Swap + Offline Asset Transcoding)
 
-When Phase 0 (`scripts/audit_pe_target.py`) reveals a **Unity** Windows build (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `<Game>_Data/Managed/Assembly-CSharp.dll`), **start with this runtime swap**. If the game also ships a **Linux** player with Vulkan shaders, compare with [16](16-unity-linux-lift.md): lift the engine, run Mono natively, keep all assets.
+When Phase 0 (`scripts/audit_pe_target.py`) reveals a **Unity** Windows build (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `<Game>_Data/Managed/Assembly-CSharp.dll`), **start with this runtime swap** (device-run in run 8, Galaxy S23). If the game also ships a **Linux** player with Vulkan shaders, compare with [16](16-unity-linux-lift.md): lift the engine, run Mono natively, keep all assets.
 
 ## 1. Why not simply recompile everything (corrected in v0.11)
 
@@ -13,7 +13,7 @@ Lifting **Mono** is a no-go. Lifting the **engine** is not: run 7 lifted `UnityP
 
 ## 2. Phase 0 Unity Intake
 
-Check these four facts before committing:
+Check these five facts before committing:
 1. **Exact Unity version + changeset:**
    ```sh
    strings UnityPlayer.dll | grep -E '[0-9]{4}\.[0-9]+\.[0-9]+[a-z][0-9]+_[0-9a-f]+' | head -n 5
@@ -22,6 +22,9 @@ Check these four facts before committing:
 2. **Scripting backend:** `MonoBleedingEdge/` + `Managed/Assembly-CSharp.dll` = Mono (eligible for runtime swap). `GameAssembly.dll` = IL2CPP (not eligible for Mono swap without recompiling C#).
 3. **Native Windows plugins:** Inspect `<Game>_Data/Plugins/x86_64/`. Only `lib_burst_generated.dll` (standard Unity Burst jobs) is safe to drop; third-party native plugins (Steamworks, FMOD Studio custom banks, Wwise, custom C++ DLLs) require Android `.so` equivalents or managed stubs.
 4. **Asset audit (`UnityPy`):** Inventory `Shader` platforms (`4` = D3D11 DXBC, `9` = GLES3), `Texture2D` formats (`10`=DXT1, `12`=DXT5, `25`=BC7, `3`=RGB24, `4`=RGBA32), `AudioClip` compression (`1` = Vorbis, plays natively on Android FMOD), and `InputManager` axes/keys in `globalgamemanagers`.
+
+5. **What streams from each `.resS`:** list every `m_StreamData` / `m_Resource` reference by object class. A `.resS` holds mesh vertex data and cubemaps
+   as well as textures (U12). Also note sprite counts, 3D textures and which shaders are VR- or editor-only.
 
 ## 3. Acquire the Exact Matching Official `AndroidPlayer`
 
@@ -37,57 +40,74 @@ Extract from `Variations/mono/Release/`:
 - `MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so`, `libmono-native.so`, `libMonoPosixHelper.so`
 
 > [!NOTE]
-> In Unity 2021.3, the official `mono` Android player ships `armeabi-v7a` (runs natively on AArch32-capable phones such as Galaxy S23). `arm64-v8a` requires the `il2cpp` backend (`Variations/il2cpp/Release/Libs/arm64-v8a/`).
+> In Unity 2021.3, the official `mono` Android player ships `armeabi-v7a` (runs natively on AArch32-capable phones such as Galaxy S23). Phones that dropped 32-bit support cannot run it: check the owner's phone (`getprop ro.product.cpu.abilist32`) before starting. `arm64-v8a` requires the `il2cpp` backend (`Variations/il2cpp/Release/Libs/arm64-v8a/`).
 
-## 4. Offline Asset Transcoding Pipeline (All Runs on ARM64 Linux)
+Also take from the same packages:
+- `Variations/mono/Managed`: the **Android** `UnityEngine.*Module.dll`. They differ per platform. The class library (`mscorlib`, `System.*`) must be the Linux
+  one (`unityjit-linux` from the Linux editor archive); the Windows one calls kernel32. Game DLLs stay unchanged (`unity_swap_managed.py`, U2).
+- `Data/unity default resources`: Unity's own Android file, stored at the **Data root**. Never ship a converted desktop copy (U7). It is also the reference
+  for the shader layout (4a).
 
-### 4a. Shaders: D3D11 DXBC (`platform=4`) -> OpenGL ES 3.00 (`platform=9`) via Unity `HLSLcc`
-Windows Unity builds strip GLES3 shader subprograms (`platform=9`) and ship only D3D11 DXBC (`platform=4`), AND strip the DXBC `RDEF` reflection chunk (moving reflection into `m_CommonParameters` and per-variant parameter blobs in `m_ParameterBlobIndices`).
+## 4. Offline asset pipeline (ARM64 Linux; code and order in [`kit/unity-swap/`](../kit/unity-swap/README.md))
 
-1. Build `Unity-Technologies/HLSLcc` (`libhlslcc.so`) and the thin C wrapper `scripts/dxbc2gles3.cpp` (`libdxbc2gles3.so`).
-2. For each `Shader` asset across **all** data files (`resources.assets`, `globalgamemanagers.assets`, `sharedassets*.assets`, `Resources/unity default resources`, `Resources/unity_builtin_extra`, `level*`):
-   - Decompress the `platform=4` LZ4 `compressedBlob` segments.
-   - Parse each per-variant parameter blob (`ver=202012090`):
-     - Header: `ver`, `cb_count`, then CBs (`name`, `size`, `var_count`, each var has `name`, `unk`, `rows`, `cols`, `type`, `array_size`, `offset`, then `struct_count`), then `binding_count`:
-       - `btype == 0` (Texture): **4 ints** (`0`, `tex_slot`, `sampler_slot`, `dim_flags`)
-       - `btype == 1/2/3` (CB/Buffer/UAV): **3 ints** (`btype`, `slot`, `extra`)
-       - `btype == 4` (Sampler): **3 ints** (`4`, `flags`, `bind_point`)
-   - Merge with `m_CommonParameters`, synthesize a valid DXBC `RDEF` chunk (24-byte variable desc for SM4 `SHDR`, 40-byte for SM5 `SHEX`), and inject it into the DXBC container.
-   - Translate with `HLSLcc` (`LANG_ES_300`, Unity's GLES3 flags, `ARB_explicit_attrib_location=0`, and replace `#define UNITY_SUPPORTS_UNIFORM_LOCATION 1` with `0` for GLES 3.00 compatibility).
-   - Rewrite each DX11 subprogram (`ptype` 15/16/17/18 -> `4` `kShaderGpuProgramGLES3`), replace `programCode` with the UTF-8 GLSL ES 3.00 string, keep the BindChannels footer intact, LZ4-compress, and set `platforms = [9]` and `m_Platforms = [9]`.
-3. **Gate `G_SHADER`:** Compile every translated GLSL ES 3.00 vertex and fragment subprogram using headless Mesa EGL (`EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1`) + `libGLESv2.so` (`glCompileShader`). Log translated/compiled counts and failures in `DEVLOG.md`.
+### 4a. Shaders: D3D11 DXBC -> GLES3, in Unity's own layout
+Valid GLSL is not enough. The player also reads the container around it, so **match what Unity itself writes** for Android (U8). Facts, checked against Unity's
+own Android `unity default resources`:
+- One program per variant holds both stages: `progVertex` has it, `progFragment` is empty, `stageCounts` is `[1]`. Pair vertex and fragment variants by keywords.
+- Constant buffers are flattened to plain uniforms; only `UnityInstancing*` stay uniform blocks. This needs the small patch to HLSLcc (`tools/hlslcc.patch`).
+- Program entries have zeroed statistics, a source channel mask and no bind-channel list. Parameters are per-variant blobs, fragment buffers first.
+- Windows builds strip the DXBC `RDEF` chunk. Rebuild it from `m_CommonParameters` and the parameter blobs (version 202012090: texture bindings have
+  4 ints, all others 3), and take the real texture dimension from the `dcl_resource` tokens in the bytecode.
 
-### 4b. Textures: PC DXT1/DXT5/BC7/Oversized RGBA32 -> Android ETC2 (`etcpak`)
-Android GLES 3.0 mandates **ETC2** (`TextureFormat.ETC2_RGB = 45`, `ETC2_RGBA8 = 47`), whereas most Android GPUs do not support DXT1/DXT5/BC7. PC games also often ship huge uncompressed `.resS` blobs (>4 GB, exceeding zip32/32-bit `off_t` limits).
+Then correct what a pure translation leaves behind:
+- **Precision:** DXBC has none and HLSLcc guesses `mediump`. Emit `highp` everywhere (U10). Mesa ignores precision, so no host test shows this.
+- **Depth direction:** D3D11 code assumes reversed Z. Fix cascade weights, fog depth and screen-space shadow depth (U11).
+- Compute kernels that need image formats GLES 3.1 lacks are stubbed. List them, and find out which effect asks for them.
 
-1. Run `scripts/unity_transcode_textures.py` on `resources.assets` and any `level*`/`sharedassets*`/`Resources/*` containing PC-compressed textures (`10, 12, 25, 28, 29`):
-   - Decode via `texture2ddecoder` (`decode_bc1`, `decode_bc3`, `decode_bc7`, `unpack_unity_crunch`).
-   - Cap max dimension (e.g. `--max-dim 1024`) with `PIL.Image.LANCZOS` and 4px block alignment for mobile VRAM/APK size.
-   - Preserve `RGBA32` (`4`) for `m_IsReadable == True` or non-multiple-of-4 textures so C# `GetPixel()` calls never fail.
-   - Encode to ETC2 RGB8 / RGBA8 via `etcpak` (`compress_etc2_rgb` / `compress_etc2_rgba`), deduplicating shared stream offsets and repacking a compact `.resS`.
-2. **Gate `G_TEX`:** Verify 0 remaining PC-only textures (`10, 12, 25, 28, 29`), 0 transcoding errors, and all `m_StreamData` ranges in-bounds.
+**Gate `G_SHADER`:** (1) convert Unity's own built-in shaders and compare headers, tails and requirement flags with Unity's Android file; (2) compile **and link**
+every program on headless Mesa; (3) explain every failing group by name. Run 8: 16,661 of 17,464 link; the rest are 595 VR-only and 208 mismatched
+`Particles/Standard Surface` variants.
 
-> [!IMPORTANT]
-> Run texture transcoding **before** shader transcoding if both operate on the same `.assets` file (e.g. `resources.assets` and `unity default resources`), so texture repacking does not overwrite transcoded shaders.
+### 4b. Textures: BC / oversized RGB -> ETC2
+1. `unity_transcode_textures.py` with a size cap. It keeps readable textures as RGBA32 (`GetPixel`) and carries every non-texture stream over (U12).
+2. A cap changes more than sharpness: sprite rects are in texture pixels. Run `unity_scale_sprites.py` afterwards (U9).
+3. Choose caps **by use**, not one number: menus and HUD about 1024, logos 512, 3D surfaces by memory. 256 for everything made the menus unreadable.
+4. If the GPU family is fixed and reads BC formats (Adreno 740 does), ask whether to convert at all.
 
-### 4c. Platform & Graphics API Patching
-Run `scripts/unity_patch_android.py <data_dir>`:
-- `globalgamemanagers`: set `BuildSettings.m_GraphicsAPIs = [11]` (`OpenGLES3`) and `PlayerSettings.defaultInterfaceOrientation = 3` (landscape).
-- `boot.config`: set `gfx-enable-gfx-jobs=0`, `gfx-enable-native-gfx-jobs=0`, `hdr-display-enabled=0`.
-- Remove Windows `Plugins/x86_64/` (Burst falls back cleanly to managed C#).
+**Gate `G_TEX`:** no PC-only formats, no errors, `check_sprites.py` clean.
 
-## 5. Android Packaging, Touch Controls, and Diagnostics
-1. Subclass `Activity` hosting `com.unity3d.player.UnityPlayer` in a `FrameLayout`.
-2. Add a multi-touch `TouchControlsView` overlay mapped directly to the game's real `InputManager` keys (inspected in Phase 0), injecting `KeyEvent` via `mUnityPlayer.injectEvent(ev)` and passing non-button taps through to Unity UI.
-3. Include Rule 16 diagnostics (`UncaughtExceptionHandler` writing to `getExternalFilesDir(null)`).
-4. Package into `assets/bin/Data/` (and `StreamingAssets/` -> `assets/`), keeping `.resS`, `.resource`, `.so` **STORED** (for zero-copy `openFileDescriptor`/`pread` streaming) and `.assets` **DEFLATED** to keep the single APK compact.
-   - **ZIP64 trap on 2–4 GiB APKs:** Python's `zipfile` defaults `ZIP64_LIMIT` to `2 GiB - 1`, which causes Android `zipalign` to fail (`Unable to open ... as zip archive`). For 2–4 GiB APKs, set `zipfile.ZIP64_LIMIT = (1 << 32) - 1` and `allowZip64=False` so standard ZIP32 is emitted.
-5. `zipalign -p -f 4` and sign with `apksigner` (v2/v3 signatures for >2 GB APKs).
-6. **Gate `G_APK`:** Verify `apksigner verify --verbose`, `aapt2 dump badging`, and check that all 5 Unity `.so`s are valid ARM ELF binaries and 0 D3D11 shaders / 0 DXT textures remain in the packaged APK.
+### 4c. Whole-file gates (run after every rewrite of any data file)
+| Gate | Check | Would have caught |
+|---|---|---|
+| `G_OBJ` | `audit_objects.py`, `compare_objects.py`: no emptied or out-of-range object, only the intended classes differ | U1 |
+| `G_STREAM` | `check_streams.py`: **every** streamed reference of **every** class is readable; mesh, sound and video bytes equal the PC data | U12 |
+| `G_SCENE` | `render_stage.py` for every level, and look at the pictures | U12 in one minute |
 
-## 6. Case Study: Project Digimon Rumble Arena Remake v1.17
-- Unity `2021.3.45f2_88f88f591b2e`, MonoBleedingEdge, URP + Burst (no custom native plugins).
-- Input PC data: 19 GB uncompressed (`resources.assets.resS` 16.44 GB), 180 total shaders (all D3D11 DXBC), 17,987 textures in `resources.assets`.
-- **Gate `G_TEX`:** 17,987/17,987 textures in `resources.assets` transcoded with 0 errors (`5,639` `ETC2_RGB` + `12,113` `ETC2_RGBA8` + `235` kept as-is), shrinking `resources.assets.resS` from **16.44 GB → 675.2 MB** (24.3× reduction) using C-level `PIL.Image.getextrema()` opaque-alpha detection + `--max-dim 256`.
-- **Gate `G_SHADER`:** All 180 shaders across `resources.assets`, `unity_builtin_extra`, `unity default resources`, `globalgamemanagers.assets`, and `sharedassets*` transcoded to `platform=9` (`gles3`). In `resources.assets`: **18,651 / 19,734** DXBC subprograms translated via `HLSLcc`, **17,338** compiled clean on headless Mesa GLES 3.00 (remaining failures were desktop-only `samplerCubeShadow` / VR `GL_AMD_vertex_shader_layer` / editor `Hidden/VoxelizeShader` variants, given valid minimal GLES3 fallbacks).
-- **Gate `G_APK`:** Signed, zipaligned 2.7 GiB single APK (`build/android/project-digimon-v1.17-android.apk`), `apksigner verify` PASS (v2 + v3), built with Unity 2021.3.45f2 `AndroidPlayer` Mono `armeabi-v7a` + custom multi-touch `TouchControlsView` mapped to `InputManager` (`WASD`, `F/G/Space/H/Y`, `Q/E/Enter/Esc`). Label: **built & signed (host-verified; not yet device-run)**.
+### 4d. Platform patching
+`unity_patch_android.py`: `m_GraphicsAPIs = [11]`, landscape, shader defines 4 -> 9, target platform id 13 in **every** serialized file (U5), graphics jobs and HDR off.
+UnityPy reads lazily: serialise to memory, check, then replace the file (U1).
+
+## 5. Packaging: small APK, data in OBBs
+- The 32-bit player seeks with a signed long: **each archive < 2 GiB** (U4). Use main + patch OBB. `.resS`, `.resource` and `.so` STORED; `.assets` over 1 MiB as
+  1 MiB `.splitN` pieces.
+- `unity_obb_guid` must be at the OBB's zip **root** and at `assets/unity_obb_guid` in the APK, with `useObb` in `settings.xml` (U3).
+- Archives are searched last-mounted-first: an OBB file overrides the APK's. Changed data belongs in the OBB (U13). `Managed/`, `ScriptingAssemblies.json` and
+  `RuntimeInitializeOnLoads.json` are read from the APK.
+- **Updates:** append changed entries and a new central directory to the old OBB (`update_main_obb.py`). The phone keeps the old bytes and fetches the rest: 5.6 to
+  390 MB per build instead of 3.2 GB. Append changed objects at the end of `.assets` files too, or every later split changes.
+  Run the real downloader class on the host through all upgrade cases (each old version, partial, corrupt, offline) before a release.
+- Same signing key and a higher version code for every build. Tell the owner not to uninstall; that deletes the data. Back up the key.
+
+## 6. Input, screen shape and the owner's feedback loop
+- Synthetic key events need `SOURCE_KEYBOARD` and a real device id; source 0 is dropped (U6).
+- Read the game's input actions: a second player's keys can be what a menu is waiting for (U15).
+- `CanvasScaler` with match-width crops the top and bottom on a 19.5:9 phone. Host the Unity view at the game's own aspect ratio (U14).
+- **Ask the game for its state without changing its DLLs:** a small extra assembly, listed in `ScriptingAssemblies.json` (type 16) and
+  `RuntimeInitializeOnLoads.json`, runs at start-up and calls Java. Run 8 uses it to show arrows in menus and a stick in fights. Keep the default usable when it
+  never reports.
+- The owner must be able to reach the log **from inside the game** (button + back gesture, copy and share). Filter system chatter: the first copied log held only
+  window messages (T30). The video decoder is the next noisy tag.
+
+## 7. Order of work that run 8 should have had
+Intake with stream census -> managed swap -> shaders against Unity's own file -> textures + sprites -> `G_OBJ`, `G_STREAM`, `G_SCENE` -> OBB pair and downloader
+cases -> device build 1 with crash report, saved log and LOG button. Case study: [10](10-case-studies.md) H. Bug classes: [06](06-bug-classes.md) U.

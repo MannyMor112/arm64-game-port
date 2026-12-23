@@ -16,6 +16,7 @@
 | G10 | Performance | measured with a stated method (frame times, CPU share), several runs; "faster than emulation" = the same oracle case under each engine, timed only when it PASSes, CPU time (`scripts/bench_engines.sh` in the skill) | benchmarked |
 | G3D-1..4 | 3D (11 s5) | import inventory vs Khronos registry; apitrace / shader order on llvmpipe; llvmpipe frames with tolerance; device screenshots + log | functionally tested / device-run |
 | GJ | JNI gate (every APK) | skill `scripts/check_jni.py`: every Java `native` has an exported symbol (A30) | built |
+| GU | Converted Unity data (15 s4c) | `kit/unity-swap/checks/`: no emptied object, every streamed reference readable, sprites unchanged, every level drawn and looked at | functionally tested |
 
 ## Commands that worked (OpenTTD)
 - Native reference under qemu (needs the original's `lib/` dir):
@@ -62,6 +63,8 @@
   "3D is black on the device" was the camera, not the renderer.
 - "60 FPS" on the device was the vsync cap, not performance; a capped number is not a benchmark.
 - A one-engine speed claim: the emulator that could not run the workload gets "no number" (T21).
+- "0 errors, all textures converted" passed while 5,749 meshes in the same file were gone (T29, U12); "17,338 shaders compile" passed with a container the
+  player could not use (T31, U8). Check the consumers, and compare with a file from the original tool chain.
 
 ## Oracles that found the deep bugs
 - Bisect game configuration (disable towns/industries/trees) to find which subsystem diverges.

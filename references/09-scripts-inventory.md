@@ -170,3 +170,7 @@ see `scripts/README.md`. Prefer these over copying a project's version.
 
 ## Unity Mono overlay (v0.11, run 7)
 `kit/unity-mono/`: see its [README](../kit/unity-mono/README.md) for every script and what is generic.
+
+## Unity runtime swap (v0.12, run 8)
+`kit/unity-swap/`: converters, OBB and APK builders, data checks, Java shell ([README](../kit/unity-swap/README.md)). It replaces the `unity_*.py`, `dxbc2gles3.cpp` and
+`validate_gles3.c` that v0.10 had in `scripts/`; those copies damaged data (U1, U12) or wrote an unusable shader layout (U8).

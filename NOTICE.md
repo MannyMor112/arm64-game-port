@@ -18,5 +18,7 @@ These are examples. Replace them for your game.
 | gl4es (ptitSeb) | patched by `kit/scripts/build_gl4es.sh` / `gl4es_patch4.py`; source fetched separately (v1.1.6), not included | MIT |
 | Game Porting Toolkit agent skills (Apple) | ideas adapted (not copied) in `references/12-sessions-and-escalation.md` and `references/11-3d-games.md` s9 | Apache-2.0 |
 | SDL2, openal-soft, libjpeg-turbo, Khronos registry XML | built or downloaded by the kit scripts, not included | their own licenses |
+| HLSLcc (Unity Technologies) | `kit/unity-swap/tools/hlslcc.patch` changes a few lines; source fetched by the build script, not included | MIT (parts under the notices in its `license.txt`) |
+| Unity Android player, class library | needed by `kit/unity-swap/`, downloaded from Unity by the user, not included | Unity's terms |
 
 Everything else is MIT (see LICENSE).

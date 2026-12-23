@@ -276,7 +276,7 @@ footer a{color:var(--muted)}
 <div class="hero">
   <div class="wrap hero-grid">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.11 · MIT</div>
+      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.12 · MIT</div>
       <h1>Port closed x86-64 games to <span class="grad">ARM64 &amp; Android</span>. No source needed.</h1>
       <p class="lede">A skill for AI coding agents that statically recompiles shipped x86-64 Linux game binaries into native AArch64 code: lifted to LLVM IR, repaired by a pass chain and checked against the original binary at every step. It is not an emulator.</p>
       <div class="cta">
@@ -308,10 +308,10 @@ footer a{color:var(--muted)}
   </div>
   <div class="wrap">
     <div class="stats">
-      <div class="stat"><b>7</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32, Unity + Vulkan</small></div>
+      <div class="stat"><b>8</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32, two Unity paths</small></div>
       <div class="stat"><b>1.64×</b><span>less CPU than qemu emulation</span><small>Warzone 2100 replay, median of 3</small></div>
       <div class="stat"><b>6.73 M</b><span>x86 instructions in the largest lift</span><small>The Unity engine of The Colonists</small></div>
-      <div class="stat"><b>150+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
+      <div class="stat"><b>170+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
     </div>
   </div>
 </div>
@@ -372,6 +372,7 @@ footer a{color:var(--muted)}
           <tr><td class="mono">5</td><td><span class="g">Alien Arena</span><span class="v">7.71.3</span></td><td class="r">Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20</td><td><span class="pill p-device">device-run</span><br><span class="v">3D matches on the S23 with sound and touch</span></td></tr>
           <tr><td class="mono">6</td><td><span class="g">Serious Sam II</span><span class="v">2005 Demo 2 · first Windows game</span></td><td class="r">Windows PE32, 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack</td><td><span class="pill p-device">device-run</span><br><span class="v">Greendale plays in 3D on the S23 with sound and touch</span></td></tr>
           <tr><td class="mono">7</td><td><span class="g">The Colonists</span><span class="v">1.9.25 · first Unity game</span></td><td class="r">6.73 M instruction engine, native ARM64 Mono, Vulkan, touch camera</td><td><span class="pill p-device">device-run</span><br><span class="v">Campaign tutorial on the S23 with phone controls; frame rate not measured yet</span></td></tr>
+          <tr><td class="mono">8</td><td><span class="g">Project Digimon Rumble Arena Remake</span><span class="v">1.17 · first Windows Unity game</span></td><td class="r">Unity's Android player swapped in; Direct3D 11 shaders and 19 GB of data converted</td><td><span class="pill p-device">device-run</span><br><span class="v">Menus and fights on the S23 with touch controls; frame rate not measured yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -393,7 +394,7 @@ footer a{color:var(--muted)}
     <div class="sec-head">
       <div class="kicker">Downloads</div>
       <h2>Play the results on your phone.</h2>
-      <p>Three <strong>device-run</strong> ARM64 Android builds are available now on the separate <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games</a> download page. They are sideload APKs for Android 10+; no Play Store or account needed.</p>
+      <p>Four <strong>device-run</strong> ARM64 Android builds are available now on the separate <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games</a> download page. They are sideload APKs for Android 10+; no Play Store or account needed.</p>
     </div>
     <div class="dl-grid">
       <div class="dl-card">
@@ -429,9 +430,20 @@ footer a{color:var(--muted)}
           <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#the-colonists">Install notes &amp; store links</a>
         </div>
       </div>
+      <div class="dl-card" style="grid-column:1/-1">
+        <div class="dl-top">
+          <div><h3>Project Digimon Rumble Arena Remake v1.17</h3><div class="dl-meta">3D arena fighter · build 6</div></div>
+          <span class="pill p-device">device-run</span>
+        </div>
+        <p>A fan-made remake, moved from Windows to Unity's own Android player with converted graphics. Arrows in menus, a joystick in fights. The app is 55 MB and downloads 3.2 GB of game data on first start. Needs a phone that still runs 32-bit apps.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk">Download APK (build 6)</a>
+          <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#digimon-rumble-arena">Install notes &amp; controls</a>
+        </div>
+      </div>
     </div>
     <p class="labels-note"><strong>The Colonists</strong> is a commercial game and its build 8 APK contains the game's own files, published as an unofficial fan build. See its <a href="https://mannymor112.github.io/recomp-games/#the-colonists">download, status and store links</a>. The <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs/the-colonists">run record</a> and the <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/kit/unity-mono">reusable code</a> are public.</p>
-    <p class="labels-note">Controls, requirements and SHA-256 checksums are on the <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games page</a>; files live in the separate <a href="https://github.com/MannyMor112/recomp-games/releases/tag/games-v1"><code>games-v1</code> release</a>, not in this repository. Other runs stayed local where the game data is not publicly redistributable; see <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs"><code>runs/</code></a>.</p>
+    <p class="labels-note">Controls, requirements and SHA-256 checksums are on the <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games page</a>; files live in the separate <a href="https://github.com/MannyMor112/recomp-games/releases"><code>recomp-games</code> releases</a>, not in this repository. Other runs stayed local where the game data is not publicly redistributable; see <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs"><code>runs/</code></a>.</p>
   </div>
 </section>
 
@@ -544,7 +556,7 @@ footer a{color:var(--muted)}
           <g><rect x="8" y="178" width="100" height="44" rx="12" fill="var(--surface)" stroke="var(--accent)"/><text x="58" y="205" fill="var(--text)">PR</text></g>
         </g>
         <g font-family="Inter, sans-serif" text-anchor="middle">
-          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.11</text>
+          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.12</text>
           <text x="200" y="222" font-size="14" fill="var(--muted)">5 runs folded in</text>
         </g>
       </svg>

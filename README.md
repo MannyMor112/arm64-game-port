@@ -7,9 +7,9 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.11-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.12-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Games ported](https://img.shields.io/badge/games%20ported-7-success)](runs/)
+[![Games ported](https://img.shields.io/badge/games%20ported-8-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
@@ -36,7 +36,7 @@ agent a **tested, gated procedure** to translate the game once, ahead of time, i
 - **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
   shipped x86 binary before the agent may move on.
 - **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
-- **Accumulated experience:** 19 hard rules, 8 gated phases and 150+ catalogued bug classes with detection and fix
+- **Accumulated experience:** 19 hard rules, 8 gated phases and 170+ catalogued bug classes with detection and fix
   scripts, all taken from real runs.
 
 ## Results
@@ -53,6 +53,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk)) |
 | 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls ([download](#download-the-ported-games)) |
 | 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/colonists-recomp-build8.apk)) |
+| 8 | Project Digimon Rumble Arena Remake v1.17 | First Windows Unity game: Unity's Android player swapped in, 178 Direct3D 11 shaders and 19 GB of data converted | **device-run**: menus and fights on the S23 with touch controls; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk)) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -66,13 +67,14 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 | Serious Sam II (October 2005 Demo 2) | build 16 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk) (43 MB)<br>and all four data files: [`All_PC_Demo.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/All_PC_Demo.gro) (338 MB), [`Content_PC_DEMO_FRA.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_PC_DEMO_FRA.gro) (18 MB), [`Content_DEU.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_DEU.gro) (206 KB), [`Content_ITL.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_ITL.gro) (195 KB) | **device-run** on a Galaxy S23; load all four `.gro` files in-app |
 | Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) (942 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build5.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
 | The Colonists 1.9.25 | build 8 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/colonists-recomp-build8.apk) (726 MB) | **device-run** on a Galaxy S23; self-contained with the full game data; commercial game, unofficial fan build |
+| Project Digimon Rumble Arena Remake v1.17 | build 6 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk) (55 MB); the app downloads 3.2 GB of game data on first start | **device-run** on a Galaxy S23; fan-made game, unofficial build ([setup](https://mannymor112.github.io/recomp-games/#digimon-rumble-arena)) |
 
 **The Colonists is a commercial game** and its build 8 APK contains the game's own files, published as an unofficial fan build.
 See its [download, status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate
-[`recomp-games` `games-v1` release](https://github.com/MannyMor112/recomp-games/releases/tag/games-v1),
+[`recomp-games` releases](https://github.com/MannyMor112/recomp-games/releases),
 not in this repository. Runs whose game data is not publicly redistributable stay local; see
 [`runs/`](runs/).
 
@@ -156,6 +158,9 @@ install test builds on. The toolchain (LLVM 14, RetDec v5, qemu-user, Android ND
 For a Windows game, start with the [Windows PE workflow](references/13-windows-pe.md). It covers
 binary intake, ABI checks, and isolated PE32 startup diagnostics. Full Windows game startup and
 Android delivery are still under development.
+
+For a Unity game, `SKILL.md` first picks one of two paths: lift the engine of a Linux build ([16](references/16-unity-linux-lift.md)), or swap in
+Unity's own Android player and convert the assets of a Windows build ([15](references/15-unity-games.md), [`kit/unity-swap/`](kit/unity-swap/README.md)).
 
 ## How it works
 

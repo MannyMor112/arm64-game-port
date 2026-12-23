@@ -237,3 +237,15 @@ code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry
   build 5 was played; builds 6-8 were speed, touch controls and a tutorial written for touch.
 - CPU time per frame about 42 -> 24 ms (ARM64 Linux, machine load differed: not a benchmark; R31-R33).
 - Lesson beyond the bug classes: after loading worked, all owner feedback was about size, reach and feel. Plan UI scale and gestures before device build 1.
+
+## H. Project Digimon Rumble Arena Remake v1.17 (Unity 2021.3.45f2 Mono, Windows x64 / D3D11 -> Android; first runtime swap, device-run)
+- Fan-made game. 19 GB of PC data, 232,408 objects in `resources.assets`, 17,987 textures, 6,996 meshes, 8,135 sounds, 178 shaders, 32 stages, no native plug-ins.
+- Result: APK 55 MB + 3.2 GB of game data from an in-app downloader; `armeabi-v7a`, OpenGL ES 3. The phone keeps old data between builds and fetched 5.6 to 390 MB.
+- Build 1-2: black screen, then a crash (U1-U7). Build 3: first start and first fight. Build 4: readable UI, player 2 (U9, U14, U15). Build 5: arrows/stick, log access.
+  Build 6: scenery back (U12); the owner: "works great". Log: a fight running, 846 MB PSS, same process for more than 6 minutes.
+- Two days. Top 3 time sinks: the shader container (rewritten once), start-up faults that a byte comparison would have shown, and the lost meshes (present in every build,
+  found only from a device screenshot).
+- Not measured: frame rate, long sessions, each stage on the device. 3D textures are capped at 256 px without mipmaps; portraits and loading art are low resolution.
+
+**Lessons that changed the skill** (v0.12): whole-file gates `G_OBJ`, `G_STREAM`, `G_SCENE`; Unity's own Android file as the shader reference; append-only updates; game state
+through an extra assembly instead of a patched DLL. The converters published in v0.10 had U1, U8, U10 and U12: replace old copies.

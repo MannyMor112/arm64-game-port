@@ -3,8 +3,14 @@
 Transcode Unity Texture2D assets from PC-only formats (DXT1, DXT5, BC7, Crunch) and oversized
 uncompressed formats (RGBA32/RGB24) into Android GLES 3.0 universal ETC2_RGB (45) / ETC2_RGBA8 (47),
 repacking .resS with deduplication and optional max-dimension capping.
+
+The .resS is rebuilt from scratch, and it is not only a texture file: mesh vertex data, cubemaps, 3D textures
+and texture arrays stream from it too. Everything else that points into it is copied over unchanged.
+Input and output must be different directories (UnityPy reads lazily from the input while the output is written).
+After --max-dim run unity_scale_sprites.py, or every sprite shows the wrong part of its texture.
 """
 import argparse
+import hashlib
 import os
 import sys
 import etcpak
@@ -14,6 +20,8 @@ import UnityPy
 
 
 # Unity TextureFormat enum values
+STREAMED = ("Mesh", "Cubemap", "CubemapArray", "Texture3D", "Texture2DArray")
+
 FMT_ALPHA8 = 1
 FMT_RGB24 = 3
 FMT_RGBA32 = 4
@@ -72,6 +80,9 @@ def transcode_assets_file(assets_path, out_assets_path, max_dim=1024, compress_u
     out_ress_name = base_name + ".resS"
     out_ress_path = os.path.join(out_dir, out_ress_name)
 
+    if os.path.realpath(data_dir) == os.path.realpath(out_dir):
+        raise SystemExit("refusing to run in place: write to another directory")
+
     env = UnityPy.load(assets_path)
     ress_cache = {}  # source resS path -> open file handle
     dedup_cache = {}  # (src_path, off, sz, fmt, w, h, readable) -> (new_off, new_sz, new_fmt, new_w, new_h)
@@ -86,6 +97,7 @@ def transcode_assets_file(assets_path, out_assets_path, max_dim=1024, compress_u
         "converted_rgba32": 0,
         "kept_as_is": 0,
         "dedup_hits": 0,
+        "other_streams_kept": 0,
         "errors": 0,
         "old_bytes": 0,
         "new_bytes": 0,
@@ -227,6 +239,27 @@ def transcode_assets_file(assets_path, out_assets_path, max_dim=1024, compress_u
         if stats["total"] % 2000 == 0:
             print(f"  ... {stats['total']} textures processed (new .resS = {new_ress_offset/1e6:.1f} MB)", flush=True)
 
+    # Everything that is not a Texture2D but streams from the .resS being rebuilt (meshes above all)
+    for obj in env.objects:
+        if obj.type.name not in STREAMED:
+            continue
+        tree = obj.read_typetree()
+        sd = tree.get("m_StreamData") or {}
+        if not sd.get("size") or os.path.basename(sd["path"]) != out_ress_name:
+            continue
+        raw, src_fn, src_off, src_sz = read_source_bytes(tree)
+        if raw is None or len(raw) != src_sz:
+            raise SystemExit(f"{obj.type.name} {obj.path_id}: stream data missing in the input")
+        key = ("other", hashlib.sha256(raw).digest())
+        if key not in dedup_cache:
+            pad = -new_ress_offset % 16
+            new_ress.write(b"\0" * pad + raw)
+            dedup_cache[key] = new_ress_offset + pad
+            new_ress_offset += pad + src_sz
+        sd["offset"] = dedup_cache[key]
+        obj.save_typetree(tree)
+        stats["other_streams_kept"] += 1
+
     new_ress.close()
     for fh in ress_cache.values():
         fh.close()
@@ -244,6 +277,13 @@ def transcode_assets_file(assets_path, out_assets_path, max_dim=1024, compress_u
         else:
             print(f"  {k}: {v}")
     print(f"  new .resS size: {new_ress_offset/1e6:.1f} MB")
+    for obj in UnityPy.load(out_assets_path).objects:
+        if obj.type.name in STREAMED or obj.type.name == "Texture2D":
+            sd = obj.read_typetree().get("m_StreamData") or {}
+            if sd.get("size") and os.path.basename(sd["path"]) == out_ress_name and sd["offset"] + sd["size"] > new_ress_offset:
+                raise SystemExit(f"{obj.type.name} {obj.path_id}: points past the end of {out_ress_name}")
+    if stats["errors"]:
+        raise SystemExit(f"{stats['errors']} textures failed")
 
 
 def main():

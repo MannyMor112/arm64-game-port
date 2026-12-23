@@ -10,7 +10,8 @@ controls. Code: [`kit/unity-mono/`](../kit/unity-mono/README.md). Record: [`runs
 | Engine | Unity's official Android player of the same version | the shipped engine, recompiled |
 | Shaders, textures | must be transcoded (DXBC -> GLES, BC -> ETC2) | **unchanged**, if the build ships Vulkan shaders and the GPU reads BC textures (log it; Adreno 740 does) |
 | Work | asset pipeline, 32/64-bit plugin questions | about 6.7 M instructions to lift, Mono bridge, window/sound seams |
-| Take it when | assets transcode cleanly, few shaders | the Linux build has Vulkan shaders, or path A breaks materials |
+| Proven | device-run (run 8): menus and fights | device-run (run 7) |
+| Take it when | only a Windows build exists; Unity's Android player of the exact version is available; you run the whole-file gates of 15 s4c | the Linux build has Vulkan shaders, or path A breaks materials |
 IL2CPP (`GameAssembly.so`) has no JIT: path B without the Mono part should fit (*unproven*).
 
 ## 2. The idea

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12 (2026-12-23) - Project Digimon Rumble Arena Remake (run 8, first Unity runtime swap) device-run on Galaxy S23
+- **Corrections:** the converters of v0.10 passed every gate and still broke the game. The texture script dropped meshes that stream from the same file (U12), the patcher
+  emptied `globalgamemanagers` (U1), the shader script wrote a layout the player cannot use (U8). They are removed from `scripts/`; **do not use old copies**.
+- New `kit/unity-swap/`: corrected converters, HLSLcc patch, data checks, OBB pair with append-only updates, small APK with resumable downloader, touch controls, in-game log.
+- Reference 15 rewritten from the device-run: Unity's own Android file as the shader reference, whole-file gates (`G_OBJ`, `G_STREAM`, `G_SCENE`), packaging limits, game state
+  through an extra assembly. 16 s1 comparison updated.
+- 19 bug classes: new group U (U1-U15), T29-T32. New gate GU in 04.
+- `runs/digimon-rumble-arena/`, case study H, front page status and download links.
+
 ## 0.11 (2026-12-23) - The Colonists (run 7, first Unity Mono and first Vulkan game) device-run on Galaxy S23
 - New [references/16-unity-linux-lift.md](references/16-unity-linux-lift.md) and `kit/unity-mono/`: lifted Unity engine + native ARM64 Mono + Vulkan.
 - **Corrections:** reference 15 called recompiling Unity Mono games a no-go (true for the JIT only). Rule 13 and R19 asked for a strict FIFO lock; on the phone

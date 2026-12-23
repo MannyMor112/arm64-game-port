@@ -393,6 +393,14 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
 - **T27. Input tested with perfect gestures** (run 7, S23 build 7): all in-game checks passed, the owner's two-finger slide was read as a map move. With late, uneven,
   shaking fingers only 18.7 % were understood; 99.0 % after the fix. Test recognisers with thousands of untidy gestures, without the game (1 s).
 - **T28. Own crash dumps packed into the APK** (run 7): the runtime wrote them into the game folder. Exclude them, and compare the APK with a file list.
+- **T29. A gate named after the goal checked only what the tool had touched** (run 8): `G_TEX` promised "all stream ranges in bounds" but looked at textures only. 5,749 meshes
+  in the same file pointed past its end through five builds (U12). A gate must enumerate the consumers of a file, not the products of the script.
+- **T30. The log the owner copied held only system chatter** (run 8, S23): window-manager lines filled the buffer. Filter by tag, merge the saved log, put build, memory and
+  game state on top. Open: video decoder tags (`CCodec`, `Codec2`) still crowd it.
+- **T31. Compile-only shader gate** (run 8): 17,338 programs compiled on Mesa and none could be used by the player, because the container was wrong (U8). Compare with a file
+  the engine's own tools wrote.
+- **T32. First plausible cause shipped as the explanation** (run 8, build 5): dark stripes were blamed on precision (U10, a real defect) while most of the scene was garbage
+  geometry (U12). When a rendering fault has a plausible cause, still draw the scene offline before you name it.
 
 ## W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](14-windows-i386-runtime.md))
 - **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0
@@ -500,3 +508,26 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   tables, static initializers, inline switch tables) -> add `v - pref_base` as a start. FC3.dll 137,619 -> 220,029
   starts; farcry3.exe 33 -> 40. Re-lift after changing discovery: a mid-function or table-base start only adds
   unused lifted code, but missing indirect targets fail at runtime.
+
+## U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to [15](15-unity-games.md))
+Device: Galaxy S23. Builds 1-5 found these; build 6 is device-run without them. Tools: [`kit/unity-swap/`](../kit/unity-swap/README.md).
+- **U1. Lazy reader, truncated source**: `open(path, "wb")` before UnityPy had copied the unmodified objects wrote them as 0 bytes (`globalgamemanagers` 12.6 MB -> 5 KB);
+  black screen. Detect: `audit_objects.py`, file size. Fix: serialise first, check, `os.replace`.
+- **U2. Windows managed DLLs in an Android player**: engine modules and class library differ per platform. Fix: `unity_swap_managed.py`.
+- **U3. OBB silently not mounted**: `unity_obb_guid` in the wrong place. It must be at the zip root and equal the APK's copy.
+- **U4. OBB over 2 GiB**: the 32-bit zip reader seeks with a signed long. Fix: main + patch, `.splitN` for big assets.
+- **U5. Serialized files keep the desktop platform id** (19 instead of 13): patch every file, not only the global one.
+- **U6. Injected keys do nothing**: `KeyEvent` with source 0 is dropped by the native input code. Use `SOURCE_KEYBOARD` on the virtual keyboard.
+- **U7. `Internal-ErrorShader.shader could not be loaded`, then SIGSEGV on the main thread**: `unity default resources` is looked up at the Data root and must be Unity's Android file.
+- **U8. Valid GLSL in the wrong container**: separate vertex and fragment programs, stage count 2, wrong matrix and texture types. Crash or nothing drawn. Fix:
+  `unity_shaders_gles3.py`; gate against Unity's own output (T31).
+- **U9. Smeared, repeated or cropped UI after shrinking textures**: sprite rects are in texture pixels (7,104 sprites). Detect: `check_sprites.py`. Fix: `unity_scale_sprites.py`
+  (rects, borders, offsets, uvTransform, pixels per unit).
+- **U10. `mediump` from a source without precision**: 16-bit depth and position maths on phones, exact on desktop GPUs. Detect: grep the converted source. Fix: `highp`.
+  The effect on the device was not isolated (T32).
+- **U11. Reversed-Z leftovers**: D3D11 depth conventions in shadow cascades, fog and screen-space shadows. Fix: `depth_conventions()` in the converter.
+- **U12. Scenery replaced by huge dark planes, characters fine**: the rebuilt `.resS` held only textures, but meshes and cubemaps stream from it too (5,749 of 6,996 meshes).
+  Characters keep their data inline, which hid it. Detect: `check_streams.py`, `render_stage.py`. Fix: the converter keeps them now; `unity_restore_streams.py` repairs old data.
+- **U13. New data in the APK has no effect**: OBBs are searched first.
+- **U14. Top and bottom of menus cut off on a long phone**: `CanvasScaler` match-width at 4:3 reference. Fix: 16:9 view, centred.
+- **U15. "Stuck" menu that is waiting for player 2**: the versus mode needs the second player's Start. Read the input actions; give one pad a player switch.
