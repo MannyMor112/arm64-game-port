@@ -276,7 +276,7 @@ footer a{color:var(--muted)}
 <div class="hero">
   <div class="wrap hero-grid">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.7.1 · MIT</div>
+      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.11 · MIT</div>
       <h1>Port closed x86-64 games to <span class="grad">ARM64 &amp; Android</span>. No source needed.</h1>
       <p class="lede">A skill for AI coding agents that statically recompiles shipped x86-64 Linux game binaries into native AArch64 code: lifted to LLVM IR, repaired by a pass chain and checked against the original binary at every step. It is not an emulator.</p>
       <div class="cta">
@@ -308,10 +308,10 @@ footer a{color:var(--muted)}
   </div>
   <div class="wrap">
     <div class="stats">
-      <div class="stat"><b>6</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32</small></div>
+      <div class="stat"><b>7</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32, Unity + Vulkan</small></div>
       <div class="stat"><b>1.64×</b><span>less CPU than qemu emulation</span><small>Warzone 2100 replay, median of 3</small></div>
-      <div class="stat"><b>6.59 M</b><span>x86 instructions lifted</span><small>Dwarf Fortress + its libstdc++</small></div>
-      <div class="stat"><b>110+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
+      <div class="stat"><b>6.73 M</b><span>x86 instructions in the largest lift</span><small>The Unity engine of The Colonists</small></div>
+      <div class="stat"><b>150+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
     </div>
   </div>
 </div>
@@ -371,6 +371,7 @@ footer a{color:var(--muted)}
           <tr><td class="mono">4</td><td><span class="g">Warzone 2100</span><span class="v">4.3.3 · first 3D</span></td><td class="r">Static SDL2 seam, GLES3 thunks, C++ exceptions</td><td><span class="pill p-bench">benchmarked</span><br><span class="v">3D on the S23 with sound and touch; 1.64× less CPU than qemu</span></td></tr>
           <tr><td class="mono">5</td><td><span class="g">Alien Arena</span><span class="v">7.71.3</span></td><td class="r">Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20</td><td><span class="pill p-device">device-run</span><br><span class="v">3D matches on the S23 with sound and touch</span></td></tr>
           <tr><td class="mono">6</td><td><span class="g">Serious Sam II</span><span class="v">2005 Demo 2 · first Windows game</span></td><td class="r">Windows PE32, 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack</td><td><span class="pill p-device">device-run</span><br><span class="v">Greendale plays in 3D on the S23 with sound and touch</span></td></tr>
+          <tr><td class="mono">7</td><td><span class="g">The Colonists</span><span class="v">1.9.25 · first Unity game</span></td><td class="r">6.73 M instruction engine, native ARM64 Mono, Vulkan, touch camera</td><td><span class="pill p-device">device-run</span><br><span class="v">Campaign tutorial on the S23 with phone controls; frame rate not measured yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -418,6 +419,7 @@ footer a{color:var(--muted)}
         </div>
       </div>
     </div>
+    <p class="labels-note"><strong>The Colonists</strong> runs on the S23 too, but has no download: it is a commercial game and its app contains the game's own files. Its <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs/the-colonists">run record</a> and the <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/kit/unity-mono">reusable code</a> are public.</p>
     <p class="labels-note">Controls, requirements and SHA-256 checksums are on the <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games page</a>; files live in the separate <a href="https://github.com/MannyMor112/recomp-games/releases/tag/games-v1"><code>games-v1</code> release</a>, not in this repository. Other runs stayed local where the game data is not publicly redistributable; see <a href="https://github.com/MannyMor112/arm64-game-port/tree/main/runs"><code>runs/</code></a>.</p>
   </div>
 </section>
@@ -531,7 +533,7 @@ footer a{color:var(--muted)}
           <g><rect x="8" y="178" width="100" height="44" rx="12" fill="var(--surface)" stroke="var(--accent)"/><text x="58" y="205" fill="var(--text)">PR</text></g>
         </g>
         <g font-family="Inter, sans-serif" text-anchor="middle">
-          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.7.1</text>
+          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.11</text>
           <text x="200" y="222" font-size="14" fill="var(--muted)">5 runs folded in</text>
         </g>
       </svg>

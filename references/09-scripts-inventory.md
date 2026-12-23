@@ -167,3 +167,6 @@ All scripts below import `cdconf.py` (`B`, `BIN`, `ANALYSIS`, `IRDIR`, `TEXT_LO/
 ## Skill-level generic scripts (v0.7, `deliverables/pipeline-skill/scripts/`)
 `check_bionic_closure.py`, `check_jni.py`, `wav_level.py`, `bench_engines.sh`, `deliver_private_release.sh`;
 see `scripts/README.md`. Prefer these over copying a project's version.
+
+## Unity Mono overlay (v0.11, run 7)
+`kit/unity-mono/`: see its [README](../kit/unity-mono/README.md) for every script and what is generic.

@@ -1,15 +1,16 @@
 ---
 name: arm64-game-port
-description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, and Serious Sam 2 (Windows PE32 / Direct3D 9, device-run on Galaxy S23).
+description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, Serious Sam 2 (Windows PE32 / Direct3D 9) and The Colonists (Unity Mono / Vulkan), the last two device-run on a Galaxy S23.
 ---
 
-# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.10)
+# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.11)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
 
 **Identify executable format, engine, and CPU mode first.**
-- **Unity Mono PC games** (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `Managed/Assembly-CSharp.dll` with no custom native Windows plugins): **do not statically recompile `UnityPlayer.dll` or Mono JIT**. Use the native Unity Android runtime-swap + offline asset/shader/texture transcoding path in [reference 15](references/15-unity-games.md) (`scripts/unity_transcode_shaders.py`, `scripts/unity_transcode_textures.py`, `scripts/unity_patch_android.py`).
+- **Unity Mono games with a Linux player** (`UnityPlayer.so` + `MonoBleedingEdge` + Vulkan shaders): lift the engine, run Mono as a native ARM64 build, keep DLLs and assets unchanged: [reference 16](references/16-unity-linux-lift.md), `kit/unity-mono/`. Device-run (run 7). Its s1 compares both Unity paths.
+- **Unity Mono PC games, Windows only** (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `Managed/Assembly-CSharp.dll` with no custom native Windows plugins): never lift the Mono JIT. Use the native Unity Android runtime-swap + offline asset/shader/texture transcoding path in [reference 15](references/15-unity-games.md) (`scripts/unity_transcode_shaders.py`, `scripts/unity_transcode_textures.py`, `scripts/unity_patch_android.py`).
 - **Native Windows PE games** (non-Unity/non-JIT): start with
 [reference 13](references/13-windows-pe.md) and `scripts/audit_pe_target.py`. Run the Windows ABI and loader
 pilot before attempting the game; for a 32-bit (i386) Windows game also read [reference 14](references/14-windows-i386-runtime.md)
@@ -28,7 +29,8 @@ Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT at
 | Android APK, headless + video/touch | OpenTTD: device-run (Galaxy S23, Android 17), exec'd process + frame sharing; Options menu crashes on device only (open). Chocolate Doom: device-run on the S23 - headless gate PASS (exec'd PIE), and the game **plays inside the app process** (`.so` + SDLActivity, real SDL video, owner's report); touch controls poor |
 | Threads / audio callbacks | Chocolate Doom: functionally tested on Linux (lifted-code lock; OPL callback on SDL's audio thread, 41/41); audio NOT device-run. Dwarf Fortress: executed - simulation + render threads and 2,590 `lock` instructions under the same lock; FMOD emulated on SDL_mixer, music recorded (not listened to) |
 | C++ exceptions caught by lifted code | Warzone 2100: functionally tested (339 + 275 catch functions wrapped; real `std::stoi` throws recovered inside oracle runs that PASS; 03 s5). Cleanup-only frames on the throw path not tested |
-| 3D / GPU rendering (OpenGL ES) | Warzone 2100: functionally tested on ARM64 Linux (Mesa llvmpipe frames vs x86 within tolerance; oracle 4/4 incl. replay end state), executed under emulated bionic from the APK (4/4), **device-run on the S23** (Adreno 740 GLES 3.2: campaign + tutorial in 3D, 60 FPS at the vsync cap, sound, RTS touch gestures). Vulkan and desktop-GL-only games: NOT done ([references/11-3d-games.md](references/11-3d-games.md)) |
+| 3D / GPU rendering (OpenGL ES) | Warzone 2100: functionally tested on ARM64 Linux (Mesa llvmpipe frames vs x86 within tolerance; oracle 4/4 incl. replay end state), executed under emulated bionic from the APK (4/4), **device-run on the S23** (Adreno 740 GLES 3.2: campaign + tutorial in 3D, 60 FPS at the vsync cap, sound, RTS touch gestures). Vulkan: see the Unity row ([references/11-3d-games.md](references/11-3d-games.md)) |
+| Unity Mono game, Vulkan (6.7 M insns) | The Colonists 1.9.25: engine lifted (18 chunks, 0 undefined, 0 duplicates), native ARM64 Mono, shipped DLLs unchanged; menu, mission, sandbox, save and load functionally tested on ARM64 Linux; **device-run on the S23** (builds 3-8: campaign tutorial with touch controls). No x86 reference frames, no measured device frame rate ([16](references/16-unity-linux-lift.md)) |
 | Windows PE32 game, Direct3D 9 | Serious Sam 2 (2005 Demo 2, 14 PE32/i386 images): lifted at `-O1` (96 MB), D3D9→GLES 3 backend (`templates/d3d9-gles/`, 310/310 shaders compile, intro matches software reference within 2/255), DirectSound mixer (WAV verified on Linux; private FIFO → Android `AudioTrack` on device), signed APK verified byte-identical under emulated bionic (`android/check_package.sh`), **device-run on the S23** (Adreno 740 GLES 3.2 + hardware S3TC, builds 13–16: Greendale loads in 69.3 s, plays in 3D with sound and fullscreen landscape FPS touch controls; build 15 telemetry 12.5–16.9 FPS outdoors / 30 FPS in cave before build 16 VBO orphaning and dispatch cache) ([13](references/13-windows-pe.md) s4, [10](references/10-case-studies.md) F) |
 | Performance | OpenTTD: NOT benchmarked (user-reported 30-55 fps idle). Chocolate Doom: `-timedemo` measured on native ARM64 Linux (317-318 fps, Neoverse-N1); S23 32.97 fps from one run, method not settled, not a benchmark. Dwarf Fortress: `-O1` = 2.7x the `-O0` main loop (native ARM64 Linux); S23 game FPS counter seen by the owner (e.g. 129 (43) in adventure mode), not a benchmark. Warzone 2100: **benchmarked** on ARM64 Linux (Neoverse-N1) against emulation of the shipped binary on the same replay, PASS required: median of 3 runs 43.5 s CPU recompiled vs 71.3 s qemu-x86_64 (1.64x); Box64 could not run it (no number); S23 steady 120 FPS = the panel's vsync cap (power saving off; 60 with it on, T23), headroom not measured |
 
@@ -70,7 +72,8 @@ the human's own runs. Never write "works" without a label.
 12. **Measure scale before the first whole-binary step.** Above ~1 M instructions: Stage A must stream, and the lift
    must be chunked (group cold fragments with their parents) with only the last pass output kept per chunk. Estimate
    IR size (~330 bytes of IR per instruction), RAM and disk from a 2,000-function pilot first (02 section 3c).
-13. **The lifted-code lock must be fair and cheap.** FIFO ticket lock, keep the lock across leaf imports (allocator,
+13. **The lifted-code lock must be fair and cheap.** Let it be retaken at once, with a guaranteed turn after 0.5 ms (a strict FIFO
+   never finished loading on a phone, R30); keep the lock across leaf imports (allocator,
    mem/str, math, clocks, draw calls), and save errno around the lock's own syscalls. A plain mutex starved the render
    thread on the device (R19); a clobbered errno turned a normal ENOENT into an abort (R20).
 14. **Before every device build, run the app emulation from the APK itself and enter every top-level game mode.** The
@@ -129,18 +132,19 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/08-threads-display-input.md](references/08-threads-display-input.md): threading options, frame sharing, input, profiler, watchdog.
 - [references/09-scripts-inventory.md](references/09-scripts-inventory.md): every script, its stage, and what is hard-coded for OpenTTD.
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
-- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); Vulkan/desktop GL still open.
+- [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); desktop GL: Alien Arena (gl4es); Vulkan: [16](references/16-unity-linux-lift.md).
 - [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics.
 - [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3, in progress).
 - [references/15-unity-games.md](references/15-unity-games.md): Unity Mono PC -> native Android runtime swap + offline asset/shader/texture transcoding (`AndroidPlayer` CDN acquisition, `HLSLcc` DXBC+RDEF -> GLSL ES 3.00 with Mesa compile gate, `etcpak` ETC2 + opaque-alpha `.resS` repacking, `globalgamemanagers` GLES3 patching, multi-touch `InputManager` overlay, APK packaging).
 - [references/12-sessions-and-escalation.md](references/12-sessions-and-escalation.md): session start and handoff protocol, gate-tagged stub markers, hypothesis budget and when to escalate to the owner, self-review before a gate (adapted from Apple's Game Porting Toolkit workflow skills).
+- [references/16-unity-linux-lift.md](references/16-unity-linux-lift.md): Unity Mono Linux player: lifted engine + native ARM64 Mono + Vulkan, choice between the two Unity paths, GC and lock rules, changing UI/settings through internal calls.
 - [scripts/](scripts/README.md): generic tools (3D audit, JNI and closure gates, audio level, engine benchmark, private delivery).
 - [IMPROVING.md](IMPROVING.md) and [CHANGELOG.md](CHANGELOG.md): how to fold a run's lessons back in.
 
 - [kit/](kit/README.md): the complete reference pipeline from the latest run (Stage A, chunked lift driver, every IR pass,
   generators, runtime: loader/resolver/interpreter/adapters/va_list/setjmp/EH/lock, X11+GLX-on-SDL2 and GL thunk seams,
   bionic shims, Android `.so` + APK shell, bionic rig) plus the lifter source and toolchain setup. Start a new game by
-  copying `kit/` into your project and replacing the per-game config (kit/README.md says which files are per-game).
+  copying `kit/` into your project (for Unity Mono also `kit/unity-mono/`) and replacing the per-game config (kit/README.md says which files are per-game).
 - [runs/](runs/): PROJECT_STATE + RETRO of every game ported with this skill (the evidence behind each rule).
 - [CONTRIBUTING.md](CONTRIBUTING.md): **how to send your run's lessons back as a pull request (rule 19).**
 

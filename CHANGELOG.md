@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11 (2026-12-23) - The Colonists (run 7, first Unity Mono and first Vulkan game) device-run on Galaxy S23
+- New [references/16-unity-linux-lift.md](references/16-unity-linux-lift.md) and `kit/unity-mono/`: lifted Unity engine + native ARM64 Mono + Vulkan.
+- **Corrections:** reference 15 called recompiling Unity Mono games a no-go (true for the JIT only). Rule 13 and R19 asked for a strict FIFO lock; on the phone
+  that stopped loading (R30).
+- 23 bug classes: L33-L37, R26-R34, A32-A35, T24-T28.
+- 08 s3b: touch controls for mouse games with a free camera; gesture recogniser test with untidy fingers.
+- `runs/the-colonists/`, case study G, front page status and direct download links for every publicly available file. No download for The Colonists: it is
+  a commercial game.
+
 ## 0.10 (2026-12-22) - Unity Mono PC -> Native Android path (Project Digimon Rumble Arena Remake v1.17)
 - Added [references/15-unity-games.md](references/15-unity-games.md): full native Android porting path for shipped Unity
   Mono PC games (`UnityPlayer.dll` + `MonoBleedingEdge` + `Managed/Assembly-CSharp.dll`, zero custom native plugins)

@@ -7,9 +7,9 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.9-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.11-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Games ported](https://img.shields.io/badge/games%20ported-6-success)](runs/)
+[![Games ported](https://img.shields.io/badge/games%20ported-7-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
@@ -36,7 +36,7 @@ agent a **tested, gated procedure** to translate the game once, ahead of time, i
 - **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
   shipped x86 binary before the agent may move on.
 - **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
-- **Accumulated experience:** 19 hard rules, 8 gated phases and 110+ catalogued bug classes with detection and fix
+- **Accumulated experience:** 19 hard rules, 8 gated phases and 150+ catalogued bug classes with detection and fix
   scripts, all taken from real runs.
 
 ## Results
@@ -50,8 +50,9 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 2 | Chocolate Doom 3.1.1 | Stripped PIE, PIC jump tables, audio thread | **functionally tested**: 41/41 oracle cases; plays in-app on the S23 |
 | 3 | Dwarf Fortress Classic 53.17 | 34 MB C++, 6.59 M instructions, lifted x86 libstdc++ | **device-run**: fortress + adventure mode on the S23 |
 | 4 | Warzone 2100 4.3.3 | First 3D game: static SDL2 seam, GLES3 thunks, C++ exceptions | **benchmarked**: 1.64× less CPU than qemu emulation; plays in 3D on the S23 with sound and touch |
-| 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch |
-| 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls |
+| 5 | Alien Arena 7.71.3 | Raw X11/GLX, desktop GL 1.x/2.x, GLSL 1.20 | **device-run**: practice matches against bots in 3D on the S23 with sound and touch ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk)) |
+| 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls ([download](#download-the-ported-games)) |
+| 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet (no download: commercial game) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -62,8 +63,11 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 
 | Game | Build | Download | Notes |
 |---|---|---|---|
-| Serious Sam II (October 2005 Demo 2) | build 16 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk) + [four Demo 2 `.gro` files](https://mannymor112.github.io/recomp-games/#serious-sam-2) | **device-run** on a Galaxy S23; load all four `.gro` files in-app |
-| Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) | **device-run** on a Galaxy S23; self-contained with the full data set |
+| Serious Sam II (October 2005 Demo 2) | build 16 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/ss2-recomp-build16.apk) (43 MB)<br>and all four data files: [`All_PC_Demo.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/All_PC_Demo.gro) (338 MB), [`Content_PC_DEMO_FRA.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_PC_DEMO_FRA.gro) (18 MB), [`Content_DEU.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_DEU.gro) (206 KB), [`Content_ITL.gro`](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/Content_ITL.gro) (195 KB) | **device-run** on a Galaxy S23; load all four `.gro` files in-app |
+| Alien Arena 7.71.3 | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build4.apk) (942 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build5.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
+
+**The Colonists has no download.** It is a commercial game and its app contains the game's own files, so sharing it would be
+copying the game. Its [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate

@@ -31,13 +31,14 @@ Then bump the version in SKILL.md frontmatter and add a CHANGELOG entry (what ch
 2. Generalize the 3D seam into the skill's `scripts/`: `gen_sdl_dynapi.py` + `gen_gl_thunks.py` + `src/sdl_dynapi.c`
    + `src/gl_thunks.c` as a reusable kit (today they live in `projects/warzone2100/`, constants in `wzconf.py`).
 3. Exceptions: a test for throws across cleanup-only frames; `longjmp` from lifted code (DF).
-4. ARM64 apitrace build for a full G3D-2 diff; Vulkan and desktop-GL-only games (gl4es / shader rewriting) untried.
+4. ARM64 apitrace build for a full G3D-2 diff; Vulkan and desktop GL are done (runs 7 and 5), but without a frame diff against x86.
 5. Frame-condition waits in scripted play (wait for a frame hash/pixel before the next input) instead of timed scripts;
    an emulated-app "visit every mode" script per game (T19).
 6. A project config that every per-game script reads (bases, images, paths), so a new game copies less.
 7. Reduce estack-audit false positives in chunked builds so L6 can be a hard gate again.
 8. Touch: gesture tuning knobs exposed in the launcher (pan speed, twist direction) so the owner can tune without a
    build; gamepad support through SDL's GameController API.
+9. Fold run 7's `lift_chunks.py` changes (-O2 with alias tags) into `kit/scripts/`; measure frame rate and `col_perf.c` on a device.
 Done in v0.3-v0.7: project config + single driver, reproducible chain, class fixes in the chain, L6/L21 gates, L12
 jump tables, `-O1` parity, register model for threads (lock, R13), fair lock (R19), audio-thread callbacks on Linux,
 chunked lift, lifted C++ runtime, native-speed bionic rig, FMOD-on-SDL_mixer audio, exec'd-process Android SDL

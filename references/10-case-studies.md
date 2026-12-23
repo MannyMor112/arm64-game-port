@@ -229,3 +229,11 @@ boundaries from `0x30000000`, plus bundled VC7.1 `msvcr71.dll`/`msvcp71.dll`), 4
 (`SS2_GL_CAPTURE`); bug classes W12–W20 (hook log spam, `vs_1_x` `expp`, GLSL block names, 480 MB guest heap & buffer
 table, native `msvcr71` math, VBO orphaning on Adreno, child-process AAudio `-899` → FIFO `AudioTrack`, `-O1` lifted
 code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry; fullscreen landscape FPS HUD.
+
+## G. The Colonists 1.9.25 (Unity 2021.3.45f2 Mono, Linux x86-64 -> ARM64 Linux -> APK; first Unity and first Vulkan game, device-run)
+- Input: `UnityPlayer.so` with 6,727,576 instructions, 73,701 FDEs, 1,361 parsed jump tables; 188 managed DLLs, used unchanged; Mono replaced by a native build.
+- 18 chunks at -O2: binary 444 MB (-O0) -> 132 MB. APK 726 MB with the game data, delivered privately only: a commercial game.
+- 7 h from the first commit to APK build 1. Build 2 failed on a library name (A32), build 3 on the lock convoy (R30) and window loss (A34); build 4 finished loading;
+  build 5 was played; builds 6-8 were speed, touch controls and a tutorial written for touch.
+- CPU time per frame about 42 -> 24 ms (ARM64 Linux, machine load differed: not a benchmark; R31-R33).
+- Lesson beyond the bug classes: after loading worked, all owner feedback was about size, reach and feel. Plan UI scale and gestures before device build 1.

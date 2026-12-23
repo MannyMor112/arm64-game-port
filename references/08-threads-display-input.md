@@ -25,6 +25,10 @@ render). Use a FIFO ticket lock, and keep the lock across leaf imports that cann
 restore errno around the lock's own syscalls (R20). Measure: frames per second of the thread that renders while the other
 thread is loaded.
 
+**Correction (v0.11, R30):** strict FIFO hands the lock to a sleeping thread at every release. With a loader thread making a million short native calls
+per second, loading never finished on the phone. Let the lock be retaken at once and guarantee a turn after a grace time (0.5 ms):
+`kit/unity-mono/src/gil.c`. Test with an artificial wake-up delay. If the runtime stops threads by signal (a GC), see R28.
+
 **Recommendation for the next game:** start with b as built in Chocolate Doom (no re-lift, no per-access cost).
 `lock`-prefixed instructions are not a blocker: only one thread runs lifted code at a time, so they stay atomic among
 lifted threads (the interpreter ignores the prefix). Check instead for lifted spin-waits (`pause` loops, polling a
@@ -88,6 +92,17 @@ R-tap, the game's reticule hotkeys (F1-F6, B), N (snap north), Slow/Fast, Kbd, L
 buttons ~300 ms, release keys ~120 ms after the press (same-poll down+up is dropped by games that sample per frame),
 and override `SDL_GetMouseState` (pushed events do not move SDL's cursor). Timed scripts drift with load: prefer
 waiting on a frame condition (hash or pixel probe) before the next click.
+
+### 3b. Touch for a mouse game with a free camera (run 7, device-run, builds 5-8)
+- One finger moves the ground (with a short glide), tap = click, hold = right click. Two fingers: pinch = zoom, twist = turn, slide sideways = move, all at once around
+  the point between them; both straight up or down = tilt. When placing something: preview, drag it, then a button builds.
+- **Move the game's camera itself, not its mouse.** Imitated middle-button drags lost the first 10 pixels, blocked zoom while turning and turned around the wrong
+  point. Apply the change before the game's own late update, so its limits still hold.
+- Ask "is a finger over the UI?" only after the game has processed the new pointer place (2-3 frames), or the answer is stale.
+- One finger may stay while the other lifts and returns. A lift is applied after its movement, or slow frames lose whole gestures.
+- **Fingers never start together.** Do not decide for good on the first finger's movement: allow a later correction and take the small wrong turn back.
+- Tutorials: change the wording to touch, and accept the same action done by touch. A bigger UI can cover tutorial boxes: move them aside.
+- Test the recogniser alone with thousands of untidy gestures (T27, `kit/unity-mono/tests/touch/`), then a few in the game against its logged camera values.
 
 ### FIFO drained on the main thread (exec'd model)
 - App writes 16-byte little-endian records `{kind, x, y, arg}` to `filesDir/input.fifo`; kind 1 motion, 2 button down,

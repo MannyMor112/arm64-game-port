@@ -43,6 +43,10 @@ Expected project layout (scripts resolve paths from their own location):
 - Android: `run_apk_bionic.sh` (G7: run from the APK's own files under a real Android bionic root),
   `check_bionic_closure.py`, `check_jni.py`.
 
+## Unity Mono overlay
+[`unity-mono/`](unity-mono/README.md) (run 7): newer lock, Vulkan seam, native Mono bridge, extra lift fixers, touch camera and its gesture test. Copy it over `kit/`.
+Its `gil.c` and the lift fixers are useful for other games too.
+
 ## Toolchain
 `toolchain/`: `mini_lifter.cpp` (RetDec decoder only, selected-range mode), `setup_toolchain.sh` (Ubuntu x86-64 host:
 LLVM 14, RetDec v5.0, qemu-user, Python deps), `setup_sysroot_arm64.sh`, `TOOLCHAIN.md` (versions and checks). For a

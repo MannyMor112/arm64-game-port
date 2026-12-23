@@ -1,8 +1,11 @@
 # 15. Unity Mono PC Games -> Native Android (Runtime Swap + Offline Asset Transcoding)
 
-When Phase 0 (`scripts/audit_pe_target.py`) reveals a **Unity** Windows build (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `<Game>_Data/Managed/Assembly-CSharp.dll`), **do not statically recompile `UnityPlayer.dll` or `mono-2.0-bdwgc.dll`**.
+When Phase 0 (`scripts/audit_pe_target.py`) reveals a **Unity** Windows build (`UnityPlayer.dll` + `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` + `<Game>_Data/Managed/Assembly-CSharp.dll`), **start with this runtime swap**. If the game also ships a **Linux** player with Vulkan shaders, compare with [16](16-unity-linux-lift.md): lift the engine, run Mono natively, keep all assets.
 
-## 1. Why static x86 recompilation is a NO-GO for Unity Mono
+## 1. Why not simply recompile everything (corrected in v0.11)
+
+Lifting **Mono** is a no-go. Lifting the **engine** is not: run 7 lifted `UnityPlayer.so`, replaced Mono by a native ARM64 build and reached device-run
+([16](16-unity-linux-lift.md)). For a Windows player with D3D11 the points below still favour the swap.
 
 1. **Mono JIT code generation:** Gameplay and render-pipeline scripts live in `Managed/Assembly-CSharp.dll` as platform-independent .NET CIL bytecode. At runtime, `mono-2.0-bdwgc.dll` allocates RWX pages and JIT-compiles x86/x86-64 machine code dynamically. Static lifting cannot translate code that only exists after JIT compilation; executing C# game logic through the x86 interpreter fallback is non-viable.
 2. **PE32+ (AMD64) + D3D11/DXGI/URP:** Modern Unity Windows builds ship PE32+ (64-bit) with Direct3D 11 / DXGI and ~25–35 MB of engine `.text` across `UnityPlayer.dll` and `mono-2.0-bdwgc.dll`.

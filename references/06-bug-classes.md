@@ -108,6 +108,18 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   route it through the resolver (`projects/warzone2100/scripts/pass_ab.py strip_folded_indirect_calls`, keeps the
   anonymous SSA numbering). Scale: 2 sites in 8 chunks; both in GL loaders (every GL game has one).
 
+- **L33. Piece that falls through, or jumps into another piece, lifted as `ret`** (run 7, Unity): the decoder ends a piece where the next begins and
+  emits `ret` though the last x86 instruction just continues. The stack audit sees it only when the frame is unbalanced; a leaf is silently wrong.
+  Same for `jmp imm` into the middle of a function and jcc whose branch was dropped (crypto asm). Detect/fix: `fix_fallthru.py` (13 fall-throughs, 24 jumps).
+- **L34. A called function merged as a "cold fragment"** (run 7): "lowest address = cold" picked a function that others call. Fix in the planner:
+  a candidate that is called, or has foreign jump sources, is not a fragment. Asm that is entered in the middle keeps its own define too.
+- **L35. Jump table with a hoisted, copied or spilled base** (run 7; L12 family, about 150 of 1,500): not parsed, so the code ran in the interpreter
+  from there on. Fix: `pass_jv.py`, a `switch` on the computed target over every table whose base the function takes. Bound each table by the next one.
+- **L36. Functions without an FDE** (run 7): video codec, OpenSSL and crt asm in the gaps between FDEs. Symptom: undefined `function_X` at the first
+  link. Fix: `add_gap_chunk.py` (direct call targets + relative code pointers in the gaps; 93 functions).
+- **L37. Jump-table target that begins with `mov r32, same r32`** (run 7): a zero extension; the decoder drops it, no code is found at the target, the case
+  runs in the interpreter (slow, not wrong). Fix: `fix_jtself.py` (15 cases).
+
 ## R. Runtime / ABI classes (Linux and Android)
 - **R1. Callback imports receive x86 VMAs** (pthread_once, __cxa_atexit, qsort, signal, pthread_create). Marshal every
   callback-taking import; audit the import list up front.
@@ -197,6 +209,23 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   live inside x86 objects with glibc sizes (mutex 40 B, cond 48 B, sem 32 B). Fix used: magic + canary header in the
   x86 bytes pointing to a heap-allocated native object (`projects/warzone2100/src/shims.c`), lazily created, so static
   initialisers (`PTHREAD_MUTEX_INITIALIZER` = zeros) work. Include `pthread_cond_clockwait` (libstdc++ 12 uses it).
+
+- **R26. Livelock: lock kept across a polled cheap import** (run 7): a thread polls `clock_gettime` (keep-lock list) until another thread progresses, which
+  never gets the lock. Black screen, one thread at 100 %. Fix: every 16th kept call yields if someone waits; x86 `pause` hands the lock over.
+- **R27. Nice 19 on a loader thread = priority inversion** (run 7): with one lock the others wait for the slowest thread. Make `setpriority` a no-op.
+- **R28. GC suspend signal against the lifted-code lock** (run 7): stop-the-world freezes a thread that owns the lock or the next ticket. Taking the lock before
+  stopping deadlocks too (the engine stops the world itself). Fix: a thread with lock or ticket records the signal and raises it again after release.
+- **R29. A runtime rebuilt natively with default options** (run 7, Boehm GC in Unity's Mono): thread-local allocation was on, each exiting thread was unregistered
+  twice, SIGSEGV minutes later in a place that looked like heap corruption. Rule: configure options come from the vendor's build script, compared
+  with the shipped binary. Test the runtime alone, without lifted code (reproduced in 2 s).
+- **R30. Lock convoy on slow wake-ups** (run 7, device-run symptom; **corrects R19's strict FIFO**): about 1 M short native calls per second, each a hand-over to
+  a sleeping thread; loading never finished on the phone, but did on Linux. Reproduce with an artificial 150 us wake-up delay. Fix: the lock may
+  be retaken at once; a waiter that got nothing for 0.5 ms gets a guaranteed turn. Device: 22.7 M taken, 497 queued.
+- **R31. Native function called through a pointer looked up on every call** (run 7): put native targets into the transfer cache as well.
+- **R32. Oversized TLS swap at every lock change** (run 7): 2 KB copied twice per native call, the image needed 16 bytes. Size it from PT_TLS, check at start.
+- **R33. Lock given up around calls of a few instructions** (run 7): GC write barrier 7,100 times per frame, all `vkCmd*`. Count lock takes per frame
+  (18,600 here), then extend the keep list with calls that cannot block or call back.
+- **R34. C# or C++ `bool` result read as int** (run 7): only the low byte is defined; inactive objects looked active. Mask it.
 
 ## A. Android / bionic classes (details in 07)
 - **A1.** `RTLD_DEFAULT` resolver inside the exe finds the exe's own symbols -> use `RTLD_NEXT`.
@@ -290,6 +319,15 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   (-16,-16) is just another edge position. Read the game's own event handler before relying on an SDL event. Ask the
   owner *what moves* before debugging the renderer ("I saw the map, then the camera moved").
 
+- **A32. Versioned soname in `dlopen`** (run 7, S23 build 2): `libvulkan.so.1` does not exist on Android, the engine exits with status 1 and no crash. Map such
+  names in the dlopen shim and log every failed dlopen.
+- **A33. An optional system library that is fatal when absent** (run 7): SDL built with udev only; without it all of `SDL_Init` fails, then a null video
+  device. Provide a built-in stub that reports no devices.
+- **A34. The window disappears while the game draws** (run 7, S23 build 3): acquire returns SURFACE_LOST, the engine goes on without a command buffer, SIGSEGV
+  in the driver. Fix: wait while there is no window; acquire never fails (drop the frame); present reports OUT_OF_DATE. Test by destroying the window
+  repeatedly, also while loading.
+- **A35. Changed asset of the same size is not unpacked again** (run 7): the launcher compared sizes. Put a hash into the payload list for changed files.
+
 ## T. Toolchain / process incidents (prevent, do not just fix)
 - **T1.** Function-global SSA name mapping in a fixer corrupted 1,246 + 43,035 sites (rule: function-scoped).
 - **T2.** Non-idempotent fixer run twice (stacked clones, truncated calls).
@@ -346,6 +384,15 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   setting; (2) log the display mode the system actually granted (`Display.getMode()` after the request, and the refresh
   rate on every change), not only the one requested; (3) a game setting toggled in a launcher must still kill the game
   process and have the game log the value it applied.
+
+- **T24. LLVM through qemu on an ARM64 host** (run 7): one chunk took 2,273 s, similar chunks natively 475-501 s. Only the lifter has to be x86.
+- **T25. Wrong picture from an old software renderer** (run 7): lit surfaces nearly black with Mesa 22 lavapipe, correct with Mesa 25, same binary. Without a
+  reference frame, change the renderer version before suspecting lifted code.
+- **T26. The emulated run skipped what failed on the phone** (run 7): `-nographics` never opened Vulkan. Run the graphics start-up under bionic too, up to
+  "0 devices"; it reproduced A32 at once.
+- **T27. Input tested with perfect gestures** (run 7, S23 build 7): all in-game checks passed, the owner's two-finger slide was read as a map move. With late, uneven,
+  shaking fingers only 18.7 % were understood; 99.0 % after the fix. Test recognisers with thousands of untidy gestures, without the game (1 s).
+- **T28. Own crash dumps packed into the APK** (run 7): the runtime wrote them into the game folder. Exclude them, and compare the APK with a file list.
 
 ## W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](14-windows-i386-runtime.md))
 - **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0
