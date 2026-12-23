@@ -1,7 +1,7 @@
 # 17. Google Play release package (after the game is device-run)
 
-**Status (v0.13):** the bundle of run 5 (Alien Arena) is **built** and gated on the build machine. An upload, Play's own checks and a run from a
-Play install are not recorded yet. Kit: [`kit/android-play/`](../kit/android-play/README.md).
+**Status (v0.13):** the bundle of run 5 (Alien Arena) is **built** and gated on the build machine. The APK made from it is device-run on the S23.
+An upload, Play's own checks and a run from a Play install are not recorded yet. Kit: [`kit/android-play/`](../kit/android-play/README.md).
 
 ## 1. Before you build
 - **Rights.** Being allowed to play or port a game is not permission to publish it. Read the licence of the engine and of the data separately.

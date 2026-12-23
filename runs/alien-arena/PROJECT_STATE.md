@@ -26,8 +26,8 @@ never compile Alien Arena source.** Upstream source (`build/upstream/`, Debian o
 | Audio | dlopen("libopenal.so.1") -> native openal-soft (Android: OpenSL backend) | qal design |
 | Network | curl offline (404), UDP sockets native (LAN untested) | |
 | Android model | in-app `.so` under SDLActivity, `:game` process, B = 0x2000000000 | rule 8 / 11 s2 |
-| Delivery | Public Android build 4 in `MannyMor112/recomp-games` release `games-v1` (download page https://mannymor112.github.io/recomp-games/); main-repo prerelease asset `aa-apk-buildN` stays private. Debian copyright permits redistributing the data as a whole for use with Alien Arena. |
-| Google Play build 6 | `io.github.mannymor112.alienarena`, versionCode 6 / `7.71.3-build6`, minSdk 29, targetSdk 36, arm64-v8a; AAB `build/android/play/alien-arena-build6.aab` with install-time pack `aa_data`; **built**, bundle gates PASS, G7 2/2 from the bundle. Not uploaded, not device-run. **Build 5 is withdrawn**: no JNI exports for its package. See `android/play/release/BUILD_VERIFY.md` |
+| Delivery | Public Android build 6 in `MannyMor112/recomp-games` release `games-v1` (download page https://mannymor112.github.io/recomp-games/); main-repo prerelease asset `aa-apk-buildN` stays private. Debian copyright permits redistributing the data as a whole for use with Alien Arena. |
+| Google Play build 6 | `io.github.mannymor112.alienarena`, versionCode 6 / `7.71.3-build6`, minSdk 29, targetSdk 36, arm64-v8a; AAB `build/android/play/alien-arena-build6.aab` with install-time pack `aa_data`; **built**, bundle gates PASS, G7 2/2 from the bundle. APK from this bundle **device-run** on the S23 (owner, 2026-12-23: "Works really well"). Not uploaded to Play. **Build 5 is withdrawn**: no JNI exports for its package. See `android/play/release/BUILD_VERIFY.md` |
 | Hit effect | `cl_paindist` defaults to 0 on Android; `src/gl_thunks.c` then also multiplies the damage tint by 0.3. Option on = original look | owner could not see while being shot |
 | Settings | lifted `CL_WriteConfiguration` is called when the app goes to the background | the game writes config only on a clean quit |
 
