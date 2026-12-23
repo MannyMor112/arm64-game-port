@@ -96,6 +96,10 @@ UnityPy reads lazily: serialise to memory, check, then replace the file (U1).
 - **Updates:** append changed entries and a new central directory to the old OBB (`update_main_obb.py`). The phone keeps the old bytes and fetches the rest: 5.6 to
   390 MB per build instead of 3.2 GB. Append changed objects at the end of `.assets` files too, or every later split changes.
   Run the real downloader class on the host through all upgrade cases (each old version, partial, corrupt, offline) before a release.
+- **Required resources:** the `UnityPlayer` constructor looks up the string `game_view_content_description` and the id `unitySurfaceView`; without the string the app
+  dies at once (U16). Compile `res/values/` with `aapt2`.
+- **Mono config:** copy `MonoBleedingEdge/etc/` to `assets/bin/Data/Managed/etc/`.
+- Download the data in a `dataSync` foreground service, so it continues when the screen is off.
 - Same signing key and a higher version code for every build. Tell the owner not to uninstall; that deletes the data. Back up the key.
 
 ## 6. Input, screen shape and the owner's feedback loop

@@ -531,3 +531,5 @@ Device: Galaxy S23. Builds 1-5 found these; build 6 is device-run without them. 
 - **U13. New data in the APK has no effect**: OBBs are searched first.
 - **U14. Top and bottom of menus cut off on a long phone**: `CanvasScaler` match-width at 4:3 reference. Fix: 16:9 view, centred.
 - **U15. "Stuck" menu that is waiting for player 2**: the versus mode needs the second player's Start. Read the input actions; give one pad a player switch.
+- **U16. `Resources$NotFoundException` in the `UnityPlayer` constructor**: a hand-made APK lacks the string `game_view_content_description` (and the id `unitySurfaceView`) that
+  Unity's build normally adds. Fix: `kit/unity-swap/android/res/values/`.

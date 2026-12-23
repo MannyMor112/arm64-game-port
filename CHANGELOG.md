@@ -6,7 +6,7 @@
 - New `kit/unity-swap/`: corrected converters, HLSLcc patch, data checks, OBB pair with append-only updates, small APK with resumable downloader, touch controls, in-game log.
 - Reference 15 rewritten from the device-run: Unity's own Android file as the shader reference, whole-file gates (`G_OBJ`, `G_STREAM`, `G_SCENE`), packaging limits, game state
   through an extra assembly. 16 s1 comparison updated.
-- 19 bug classes: new group U (U1-U15), T29-T32. New gate GU in 04.
+- 20 bug classes: new group U (U1-U16), T29-T32. New gate GU in 04.
 - `runs/digimon-rumble-arena/`, case study H, front page status and download links.
 
 ## 0.11 (2026-12-23) - The Colonists (run 7, first Unity Mono and first Vulkan game) device-run on Galaxy S23
