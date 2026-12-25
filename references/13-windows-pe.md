@@ -17,6 +17,8 @@ python3 -m pip install pefile==2024.8.26
 python3 scripts/audit_pe_target.py "$GAME_DIR" > pe-audit.json
 ```
 
+Directory scans include .exe, .dll and .asi files regardless of case. Record ASI plugins separately from the base installation and verify which modules load at runtime.
+
 Run this from the skill's root directory. The tool parses
 PE metadata without loading guest code. Check its exit status, `errors`, and per-image `warnings`. Compare questionable
 fields with `llvm-readobj --file-headers --sections --coff-imports --coff-basereloc IMAGE`. Use COFF `Machine` together

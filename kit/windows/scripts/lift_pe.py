@@ -1648,7 +1648,7 @@ def main():
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--chunks", type=int, default=1)
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--only", default=None, help="comma-separated hex start addresses (pilot)")
+    ap.add_argument("--only", default=None, help="comma-separated hexadecimal function RVAs (pilot)")
     ap.add_argument("--prefix", default="", help="symbol prefix per image (dlls)")
     ap.add_argument("--load-base", default=None, help="map/assemble at this base instead of the PE preferred base")
     a = ap.parse_args()
@@ -1659,8 +1659,15 @@ def main():
     os.makedirs(a.outdir, exist_ok=True)
     starts = discover(pe, None)
     bounds = find_function_bounds(pe, starts, None)
-    if a.only:
-        want = [int(x, 16) for x in a.only.split(",")]
+    if a.only is not None:
+        try:
+            want = {int(x, 16) for x in a.only.split(",")}
+        except ValueError:
+            ap.error("--only expects comma-separated hexadecimal RVAs")
+        missing = want.difference(bounds)
+        if missing:
+            values = ", ".join(hex(rva) for rva in sorted(missing))
+            ap.error(f"undiscovered function RVAs: {values}. Subtract the image base from absolute addresses.")
         bounds = {k: v for k, v in bounds.items() if k in want}
     order = sorted(bounds)
     if a.limit:

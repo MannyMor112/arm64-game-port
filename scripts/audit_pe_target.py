@@ -124,11 +124,11 @@ def main():
     if root.is_dir():
         paths = sorted(
             (path for path in root.rglob("*")
-             if path.suffix.lower() in {".exe", ".dll"} and path.is_file()),
+             if path.suffix.lower() in {".exe", ".dll", ".asi"} and path.is_file()),
             key=lambda path: path.relative_to(root).as_posix(),
         )
         if not paths:
-            parser.error(f"no .exe or .dll files under {root}")
+            parser.error(f"no .exe, .dll or .asi files under {root}")
     else:
         paths = [root]
         root = root.parent
