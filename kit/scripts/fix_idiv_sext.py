@@ -76,16 +76,10 @@ def main():
     src, dst = sys.argv[1], sys.argv[2]
     lines = open(src).read().split("\n")
     out, sites, funcs, other = process(lines, True)
-    with tempfile.NamedTemporaryFile("w", suffix=".ll", delete=False, dir=os.path.dirname(os.path.abspath(dst))) as t:
-        t.write("\n".join(out))
-        tmp = t.name
-    r = subprocess.run(["llvm-as-14", tmp, "-o", "/dev/null"], capture_output=True, text=True)
-    if r.returncode:
-        os.unlink(tmp)
-        print("llvm-as-14 FAILED, nothing written:\n" + r.stderr[:2000])
-        return 1
-    os.replace(tmp, dst)
-    print(f"fix_idiv_sext: rewrote {sites} sdiv/srem divisors in {len(funcs)} functions -> {dst} (llvm-as-14 OK)")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lift_common import verify_write
+    verify_write(["\n".join(out)], dst)
+    print(f"fix_idiv_sext: rewrote {sites} sdiv/srem divisors in {len(funcs)} functions -> {dst}")
     return 0
 
 

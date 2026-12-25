@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """gen_link.py - static "dynamic linker" for lifted x86 images under projects/warzone2100/.
 Adapted from projects/dwarf-fortress/scripts/gen_link.py with PIE e_entry handling (+B) and
---profile spike|wz selection + optional img_embed.S generation for self-contained .so/APK builds.
+image selection from project.json (--images) + optional img_embed.S generation for self-contained .so/APK builds.
 
-Usage: gen_link.py [--profile spike|wz] [--images img1,img2,...]
+Usage: gen_link.py [--images img1,img2,...]
 """
 import argparse
 import collections
@@ -12,14 +12,10 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import IMPV_BASE, ROOT, TARGETS  # noqa: E402
+from portconf import IMPV_BASE, ROOT, TARGETS  # noqa: E402
 from elftools.elf.elffile import ELFFile  # noqa: E402
 from elftools.elf.relocation import RelocationSection  # noqa: E402
 
-PROFILES = {
-    "spike": ["spike"],
-    "wz": ["wz", "stdcxx", "gcc_s"],
-}
 TPOFF_ARENA = 0x8000
 RUN = os.path.join(ROOT, "build/run")
 GEN = os.path.join(ROOT, "src/gen")
@@ -98,11 +94,10 @@ class Image:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", choices=sorted(PROFILES), default="wz")
-    ap.add_argument("--images", help="Comma-separated image list overriding --profile")
+    ap.add_argument("--images", help="comma-separated image list (default: every image in project.json, in that order)")
     args = ap.parse_args()
 
-    order = args.images.split(",") if args.images else list(PROFILES[args.profile])
+    order = args.images.split(",") if args.images else list(TARGETS)
     reloc_order = list(reversed(order))
     imgs = {n: Image(n) for n in order}
 

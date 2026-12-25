@@ -5,6 +5,7 @@ Game-independent tools, taken from the projects and parameterized. The full per-
 
 | Script | Stage | What it checks or does | From |
 |---|---|---|---|
+| `bugs.py ID...`, `bugs.py -s WORD...` | any | prints defect classes from `references/bugs/`, or finds them by symptom; `--index` rebuilds reference 06 | v0.15 |
 | `audit_3d_target.py BINARY` | 0 | 3D go/no-go facts from the ELF: API name census, GetProcAddress, static SDL + dynapi seam, JIT imports, lock/pause/x87/AVX counts (11 s1) | Warzone 2100 |
 | `check_bionic_closure.py ROOT [--extra-dir D] lib...` | 5 (rig) | NEEDED closure of the APK's libs inside an Android root; exit 1 on a missing lib (A19) | Chocolate Doom |
 | `check_jni.py LIBDIR JAVADIR... [--allow C.m]` | 5/6 (APK) | every Java `native` method has an exported `Java_<pkg>_<Class>_<method>` (A30) | Warzone 2100 |

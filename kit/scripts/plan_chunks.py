@@ -7,8 +7,8 @@ Binary only: analysis/df/functions.json + analysis/df/insn-map.tsv.
 """
 import bisect, collections, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import ANALYSIS, IRDIR
-IMG = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else "aa"
+from portconf import ANALYSIS, IRDIR, MAIN
+IMG = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else MAIN
 ARGS = [a for i, a in enumerate(sys.argv[1:]) if a != "--image" and (i == 0 or sys.argv[i] != "--image")]
 
 JCC = {"je","jne","js","jns","jb","jae","jbe","ja","jl","jge","jle","jg","jo","jno","jp","jnp"}
@@ -62,20 +62,19 @@ def main():
     if cur:
         chunks.append(cur)
     cold = {}     # cold start -> parent start
-    ambiguous = []
     for g in gl:
         if len(g) != 2:
             continue
-        cand = [i for i in g if S[i] not in endbr and S[i] not in called]
+        # L34: a function that is called, or entered at its start from outside the pair, is not a fragment
+        cand = [i for i in g if S[i] not in endbr and S[i] not in called and start_from[i] <= set(g)]
+        if not cand:
+            continue
         if len(cand) == 2:   # tiebreak: the cold part is the one whose START the other member jumps to
             cand = [i for i in g if any(o in g and o != i for o in start_from[i])]
         if len(cand) != 1:   # last tiebreak: GCC places .text.unlikely (cold) below the hot code
             cand = [min(g, key=lambda i: S[i])]
-        if len(cand) == 1:
-            c = cand[0]; p = g[0] if g[1] == c else g[1]
-            cold[S[c]] = S[p]
-        else:
-            ambiguous.append([hex(S[i]) for i in g])
+        c = cand[0]; p = g[0] if g[1] == c else g[1]
+        cold[S[c]] = S[p]
     out = []
     for k, c in enumerate(chunks):
         c.sort()
@@ -84,13 +83,13 @@ def main():
                     "funcs": [[hex(S[i]), hex(E[i])] for i in c],
                     "cold": [[hex(S[i]), hex(cold[S[i]])] for i in c if S[i] in cold]})
     os.makedirs(os.path.join(IRDIR, IMG), exist_ok=True)
-    json.dump({"image": IMG, "target_bytes": target, "ambiguous_groups": ambiguous, "chunks": out},
+    json.dump({"image": IMG, "target_bytes": target, "chunks": out},
               open(os.path.join(IRDIR, IMG, "chunks.json"), "w"))
     multi = [g for g in gl if len(g) > 1]
     big = sorted(gsize, reverse=True)[:5]
     print(f"functions {n}; cross-fn links jmp={links[True]} jcc={links[False]}; groups {len(gl)} ({len(multi)} multi-member, "
           f"largest members {max(len(g) for g in gl)}); largest groups bytes {big}")
-    print(f"cold fragments {len(cold)}; ambiguous 2-member groups {len(ambiguous)} {ambiguous[:5]}")
+    print(f"cold fragments {len(cold)}")
     print(f"chunks {len(out)}; bytes min/max {min(c['code_bytes'] for c in out)}/{max(c['code_bytes'] for c in out)}; "
           f"functions per chunk max {max(c['functions'] for c in out)}")
 

@@ -11,7 +11,7 @@ Not a turnkey build: the per-game config, the link script and the app shell come
 | `scripts/fix_fallthru.py` | pieces that fall through or jump into another piece but were lifted as `ret` (L33) | any chunked lift |
 | `scripts/pass_jv.py` | value dispatch for jump tables Stage A could not parse (L35). `IMAGE=` original binary | any PIC image |
 | `scripts/fix_jtself.py` | jump-table targets that begin with a dropped `mov r32, same r32` (L37). `IMAGE=` | any PIC image |
-| `scripts/opt_tag.py`, `helpers_ae.py`, `build_helpers_bc.sh` | -O2 for lifted chunks: alias tags, no volatile pc stores, inlined instruction helpers | any lift |
+| `scripts/helpers_ae.py`, `build_helpers_bc.sh` | inlines the instruction helpers into -O2 chunks (`kit/scripts/lift_chunks.py --opt -O2` does the alias tags; it does not use these yet) | any lift |
 | `scripts/scan_icalls.py`, `ildis.py` | ABI audit of the managed internal calls; IL viewer (read the consumer, rule 17) | Unity Mono |
 | `scripts/rebuild_bdwgc.sh`, `android/build_mono.sh`, `tests/mono_threads/` | native ARM64 Unity Mono for glibc and bionic with Unity's own GC options (R29), and its 2-second test | Unity Mono |
 | `scripts/stacks.py`, `perf_top.py`, `lock_bench.sh` | all threads with lifted names; profile; lock behaviour with slow wake-ups | any lift |

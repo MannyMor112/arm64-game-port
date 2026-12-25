@@ -90,11 +90,16 @@ def mark_pass(lines, name):
     return lines
 
 def verify_write(lines, out_path, as_bin=LLVM_AS):
-    """write to temp, llvm-as it, then move into place. Exits 2 on failure (temp kept for inspection)."""
+    """write to temp, llvm-as it, then move into place. Exits 2 on failure (temp kept for inspection).
+    RECOMP_DEFER_VERIFY=1 skips llvm-as here: lift_chunks.py sets it and validates the chunk's last module instead."""
     d = os.path.dirname(os.path.abspath(out_path))
     fd, tmp = tempfile.mkstemp(suffix=".ll", dir=d, prefix=".tmp_")
     with os.fdopen(fd, "w") as f:
         f.writelines(lines)
+    if os.environ.get("RECOMP_DEFER_VERIFY") == "1":
+        os.replace(tmp, out_path)
+        print(f"written {out_path} (validation deferred)")
+        return
     r = subprocess.run([as_bin, tmp, "-o", "/dev/null"], capture_output=True, text=True)
     if r.returncode != 0:
         bad = out_path + ".FAILED.ll"
@@ -108,17 +113,22 @@ def read_lines(p):
     with open(p) as f:
         return f.readlines()
 
+def apply_pass(name, fn, lines, what):
+    """run fn once on lines (no-op when its PASS marker is present), print its counts, return the new lines"""
+    if pass_applied(lines, name):
+        print(f"{name}: already applied to {what} (no-op)")
+        return lines
+    lines, counts = fn(lines)
+    mark_pass(lines, name)
+    print(f"{name}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+    return lines
+
 def run_pass(name, fn, argv):
     """standard CLI: pass.py IN OUT ; fn(lines) -> (lines, counts dict). Idempotent via PASS marker."""
     if len(argv) != 3:
         print(f"usage: {argv[0]} IN.ll OUT.ll"); sys.exit(1)
     lines = read_lines(argv[1])
-    if pass_applied(lines, name):
+    if pass_applied(lines, name) and os.path.abspath(argv[1]) == os.path.abspath(argv[2]):
         print(f"{name}: already applied to {argv[1]} (no-op)")
-        if os.path.abspath(argv[1]) != os.path.abspath(argv[2]):
-            verify_write(lines, argv[2])
         return
-    lines, counts = fn(lines)
-    mark_pass(lines, name)
-    print(f"{name}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
-    verify_write(lines, argv[2])
+    verify_write(apply_pass(name, fn, lines, argv[1]), argv[2])

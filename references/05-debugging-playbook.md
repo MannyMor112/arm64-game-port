@@ -1,5 +1,8 @@
 # 05. Debugging playbook
 
+Look a class up with `python3 scripts/bugs.py R19` or `bugs.py -s futex starve`. The `scripts/dbg/` gdbstub clients named in s1 belong to the
+OpenTTD project and are not in this repository; the descriptions are enough to rewrite the one you need.
+
 ## 1. Tools and how to use them on lifted code
 - **Symbol map**: `nm -n <binary> > nm.txt` after **every** link (addresses of runtime symbols and register globals
   move; a stale map caused "breakpoint never hits"). Names of split/stubbed functions can be interior labels.

@@ -1,33 +1,38 @@
 #!/usr/bin/env python3
-"""DF chunked LIFT driver (dwarfort). Plan: build/ir/df/chunks.json (plan_chunks.py).
-  lift_chunks.py prep                  -> per-chunk dirs c00..cNN with funclist.txt + analysis/ subsets, code.bin
-  lift_chunks.py run <ids|all> [--opt -O0] [--keep] [--no-compile]
-Per chunk (skill 02 3b chain, DF additions marked *):
-  lift (mini_lifter, selected ranges)* -> chunkfix* -> merge -> cfrepair -> ab -> tailjmp -> c -> d -> repstr -> e
-  -> movsx32 -> tls -> f -> shadow -> jtlabels -> jt (+jt_check) -> idiv (+detect) -> detectors -> estack check
-  -> llvm-as + clang-14 -fPIC. Intermediates deleted unless --keep (disk: ~100 MB IR per stage per chunk).
-Writes <chunk>/metrics.json (times, sizes, pass counts in <chunk>/chain.log).
+"""Chunked lift driver. Plan first with plan_chunks.py (build/ir/<image>/chunks.json).
+  lift_chunks.py prep [--image X]              per-chunk dirs c00..cNN with funclist.txt + analysis/ subsets, code.bin
+  lift_chunks.py run all|0,3,7 [--image X] [--opt -O0|-O1|-O2] [--jobs N] [--keep] [--no-compile] [--force] [--strict]
+Per chunk (references/02 s3b, s3c): lift (mini_lifter, selected ranges) -> the CHAIN passes in one process -> pass_jt
+  + jt_check -> idiv -> f80 -> ea_index -> detectors + estack audit -> lift_split -> canon_asm -> pass_eh -> llvm-as
+  -> opt_tag (-O2 and up) -> clang.
+Speed: chunks run in parallel (--jobs, default from CPU count and free memory). IR is validated once, on the module that
+  gets compiled. If anything fails, the chunk is redone with --strict: one process and one llvm-as per pass, intermediates
+  kept, so the log names the pass that broke it.
+Caching (<chunk>/state.json): final.ll is reused while the binary, the chunk's inputs and the pass scripts are
+  unchanged; the object is reused while final.ll, the compile steps and the opt level are unchanged. A final.ll edited by
+  hand or written by an older driver is used as it is, with a warning; --force rebuilds everything.
+Writes <chunk>/metrics.json (seconds per stage) and <chunk>/chain.log.
 """
-import bisect, json, os, shutil, subprocess, sys, time
+import argparse, bisect, concurrent.futures, glob, hashlib, json, os, subprocess, sys, time
 S = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, S)
-from aaconf import ANALYSIS, IRDIR, TARGETS
+from portconf import ANALYSIS, CLANG, IRDIR, LLVM_AS, MAIN, ROOT, TARGETS
 from elftools.elf.elffile import ELFFile
 
-IMG = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else "aa"
+IMG = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else MAIN
 T = TARGETS[IMG]
 B = T["B"]
 DFIR = os.path.join(IRDIR, IMG)
 with open(T["bin"], "rb") as _f:
     EXEC = [(g["p_vaddr"], g["p_filesz"], g["p_offset"]) for g in ELFFile(_f).iter_segments()
             if g["p_type"] == "PT_LOAD" and g["p_flags"] & 1][0]     # the R E PT_LOAD (vaddr, filesz, offset)
-CHAIN = [("pass_chunkfix.py", "dec.ll", "s0.cf.ll"), ("pass_merge.py", "s0.cf.ll", "s2.merge.ll"),
-         ("pass_cfrepair.py", "s2.merge.ll", "s3.cf.ll"), ("pass_ab.py", "s3.cf.ll", "s4.ab.ll"),
-         ("fix_tailjmp_push.py", "s4.ab.ll", "s5.tj.ll"), ("pass_c.py", "s5.tj.ll", "s6.c.ll"),
-         ("pass_d.py", "s6.c.ll", "s7.d.ll"), ("fix_repstr.py", "s7.d.ll", "s7b.rep.ll"),
-         ("pass_e.py", "s7b.rep.ll", "s8.e.ll"), ("fix_movsx32.py", "s8.e.ll", "s9.sx.ll"),
-         ("pass_tls.py", "s9.sx.ll", "s10.tls.ll"), ("pass_f.py", "s10.tls.ll", "s11.f.ll"),
-         ("fix_shadow_labels.py", "s11.f.ll", "s12.shadow.ll"), ("pass_jtlabels.py", "s12.shadow.ll", "s13.jtl.ll")]
+CHAIN = ["pass_chunkfix.py", "pass_merge.py", "pass_cfrepair.py", "pass_ab.py", "fix_tailjmp_push.py", "pass_c.py",
+         "pass_d.py", "fix_repstr.py", "pass_e.py", "fix_movsx32.py", "pass_tls.py", "pass_f.py",
+         "fix_shadow_labels.py", "pass_jtlabels.py"]
+FINISH = ["pass_jt.py", "jt_check.py", "fix_idiv_sext.py", "fix_f80_double.py", "fix_ea_index.py"]
+COMPILE = ["lift_split.py", "canon_asm.py", "pass_eh.py", "opt_tag.py"]
+SHARED = ["lift_common.py", "cdconf.py", "portconf.py", "run_passes.py"]
+MB_PER_JOB = 2500       # peak seen on ~1.5 MB code chunks: about 2 GB (clang; the Python chain on the largest functions)
 
 def cdir(k): return os.path.join(DFIR, f"c{k:02d}")
 
@@ -105,104 +110,220 @@ def prep():
                   open(os.path.join(cdir(k), "analysis/jump-tables.json"), "w"))
     print(f"prep: {n} chunks; jump tables per chunk {[len(p) for p in per]}")
 
-def sh(args, log, env):
-    t = time.time()
-    r = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT, env=env)
-    return r.returncode, time.time() - t
+def digest(*items):
+    """sha256 over file contents (paths that exist) and plain strings"""
+    h = hashlib.sha256()
+    for it in items:
+        if os.path.isfile(it):
+            h.update(os.path.basename(it).encode() + b"\0")
+            with open(it, "rb") as f:
+                for blk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(blk)
+        else:
+            h.update(it.encode() + b"\0")
+    return h.hexdigest()
 
-def run_chunk(k, opt, keep, compile_):
-    d = cdir(k)
-    env = dict(os.environ, DF_CHUNK_DIR=d, DF_IMAGE=IMG, MINI_LIFTER_SELECTED="1")
-    log = open(os.path.join(d, "chain.log"), "a")
-    m = {"chunk": k, "stages": {}}
-    def step(name, args):
-        log.write(f"\n== {name}: {' '.join(args)}\n"); log.flush()
-        rc, dt = sh(args, log, env)
-        m["stages"][name] = round(dt, 1)
+
+class Failed(Exception):
+    pass
+
+
+class Chunk:
+    def __init__(self, k, a, lifter):
+        self.k, self.a, self.lifter, self.d = k, a, lifter, cdir(k)
+        self.env = dict(os.environ, DF_CHUNK_DIR=self.d, DF_IMAGE=IMG, MINI_LIFTER_SELECTED="1",
+                        PYTHONDONTWRITEBYTECODE="1")
+        self.state_path = self.p("state.json")
+        self.state = json.load(open(self.state_path)) if os.path.exists(self.state_path) else {}
+        self.m = {"chunk": k, "stages": {}}
+
+    def p(self, f):
+        return os.path.join(self.d, f)
+
+    def save(self, **kv):
+        self.state.update(kv)
+        with open(self.state_path + ".tmp", "w") as f:
+            json.dump(self.state, f, indent=1)
+        os.replace(self.state_path + ".tmp", self.state_path)
+
+    def step(self, name, args):
+        self.log.write(f"\n== {name}: {' '.join(args)}\n"); self.log.flush()
+        t = time.time()
+        rc = subprocess.run(args, stdout=self.log, stderr=subprocess.STDOUT, env=self.env).returncode
+        self.m["stages"][name] = round(self.m["stages"].get(name, 0) + time.time() - t, 1)
         if rc:
-            m["failed"] = name; m["rc"] = rc
-            json.dump(m, open(os.path.join(d, "metrics.json"), "w"), indent=1)
-            print(f"c{k:02d}: FAILED at {name} rc={rc} (see {d}/chain.log)"); return False
-        return True
-    P = lambda f: os.path.join(d, f)
-    py = [sys.executable, "-I"]
-    from aaconf import ROOT
-    ml = os.path.join(ROOT, "build/tools/mini_lifter_sel")
-    # resume: start at the first chain step whose input still exists (inputs are deleted only after the next
-    # stage verified), unless the chunk already has final.ll
-    start = None
-    if not os.path.exists(P("final.ll")):
-        for idx, (_, a, _) in enumerate(CHAIN):
-            if os.path.exists(P(a)) and (a == "dec.ll" or not os.path.exists(P(CHAIN[idx][2]))):
-                start = idx
-        if start is None or not os.path.exists(P(CHAIN[start][1])):
-            if not step("lift", ["/usr/bin/time", "-f", "maxrss_kb=%M", ml, os.path.join(DFIR, "code.bin"), hex(B + EXEC[0]),
-                                 P("funclist.txt"), P("dec.ll")]):
-                return False
-            start = 0
-        log.write(f"\n== resume at {CHAIN[start][0]}\n")
-    else:
-        start = len(CHAIN)
-    prev = CHAIN[-1][2]
-    for script, a, b in CHAIN[start:]:
-        if not step(script, py + [os.path.join(S, script), P(a), P(b)]):
-            return False
-        if not keep and a != "dec.ll":
-            os.remove(P(a))
-        prev = b
-    ntab = json.load(open(P("analysis/jump-tables.json")))["count"]
-    if os.path.exists(P("final.ll")):
-        pass
-    elif not step("pass_jt.py", py + [os.path.join(S, "pass_jt.py"), "--expect", str(ntab), "--report", P("jt-report.json"),
-                                    "--out", P("s14.jt.ll"), P(prev)]): return False
-    if not os.path.exists(P("final.ll")):
-        if not step("jt_check.py", py + [os.path.join(S, "jt_check.py"), P("s14.jt.ll")]): return False
-        if not keep and os.path.exists(P(prev)): os.remove(P(prev))
-        if not step("fix_idiv_sext.py", py + [os.path.join(S, "fix_idiv_sext.py"), P("s14.jt.ll"), P("final.ll")]): return False
-        if not keep: os.remove(P("s14.jt.ll"))
-    if not step("fix_f80_double.py", py + [os.path.join(S, "fix_f80_double.py"), P("final.ll"), P("final.ll")]): return False
-    if not step("fix_ea_index.py", py + [os.path.join(S, "fix_ea_index.py"), P("final.ll"), P("final.ll")]): return False
-    for chk in (["fix_idiv_sext.py", "--detect"], ["fix_detectors.py"], ["fix_movsx32.py", "--detect"],
-                ["fix_repstr.py", "--detect"]):
-        if not step(chk[0] + " " + " ".join(chk[1:]), py + [os.path.join(S, chk[0])] + chk[1:] + [P("final.ll")]):
-            return False
-    # estack audit: logged here, gated globally (estack_gate) once every chunk's noreturn set is known
-    env["DF_NORETURN_FILE"] = os.path.join(DFIR, "noreturn-fns.txt"); env["DF_NORETURN_EMIT"] = P("noreturn.txt")
-    log.write("\n== check_estack.py (non-fatal per chunk)\n"); log.flush()
-    r = subprocess.run(py + [os.path.join(S, "check_estack.py"), P("final.ll")], stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True, env=env)
-    log.write(r.stdout); m["estack"] = r.stdout.splitlines()[0] if r.stdout else "?"
-    m["final_ll_bytes"] = os.path.getsize(P("final.ll"))
-    # register bank externalization + declaration hygiene + aarch64 datalayout (lift_split.py, 1 module per chunk)
-    if not step("lift_split.py", py + [os.path.join(S, "lift_split.py"), P("final.ll"), "1"]): return False
-    if not step("canon_asm.py", py + [os.path.join(S, "canon_asm.py"), P("mod0.ll")]): return False
-    if not step("pass_eh.py", py + [os.path.join(S, "pass_eh.py"), P("mod0.ll")]): return False
-    if compile_:
-        # -O0 objects stay in the chunk dir (what build_runtime/build_android link by default); any other level goes to
-        # <chunk>/O1/ etc. so both builds coexist (OPT=O1 in the link scripts selects them)
-        obj = P(f"{IMG}_c{k:02d}.o") if opt == "-O0" else P(f"{opt.lstrip('-')}/{IMG}_c{k:02d}.o")
+            raise Failed(f"{name} rc={rc}")
+
+    def py(self, script, *args):
+        self.step(" ".join([script] + [x for x in args if x == "--detect"]),
+                  [sys.executable, "-I", os.path.join(S, script), *args])
+
+    def lift(self, key):
+        """dec.ll = decoder output; kept until final.ll is complete"""
+        dec = self.p("dec.ll")
+        if os.path.exists(dec) and not self.a.force and self.state.get("dec", key) == key:
+            return
+        self.step("lift", [self.lifter, os.path.join(DFIR, "code.bin"), hex(B + EXEC[0]), self.p("funclist.txt"),
+                           dec + ".part"])
+        os.replace(dec + ".part", dec)
+        self.save(dec=key)
+
+    def passes(self, strict):
+        """dec.ll -> final.ll"""
+        tmp = []
+        if strict:
+            src = "dec.ll"
+            for i, script in enumerate(CHAIN):
+                dst = f"s{i:02d}.{script[:-3]}.ll"
+                self.py(script, self.p(src), self.p(dst)); tmp.append(dst); src = dst
+        else:
+            src = "s13.chain.ll"; tmp.append(src)
+            self.py("run_passes.py", self.p("dec.ll"), self.p(src), *CHAIN)
+        n = json.load(open(self.p("analysis/jump-tables.json")))["count"]
+        self.py("pass_jt.py", "--expect", str(n), "--report", self.p("jt-report.json"), "--out", self.p("s14.jt.ll"), self.p(src))
+        self.py("jt_check.py", self.p("s14.jt.ll"))
+        self.py("fix_idiv_sext.py", self.p("s14.jt.ll"), self.p("s15.ll"))
+        self.py("fix_f80_double.py", self.p("s15.ll"), self.p("s15.ll"))
+        self.py("fix_ea_index.py", self.p("s15.ll"), self.p("s15.ll"))
+        os.replace(self.p("s15.ll"), self.p("final.ll"))
+        if not self.a.keep:
+            for f in tmp + ["s14.jt.ll"]:
+                os.remove(self.p(f))
+
+    def gates(self):
+        f = self.p("final.ll")
+        for script, *opt in (["fix_idiv_sext.py", "--detect"], ["fix_detectors.py"], ["fix_movsx32.py", "--detect"],
+                             ["fix_repstr.py", "--detect"]):
+            self.py(script, *opt, f)
+        # logged, not fatal: a chunk alone does not know the noreturn functions of the others (DF_NORETURN_FILE)
+        env = dict(self.env, DF_NORETURN_FILE=os.path.join(DFIR, "noreturn-fns.txt"), DF_NORETURN_EMIT=self.p("noreturn.txt"))
+        self.log.write("\n== check_estack.py (non-fatal per chunk)\n"); self.log.flush()
+        r = subprocess.run([sys.executable, "-I", os.path.join(S, "check_estack.py"), f], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, env=env)
+        self.log.write(r.stdout); self.m["estack"] = r.stdout.splitlines()[0] if r.stdout else "?"
+        self.save(estack=self.m["estack"])
+
+    def compile(self, obj):
+        mod, opt = self.p("mod0.ll"), self.a.opt
+        # register bank externalization + declaration hygiene + aarch64 datalayout, one module per chunk
+        self.py("lift_split.py", self.p("final.ll"), "1")
+        self.py("canon_asm.py", mod)
+        self.py("pass_eh.py", mod)
+        if opt not in ("-O0", "-O1"):
+            self.py("opt_tag.py", mod, mod)
+        self.step("llvm-as", [LLVM_AS, mod, "-o", "/dev/null"])
+        if self.a.no_compile:
+            return
         os.makedirs(os.path.dirname(obj), exist_ok=True)
-        if os.path.exists(obj): os.remove(obj)
-        if not step("clang", ["/usr/bin/time", "-f", "maxrss_kb=%M", "clang-14", "--target=aarch64-linux-gnu", "-fPIC",
-                              opt, "-Wno-override-module", "-c", P("mod0.ll"), "-o", obj]): return False
-        m["obj_bytes"] = os.path.getsize(obj)
-        if not keep and os.path.exists(P("mod0.ll")): os.remove(P("mod0.ll"))     # ~= final.ll size; disk is tight
-    if not keep and os.path.exists(P("dec.ll")):
-        os.remove(P("dec.ll"))
-    json.dump(m, open(P("metrics.json" if opt == "-O0" else f"metrics{opt}.json"), "w"), indent=1)
-    print(f"c{k:02d}: OK {json.dumps(m['stages'])}")
-    return True
+        self.step("clang", [CLANG, "--target=aarch64-linux-gnu", "-fPIC", opt, "-Wno-override-module", "-c", mod,
+                            "-o", obj + ".part"])
+        os.replace(obj + ".part", obj)
+        self.m["obj_bytes"] = os.path.getsize(obj)
+        if not self.a.keep:
+            os.remove(mod)
+
+    def attempt(self, strict):
+        a, final = self.a, self.p("final.ll")
+        if strict:
+            self.env.pop("RECOMP_DEFER_VERIFY", None)
+        else:
+            self.env["RECOMP_DEFER_VERIFY"] = "1"
+        scripts = lambda names: [os.path.join(S, n) for n in names]
+        inputs = [os.path.join(DFIR, "code.bin"), self.p("funclist.txt")]
+        dec_key = digest(*inputs, hex(B + EXEC[0]))
+        final_key = digest(dec_key, T["bin"], *sorted(glob.glob(self.p("analysis/*"))), *scripts(CHAIN + FINISH + SHARED))
+        have = os.path.exists(final) and not a.force
+        note = ""
+        if have and self.state.get("final_sha") != digest(final):
+            note = " [final.ll was edited or comes from an older driver: used as is, --force rebuilds it]"
+        elif have and self.state.get("final") != final_key:
+            have = False                            # an input or a pass changed
+        if not have:
+            self.lift(dec_key)
+            self.passes(strict)
+            self.save(final=final_key, final_sha=digest(final), obj={}, gates=None)
+        self.m["final_ll_bytes"] = os.path.getsize(final)
+        gate_key = digest(final, *scripts(["check_estack.py", "fix_detectors.py", "fix_movsx32.py", "fix_repstr.py",
+                                           "fix_idiv_sext.py"] + SHARED))
+        if self.state.get("gates") != gate_key:
+            self.gates()
+            self.save(gates=gate_key)
+        self.m["estack"] = self.state.get("estack")
+        obj = self.p(f"{IMG}_c{self.k:02d}.o") if a.opt == "-O0" else self.p(f"{a.opt.lstrip('-')}/{IMG}_c{self.k:02d}.o")
+        lsda = os.path.join(ANALYSIS, IMG)
+        obj_key = digest(final, a.opt, CLANG, *scripts(COMPILE + SHARED), os.path.join(S, "../src/globals.ll"),
+                         os.path.join(lsda, "lsda-catches.json"), os.path.join(lsda, "sjlj-funcs.txt"), T["bin"])
+        objs = self.state.get("obj") or {}
+        if a.no_compile or a.force or not os.path.exists(obj) or objs.get(a.opt) != obj_key:
+            self.compile(obj)
+            if not a.no_compile:
+                self.save(obj=dict(objs, **{a.opt: obj_key}))
+        if not a.keep and os.path.exists(self.p("dec.ll")):
+            os.remove(self.p("dec.ll"))
+        return note
+
+    def run(self):
+        a = self.a
+        with open(self.p("chain.log"), "a") as self.log:
+            try:
+                try:
+                    note = self.attempt(a.strict)
+                except Failed as e:
+                    if a.strict or str(e).startswith("lift "):      # a retry cannot locate a decoder failure
+                        raise
+                    print(f"c{self.k:02d}: {e}; redoing the chunk pass by pass to locate it", flush=True)
+                    final = self.p("final.ll")
+                    if os.path.exists(final) and self.state.get("final_sha") == digest(final) and os.path.exists(self.p("dec.ll")):
+                        os.remove(final)            # generated by us, and dec.ll is still here to rebuild it from
+                    a = self.a = argparse.Namespace(**dict(vars(a), strict=True, keep=True, force=False))
+                    note = self.attempt(True)
+            except Failed as e:
+                self.m["failed"] = str(e)
+                print(f"c{self.k:02d}: FAILED at {e} (see {self.d}/chain.log)", flush=True)
+                return False
+            finally:
+                if self.m["stages"]:
+                    with open(self.p("metrics.json" if a.opt == "-O0" else f"metrics{a.opt}.json"), "w") as f:
+                        json.dump(self.m, f, indent=1)
+        print(f"c{self.k:02d}: OK {json.dumps(self.m['stages']) if self.m['stages'] else 'up to date'}{note}", flush=True)
+        return True
+
+
+def default_jobs():
+    mb = 1 << 20
+    for l in open("/proc/meminfo"):
+        if l.startswith("MemAvailable:"):
+            mb = int(l.split()[1]) // 1024
+    return max(1, min(os.cpu_count() or 1, mb // MB_PER_JOB))
+
 
 def main():
-    if sys.argv[1] == "prep":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["prep", "run"])
+    ap.add_argument("ids", nargs="?", default="all")
+    ap.add_argument("--image", default=MAIN)
+    ap.add_argument("--opt", default="-O0")
+    ap.add_argument("--jobs", type=int, default=0)
+    for f in ("--keep", "--no-compile", "--force", "--strict"):
+        ap.add_argument(f, action="store_true")
+    argv = sys.argv[1:]
+    if "--opt" in argv:                             # argparse takes "-O1" for an option unless it is glued on
+        i = argv.index("--opt"); argv[i:i + 2] = [f"--opt={argv[i + 1]}"]
+    a = ap.parse_args(argv)
+    if a.cmd == "prep":
         return prep()
-    ids = [a for a in sys.argv[2:] if not a.startswith("--")][0]
-    n = len(json.load(open(os.path.join(DFIR, "chunks.json")))["chunks"])
-    ks = range(n) if ids == "all" else [int(x) for x in ids.split(",")]
-    opt = sys.argv[sys.argv.index("--opt") + 1] if "--opt" in sys.argv else "-O0"
-    bad = [k for k in ks if not run_chunk(k, opt, "--keep" in sys.argv, "--no-compile" not in sys.argv)]
-    print("failed chunks:", bad)
+    chunks = {c["id"]: c for c in json.load(open(os.path.join(DFIR, "chunks.json")))["chunks"]}
+    ks = sorted(chunks) if a.ids == "all" else [int(x) for x in a.ids.split(",")]
+    ks.sort(key=lambda k: -chunks[k]["code_bytes"])         # longest first keeps the last worker short
+    lifter = os.environ.get("MINI_LIFTER") or os.path.join(ROOT, "build/tools/mini_lifter_sel")
+    jobs = a.jobs or default_jobs()
+    t = time.time()
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        ok = list(ex.map(lambda k: Chunk(k, a, lifter).run(), ks))
+    bad = sorted(k for k, r in zip(ks, ok) if not r)
+    print(f"{len(ks)} chunks, {jobs} jobs, {time.time() - t:.0f} s; failed chunks: {bad}")
     sys.exit(1 if bad else 0)
+
 
 if __name__ == "__main__":
     main()

@@ -119,7 +119,7 @@ def main():
                     help="symbol allowed to remain undefined (repeatable)")
     a = ap.parse_args()
     if not a.root:
-        for cand in (os.path.expanduser("~/android/bionic-root"), "/home/opc/android/bionic-root"):
+        for cand in (os.path.expanduser("~/android/bionic-root"),):
             if os.path.isdir(cand):
                 a.root = cand
                 break

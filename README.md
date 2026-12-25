@@ -7,7 +7,7 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.14-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.15-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Games ported](https://img.shields.io/badge/games%20ported-9-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)

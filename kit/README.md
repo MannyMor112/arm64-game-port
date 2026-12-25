@@ -12,12 +12,23 @@ Expected project layout (scripts resolve paths from their own location):
 <project>/analysis  <project>/build  <project>/tools  (generated, never committed)
 ```
 
+## Drive it
+```
+python3 scripts/port.py init mygame=originals/extracted/usr/games/mygame   # add stdcxx=... gcc_s=... for C++ (rule 11)
+python3 scripts/port.py doctor        # compiler version and CPU, packages, lifter, layout, disk
+python3 scripts/port.py analyze && python3 scripts/port.py plan
+python3 scripts/port.py lift --opt -O1        # parallel, cached: run it again after any change to a pass
+python3 scripts/port.py status
+```
+LLVM 14 is taken from `$LLVM14_BIN`, `tools/bin`, `tools/llvm14*/bin`, then `PATH`; the lifter from `$MINI_LIFTER` or `build/tools/mini_lifter_sel`.
+Keep both inside the project. Links into another project's `tools/` die with it (T34).
+
 ## Per-game (replace first)
 | File | What to change |
 |---|---|
-| `scripts/aaconf.py` | project constants: image base(s), text/PLT ranges, entry, paths. `cdconf.py` re-exports per-chunk values from it. Rename and fix the imports in the scripts that use it |
+| `project.json` | images and load bases; `port.py init` writes it. Text/PLT ranges, entry and span are read from the ELF (`scripts/portconf.py`), so no script needs editing for a new game |
 | `scripts/fetch_target.sh`, `setup_x86_root.py` | where your binary and its x86 library root come from (Debian example), with hashes |
-| `scripts/stage_a_wz.py`, `stage_a_3d_audit.py` | Stage A analysis (function map, indirect sites, jump tables, imports). Generic logic, game names in defaults |
+| `scripts/stage_a.py`, `stage_a_3d_audit.py` | Stage A analysis (function map, indirect sites, jump tables, imports). Generic logic, game names in defaults |
 | `scripts/build_aa.sh`, `run_client_*.sh`, `test_wz_so.sh` | Linux link and run harnesses |
 | `src/aa_shims.c` | game-specific import shims (e.g. curl offline, jpeg source manager trampolines) |
 | `src/aa_x11.c` | Xlib/XF86VidMode/GLX on SDL2. **Generic for raw-X11 games** except the window title and grab policy |
@@ -27,10 +38,10 @@ Expected project layout (scripts resolve paths from their own location):
 | `seams/sdl2-dynapi/` | for games that **statically link SDL2**: route SDL's `SDL_DYNAMIC_API` table to native SDL (`gen_sdl_dynapi.py`, `sdl_dynapi.c`), WZ config and shims as the example |
 
 ## Generic pipeline (see references/02 and 03 for order and meaning)
-- Lift: `plan_chunks.py` → `lift_chunks.py` (drives `mini_lifter` in selected-range mode per chunk, then the pass chain)
+- Lift: `plan_chunks.py` → `lift_chunks.py` + `run_passes.py` (drives `mini_lifter` in selected-range mode per chunk, then the pass chain)
   → `lift_split.py`. Passes: `pass_chunkfix`, `pass_merge`, `pass_cfrepair`, `pass_ab`, `fix_tailjmp_push`, `pass_c`,
   `pass_d`, `fix_repstr`, `pass_e`, `pass_f`, `pass_jtlabels`, `pass_jt` (+ `jt_check.py`), `pass_tls`, `pass_eh`,
-  `fix_movsx32`, `fix_idiv_sext`, `fix_f80_double`, `fix_shadow_labels`, `canon_asm`.
+  `fix_movsx32`, `fix_idiv_sext`, `fix_f80_double`, `fix_shadow_labels`, `canon_asm`, `opt_tag` (`-O2`).
 - Gates: `check_estack.py` (L6), `check_dup_defs.py` (L21), `fix_detectors.py`, `jt_check.py`.
 - Generators: `gen_intrinsics.py`, `gen_resolver.py`, `gen_plt_targets.py`, `gen_link.py` (static "dynamic linker"
   for several lifted images), `gen_gl_thunks.py` (Khronos registry → x86-callable GL thunks).
@@ -55,5 +66,4 @@ Its `gil.c` and the lift fixers are useful for other games too.
 LLVM 14, RetDec v5.0, qemu-user, Python deps), `setup_sysroot_arm64.sh`, `TOOLCHAIN.md` (versions and checks). For a
 native ARM64 Linux host, install the same versions natively (see references/01).
 
-Known debt (good first PRs): one project config read by every script instead of `aaconf.py`/`cdconf.py` imports;
-docstrings still name the game they came from; `references/09` inventories the older OpenTTD scripts, not this kit.
+Known debt (good first PRs): the link and Android scripts still carry the last game's names and paths; some docstrings still name the game they came from; `references/09` maps older script names to this kit.

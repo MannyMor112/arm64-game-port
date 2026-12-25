@@ -1,6 +1,6 @@
 # Serious Sam II (2005) → ARM64 Linux → Android (Galaxy S23)
 
-Run 6, first Windows game. Updated 2026-12-15. Skill v0.7.1, [Windows PE workflow](../../deliverables/pipeline-skill/references/12-windows-pe.md).
+Run 6, first Windows game. Updated 2026-12-15. Skill v0.7.1, [Windows PE workflow](../../references/13-windows-pe.md).
 
 ## Pinned development input
 

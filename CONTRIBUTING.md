@@ -10,7 +10,7 @@
    and the top 3 time sinks, and the table of proposed skill changes (item / type / where).
 2. **`runs/<game>/PROJECT_STATE.md`**: the decisions table and the gate table with labels and evidence.
 3. **The fold-in** ([IMPROVING.md](IMPROVING.md) section 2), as far as you can do it:
-   - new bug classes appended to [`references/06-bug-classes.md`](references/06-bug-classes.md) with the next free ID
+   - new bug classes appended to `references/bugs/<group>.md` (then `python3 scripts/bugs.py --index`) with the next free ID
      (never renumber), each with symptom / cause / detection / fix / game;
    - gate or procedure changes in `SKILL.md` and `references/04`, especially **any gate that let a bug through**;
    - script fixes or generalizations in `kit/` or `scripts/` (take values from arguments or a project config, never

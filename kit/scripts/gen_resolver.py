@@ -6,14 +6,11 @@ Usage: gen_resolver.py [--plt-only]
 """
 import glob, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import ROOT
+from portconf import ROOT
 
 def main():
     imgs = None
-    if "--profile" in sys.argv:
-        p = sys.argv[sys.argv.index("--profile") + 1]
-        imgs = ["spike"] if p == "spike" else ["wz", "stdcxx", "gcc_s"]
-    elif "--images" in sys.argv:
+    if "--images" in sys.argv:
         imgs = sys.argv[sys.argv.index("--images") + 1].split(",")
     ents = {}
     if "--plt-only" not in sys.argv:

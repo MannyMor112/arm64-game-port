@@ -39,7 +39,7 @@ no audio; threads limited (08). CI gates (qemu-smoke + parity) were last green b
   - Keep the exec'd-PIE headless gate in the same APK: it is the clean G8 and a fallback if a device's ART layout
     ever covers B.
   - Pre-device test without an emulator on any ARM64 Linux host: build the `.so` for glibc and dlopen it from a
-    non-main thread in a hosted process with extra threads running (`projects/chocolate-doom/scripts/test_inapp_so.sh`).
+    non-main thread in a hosted process with extra threads running (`kit/scripts/test_wz_so.sh`).
 - OpenTTD (low VMAs): the exe is a PIE with `-z text` (no TEXTREL), exec'd as above.
 - The Java app (`LogActivity` / loader `.so`) only extracts assets, execs the PIE with stdout+stderr on a pipe, forwards the
   log to the screen and logcat, and reports `RESULT game process exited, code=N` or `KILLED by signal N`.

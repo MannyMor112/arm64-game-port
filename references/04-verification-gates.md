@@ -3,7 +3,7 @@
 | # | Gate | How | Label |
 |---|---|---|---|
 | G0 | IR valid | `llvm-as` every module after every pass | built |
-| G1 | Link clean | 0 undefined symbols; `readelf -l` segments outside the image window; `dup_defs.py` shows no unexpected differing duplicates | linked |
+| G1 | Link clean | 0 undefined symbols; `readelf -l` segments outside the image window; `check_dup_defs.py` shows no unexpected differing duplicates | linked |
 | G2 | Reaches lifted main | CHK markers / `[early]` markers print | executed |
 | G3 | Help text byte-identical | `-h` stdout of the recomp vs the native x86 binary under qemu-x86_64, `diff` clean, same exit code | functionally tested (narrow) |
 | G4 | Debug-log differential | headless run with verbose debug categories, normalized, vs native | functionally tested |
@@ -11,7 +11,7 @@
 | G6 | Savegame parity | seeded new game, autosave on exit, several tick counts, strict compare | functionally tested |
 | G7 | Android headless (qemu + bionic) | CI: the Linux oracle cases (version, startup, one gameplay sync case) under qemu-aarch64 + a real Android root whose library closure was checked; strict compare (OpenTTD: `qemu-smoke` + `parity_ci.sh`) | functionally tested (emulated bionic) |
 | G8 | Device headless | human runs the APK; log shows the expected exit codes (`-version` 0; a deterministic run, e.g. a timedemo, with the same tic count as Linux) and, for OpenTTD, save check NON-EMPTY | device-run |
-| G8b | In-app `.so` before the device (if in-app model) | ARM64 Linux host: dlopen the `.so` from a non-main thread with other threads running; `-version` + a deterministic run; the game's exit must not run the host's atexit handlers (`test_inapp_so.sh`) | functionally tested (hosted process) |
+| G8b | In-app `.so` before the device (if in-app model) | ARM64 Linux host: dlopen the `.so` from a non-main thread with other threads running; `-version` + a deterministic run; the game's exit must not run the host's atexit handlers (`kit/scripts/test_wz_so.sh`) | functionally tested (hosted process) |
 | G9 | Device interactive | frames shown, input usable for the game's controls, no crash at exit; human report + persistent log | device-run |
 | G10 | Performance | measured with a stated method (frame times, CPU share), several runs; "faster than emulation" = the same oracle case under each engine, timed only when it PASSes, CPU time (`scripts/bench_engines.sh` in the skill) | benchmarked |
 | G3D-1..4 | 3D (11 s5) | import inventory vs Khronos registry; apitrace / shader order on llvmpipe; llvmpipe frames with tolerance; device screenshots + log | functionally tested / device-run |
@@ -93,7 +93,7 @@
   backend-independent blit (`SDL_LowerBlit`) hashing every 8-bit frame + palette with FNV-1a 64; works on the lifted
   binary without runtime hooks via `dlsym(RTLD_NEXT)` + `dlopen(..., RTLD_NOLOAD)`.
 - **Static IR/object gates**: `check_dup_defs.py` (L21, IR + linked objects, no `--allow-multiple-definition`) and
-  `check_estack.py` (L6, CFG estack balance `+8` at every reachable `ret`) run automatically in `lift_all.py`.
+  `check_estack.py` (L6, CFG estack balance `+8` at every reachable `ret`) run in `lift_chunks.py`.
 
 - **Lockstep game hash logs** (WZ, v0.7): RTS games with multiplayer lockstep log a per-tick sync hash
   (`--debug` `DataHash` lines) and support replays; a recorded replay run headless (`--headless --autogame

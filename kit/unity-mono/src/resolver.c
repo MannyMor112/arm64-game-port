@@ -21,15 +21,22 @@ int cd_is_x86entry(uint64_t a) {
 }
 
 static void *table_find(uint64_t v) {
-    size_t lo = 0, hi = (size_t)(__ij_table_end - __ij_table);
+    /* Direct-mapped cache of table indices in front of the binary search. An entry is only a hint: it is checked against
+     * the table itself, so it needs no lock and cannot go stale (the table is constant). */
+    static uint32_t cache[1u << 14];
+    size_t n = (size_t)(__ij_table_end - __ij_table);
+    uint32_t *slot = &cache[(v * 0x9E3779B97F4A7C15ull) >> 50];
+    size_t c = __atomic_load_n(slot, __ATOMIC_RELAXED);
+    if (c < n && __ij_table[c].vma == v) return __ij_table[c].fn;
+    size_t lo = 0, hi = n;
     while (lo < hi) {
         size_t m = (lo + hi) / 2;
         if (__ij_table[m].vma < v) lo = m + 1;
         else hi = m;
     }
-    if (lo < (size_t)(__ij_table_end - __ij_table) && __ij_table[lo].vma == v)
-        return __ij_table[lo].fn;
-    return 0;
+    if (lo == n || __ij_table[lo].vma != v) return 0;
+    __atomic_store_n(slot, (uint32_t)lo, __ATOMIC_RELAXED);
+    return __ij_table[lo].fn;
 }
 
 void *__ij_lookup(uint64_t vma) {

@@ -1,0 +1,18 @@
+# Not active here: copy to .github/workflows/test.yml (pushing that path needs a token with the "workflow" permission).
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/check_repo.py
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-14 llvm-14 gcc
+      - run: pip install --break-system-packages pyelftools==0.32 capstone==5.0.7
+      - run: python3 tests/run_e2e.py

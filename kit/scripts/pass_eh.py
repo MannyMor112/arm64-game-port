@@ -17,8 +17,8 @@ sys.path.insert(0, S)
 
 from elftools.elf.elffile import ELFFile
 from lift_common import verify_write
-from stage_a_wz import read_enc_val, read_uleb
-from aaconf import IRDIR, TARGETS
+from stage_a import read_enc_val, read_uleb
+from portconf import ANALYSIS, IRDIR, MAIN, TARGETS
 
 
 def fast_eh_fdes_lsda(bin_path):
@@ -146,8 +146,7 @@ def compute_wrap_vmas(img_name):
                 cold_to_parent[int(c_hex, 16)] = int(p_hex, 16)
 
     # AA: functions that call _setjmp get the same native-setjmp frame (x86 longjmp -> interpreter continuation)
-    sj = os.path.join(os.path.dirname(IRDIR), "..", "analysis", img_name, "sjlj-funcs.txt")
-    sj = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "analysis", img_name, "sjlj-funcs.txt"))
+    sj = os.path.join(ANALYSIS, img_name, "sjlj-funcs.txt")
     if os.path.exists(sj):
         for l in open(sj):
             l = l.split("#")[0].strip()
@@ -158,7 +157,7 @@ def compute_wrap_vmas(img_name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--image", default=os.environ.get("DF_IMAGE", "aa"))
+    ap.add_argument("--image", default=os.environ.get("DF_IMAGE", MAIN))
     ap.add_argument("mod_ll")
     args = ap.parse_args()
 

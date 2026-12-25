@@ -1,0 +1,148 @@
+# W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](../14-windows-i386-runtime.md))
+- **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0
+  the back-edge re-runs the AArch64 prologue (`str x30,[sp,#176]`), so the epilogue `ret`s to the last call's LR and
+  the estack is popped dry (symptoms: `ebp` = an argument, a code address, or a huge value; `ret` into mid-function).
+  Detect: watch the host LR-save slot or the guest `ebp`; a function whose first label is a branch target. Fix:
+  separate entry block (`entry_sec_<hex>: br label %L_<hex>`) for every such function (lifter emits it).
+- **W2. 3-operand `imul r, r/m, imm` lifted as `op0 * op1`**: table index becomes `ecx*ecx`; symptom is a write far
+  outside the table (often into `.rsrc` or `.data`). Fix: operands `op1 * op2` when `len(ops)==3`.
+- **W3. 8/16-bit flags computed at i32 sign**: `cmp al, x` / `setcc` on 8-bit operands used the i32 result sign for SF
+  and "same sign" for OF. Compute SF/OF at the operation width.
+- **W4. Host pointer stored in guest memory** (critical-section `this`, argv, handles): truncating a 64-bit host
+  pointer to the guest's 4-byte field. On Android the truncated value (~0xa4xxxxxx) may look like a valid guest
+  address; on glibc it is garbage. Fix: handle tables / guest allocations (`w32_guest_alloc`) for every value the
+  guest keeps.
+- **W5. Data-import misclassification**: "no `ff 15 <iat>` call site" used to mark an import as data; engines also call
+  via `mov reg,[iat]; call reg`, so ~50 functions got zeroed cells and were called as code (resolver said "call to
+  arena address"). Fix: whitelist CRT data symbols only; everything else gets a function stub.
+- **W6. Unknown import bound with arity 0**: a stdcall Win32 import whose name has no shim entry cleans up 0 words;
+  each call leaks its arguments and `esp` drifts (symptoms: locals read as pointers a few calls later). Fix: exact
+  arity for every implemented shim; derive from call sites only as a fallback; keep the "MISSING import" log line.
+- **W7. `GetSystemInfo` with wrong page size/granularity**: the engine's own allocator returns NULL and the caller
+  dereferences it (`mov [eax],1` with eax=0). Give realistic values (PageSize 0x1000, Granularity 0x10000, 2 CPUs,
+  Architecture 0) and a Win7-era `GetVersionEx`.
+- **W8. Mid-function call targets left unlifted**: the engine calls addresses inside larger functions through thunk
+  tables; unlifted targets returned 0 silently and crashed later. Fix: also mark imm32 values in `.text` as starts
+  (124,545 fns vs 120,979 in run 6b) — the too-eager split is only a problem for W1 (fixed by the entry block rule).
+- **W9. Null `fs_base` (SEH TE B)**: first `push fs:[0]` in `__tmainCRTStartup`/prologues faults. Build a TEB in the
+  arena: `[0]=-1`, `[0x18]=self`; fold `fs:`/`gs:` operands to a base global in the lifter.
+- **W10. Bionic `_errno()` and `-Ttext-segment`**: msvcrt shims must not call glibc-only `__errno_location` (own
+  per-thread cell); NDK lld rejects `-Ttext-segment` (use PIE; the runtime must tolerate its own random high base).
+- **W11. 12 parallel clang jobs on a 10 GB VM**: the link never runs; the box locks up. Bound the lifted-chunk build
+  to 3 jobs (or `wait -n`).
+- **W12. `WH_GETMESSAGE` hook unread / hook trace floods device log** (run 6, SS2): menu input arrived through a
+  `SetWindowsHookExA(WH_GETMESSAGE)` callback; calling the hook unblocked menu->gameplay, but `SS2_QUIET=1` only
+  suppressed `Win32 import ` lines, so `Win32 hook WH_GETMESSAGE` filled the 32 KB log tail and hid the first device
+  `exit(2)` crash. Fix: suppress both `Win32 import ` and `Win32 hook ` under `SS2_QUIET=1`, flush `stderr` before
+  every `exit(2)`, and display the final non-empty log line in the Activity status banner.
+- **W13. `vs_1_x` `expp`/`logp` lowered as scalar `exp2`/`log2`** (run 6, SS2): in Shader Model 1.x, `expp` writes
+  `(2^floor(x), x - floor(x), 2^x, 1)` and shaders use `.y` for trig range reduction; lowering it as scalar `exp2`
+  blew up additive billboards to cover the screen in white. Fix: implement 4-component `expp1`/`logp1` for `vs_1_x`
+  (scalar only in SM2+), verified with a per-draw capture (`SS2_GL_CAPTURE`) and an execution unit test.
+- **W14. GLSL uniform block member name collision across stages** (run 6, SS2): declaring `uniform VC { vec4 c[256]; }`
+  and `uniform PC { vec4 c[224]; }` in the same linked program fails to link because uniform block member names share
+  program scope in GLSL ES 3.00. Fix: use distinct names (`vc[]` and `pc[]`).
+- **W15. Guest heap / D3D9 buffer table exhaustion during level gameplay** (run 6, SS2 build 14): Greendale loaded to
+  252–254 MB in guest heap and crashed `CreateVertexBuffer` (`IDirect3DDevice9!slot26` returning `false`) when a 1.42
+  MB allocation pushed past the 256 MB heap (or 1,024-slot buffer table). Expanding the heap to `0x51000000+0x20000000`
+  collided with `VirtualAlloc`'s `VM_BASE` (`0x60000000`, caught by `check-startup-components.sh`). Fix: map the heap
+  at `0x32000000..0x50000000` (480 MB, clear of relocated DLLs, `THUNKS` at `0x50000000` and `VM_BASE` at `0x60000000`),
+  bump `buffers[]` to 4,096, and log explicit allocation failures.
+- **W16. Lifted `msvcr71.dll` x87 math edge-case abort** (run 6, SS2 build 15): gameplay hit `Unsupported lifted code
+  at 0x7c343a5f` inside `msvcr71.dll!asin` when a domain/range check took an unmodelled x87 path. Fix: intercept all
+  `msvcr71.dll` cdecl and `_CI*` math exports (`asin`, `acos`, `atan`, `atan2`, `sin`, `cos`, `tan`, `sinh`, `cosh`,
+  `tanh`, `exp`, `fmod`, `log`, `log10`, `pow`, `sqrt`, `floor`, `ceil`) in `dispatch()` via native ARM64 `libm`.
+- **W17. Dynamic VBO `glBufferSubData` stalls Adreno GPU pipeline** (run 6, SS2 build 15): device telemetry (`SS2_PERF=1`)
+  showed `buf=10.5–14.4 ms/frame` for only 87–246 KB of VBO uploads because Adreno stalled waiting for in-flight draws
+  reading the same VBO. Fix: forward D3D9 `Lock` flags; orphan full-buffer and `D3DLOCK_DISCARD` (`0x2000`) updates via
+  `glBufferData(..., NULL, GL_STREAM_DRAW)`, and update `D3DLOCK_NOOVERWRITE` (`0x1000`) / dynamic sub-ranges with
+  `glMapBufferRange(..., GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT)`.
+- **W18. AAudio `AAUDIO_ERROR_DISCONNECTED` (-899) from an exec'd Android child process** (run 6, SS2 builds 14–15):
+  `AAudioStream_requestStart` returned `-899` on Galaxy S23 even after falling back from `LOW_LATENCY` to `NONE`. Fix:
+  create a private FIFO (`Os.mkfifo` in `getFilesDir()`), write non-blocking 44.1 kHz stereo s16 PCM from the child
+  (`SS2_AUDIO_FIFO`, `SIGPIPE` ignored), and stream it into `MainActivity`'s `AudioTrack` (`USAGE_GAME`).
+- **W19. Lifted IR shipped at `-O0` causes multi-minute level loads and low FPS** (run 6, SS2 build 13): compiling the
+  15 lifted `.arm.ll` modules at `-O0` produced a 140 MB binary that took 187–222 s to load Greendale on Galaxy S23.
+  Fix: compile lifted modules at `-O1` (parallelized with `wait -n` into a separate `obj-O1/` cache) and add a 16K
+  direct-mapped cache in front of `find_lifted()`. Binary shrunk to 96 MB, load dropped to 69.3 s (3.2x faster), and
+  `android/check_package.sh` remained byte-identical to `-O0`.
+- **W20. Synchronous `glReadPixels` + CPU swizzle + Java `Bitmap.setPixels` stalls presentation** (run 6, SS2 build 13):
+  reading back 1024×768 RGBA synchronously, swizzling to XRGB in C, and looping over 786,432 ints in Java before
+  `Bitmap.setPixels` added heavy per-frame overhead. Fix: add `SS2_FRAME_PIPE=rgba` using double-buffered GLES 3 PBOs
+  (`GL_PIXEL_PACK_BUFFER`) into `Bitmap.copyPixelsFromBuffer` with `setHasAlpha(false)` (Java side measured `0.49 ms`
+  copy + `0.02 ms` UI draw on Galaxy S23), keeping `SS2_FRAME_PIPE=1` for deterministic frame diffs.
+- **W21. Conditional fall-through into a lifted function start returned instead of tail-calling** (run 6b, Far Cry 3,
+  b76): a conditional branch whose fall-through `nxt` was itself a discovered function start (so outside the current
+  range) made the emitter `ret` from the current function; the caller's `pop ebp` then read the return address
+  (`ebp = 0x896c6`) and the next deref faulted with `ecx = 0xfffffff8`. Fix: in `lift_pe.py` `finish_fall`, when the
+  fall-through address is another function start, emit `musttail call @f_<nxt>()` + `ret` (not a bare `ret`);
+  iterate discovery to a fixpoint (referenced `@f_<hex>` targets, up to 8 rounds; 152,035 fns lifted).
+- **W22. Local taken branch dropped when fall-through ends the function range; retroactive label needs a terminator**
+  (run 6b, Far Cry 3, b76): `jcc/loop` with a local taken target calls `finish_fall`; when the fall-through left the
+  range `finish_fall` returned `"term"`, and the code returned `"term"` for the whole instruction, so the local
+  target block was never emitted — 84 undefined `L_<addr>` labels across the chunks (`br label %L_5cbff` with no
+  defining block). Separately, labelling an instruction already emitted mid-block (misaligned function start decoded
+  into another block, e.g. 0x5cbfa -> 0x5cbff) must insert `br label %L_x` before `L_x:` or llvm-as fails
+  ("expected instruction opcode"). Fix: return `[t]` when `finish_fall` returns `"term"` in both conditional and
+  loop/jecxz paths; in `translate()` when `addr in seen` flush the pending `br` target by retroactively inserting
+  `br label %L_x` (if previous line not a terminator) + `L_x:` and shifting `addr_line`; `pending_label` flushed in
+  `body()`. Pilot-lift the offending addresses with `--only` and `llvm-as` before a full re-lift.
+- **W23. PE discovery treated small immediates as RVAs -> false function starts and UNDEF wall** (run 6b, Far Cry 3,
+  b78): `discover()`'s imm32 scan compared immediate values directly against code RVA ranges, but image pointers in
+  FC3.dll are VAs (`base + RVA`); small constants like `mov eax,0x2020` / `xor eax,0x201f` became bogus starts that
+  sliced real functions (`f_game_201f` = 1 byte, undecodable -> `w32_undef` then CRT abort). Fix: only accept
+  immediate operands in `[base, base+image_size)` and normalize to `t = v - base` before `pe.is_code(t)`.
+- **W23b. Stale chunk files survive a re-lift with fewer chunks** (run 6b, Far Cry 3, b79): after discovery shrank
+  from 148k to 137k functions, old `build/ir/exe/c11.ll/.o` stayed on disk and the link failed with duplicate
+  definitions (`f_exe_1738`, ...). Fix: `build32.sh` removes `$outdir/c*.ll` and `$outdir/c*.o` before lifting.
+- **W24. Vtable/function-pointer targets missed by code-only discovery -> unlifted stub returns 0 and corrupts
+  refcounts** (run 6b, Far Cry 3, b80): methods reached only through vtable slots (e.g. 0x10089352 in a `.rdata`
+  vtable) were never function starts because no direct call/jmp/imm referenced them; `__ij_resolve` returned the
+  unlifted stub (returns 0), and a later refcount helper stored through `ecx` (0 -> 0x4) and faulted at host 0x4.
+  Fix: in `discover()` parse `.reloc` IMAGE_REL_BASED_HIGHLOW entries; any relocated dword whose stored value is a
+  code VA (`pref_base <= v < pref_base + image_size`) is an address-taken code pointer (vtables, function-pointer
+  tables, static initializers, inline switch tables) -> add `v - pref_base` as a start. FC3.dll 137,619 -> 220,029
+  starts; farcry3.exe 33 -> 40. Re-lift after changing discovery: a mid-function or table-base start only adds
+  unused lifted code, but missing indirect targets fail at runtime.
+
+Run 9 (Hamsterball 3.6.B, PE32/i386, 1.4 MB, static MSVC CRT, relocations stripped, Direct3D 8): host
+ARM64 reaches menus and the 3D Warm-Up Race; owner's ARM64 phone device-run (launches, renders the race, menus
+and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-windows-i386-runtime.md) s14.6.
+- **W25. Reloc-stripped PE32 discovery needs byte scans and MSVC EH/switch seeds** (run 9): with no `.reloc`,
+  function-pointer tables/callbacks and some switch targets were not found; a missed callback reached the
+  unlifted stub (returned 0, looked like an empty fread). Fix: scan every byte of every section for code-VA
+  dwords, add the continuation after the MSVC `_setjmp` call site (`call <setjmp-thunk>`) as a lifted start,
+  scan `jmp [reg*4+table]` switch tables, and recognize MSVC EH prologues (`push imm; push imm`) that static CRT
+  callbacks hide behind. Iterate discovery to a fixpoint; Hamsterball converged at 5,926 functions, 0 unresolved.
+- **W26. Static-CRT setjmp/longjmp must stay in guest state** (run 9): replacing `_setjmp` with a host `_setjmp`
+  but returning into lifted code without restoring guest `ebp/ebx/edi/esi/esp/eax` breaks the continuation. Fix:
+  key a host `setjmp` slot by guest frame pointer in each call-continuation start, and make the longjmp shim
+  restore the guest register frame before jumping back to the saved continuation. Also emit guest return
+  addresses as image VAs (`base + RVA`): static CRT prologues/SEH read their own return address.
+- **W27. CPUID must preserve the EFLAGS ID bit** (run 9): lazy flag emulation cleared EFLAGS.ID across CPUID,
+  selecting the MMX IDCT path in the static CRT's audio codec and overflowing the guest stack at `0x4b758c`
+  (symptom: stack overflow after an otherwise successful OGG load). Keep an `id_flag` across flag pack/unpack and
+  test CPUID with ID set/clear. Also implement SSE/SSE2/MMX/3DNow and 8/16/32-bit mul/div helpers before audio
+  codecs run.
+- **W28. Windows paths are case-insensitive, Android/Linux are case-sensitive** (run 9): the game requested
+  `DATA\HS.CFG` while the extracted file is `Data/HS.CFG`, and backslashes differ. Resolve each path component
+  case-insensitively (`ci_resolve()`) in the guest-to-host path shim; verify every shipped asset filename is
+  reachable through the shim, not just that the file exists on disk.
+- **W29. D3D8 fixed-function T&L is not the D3D9 shim** (run 9): D3D8 struct sizes, caps layout (`D3DCAPS8`
+  `0xd4`), method vtables (239 slots, parse from the header) and fixed-function pipeline differ. Implement a
+  dedicated D3D8 COM object + GLES3 backend: CPU fixed-function T&L/lighting, FVF stride table (`0x144` 2D
+  XYZRHW|DIFFUSE|TEX1; `0x152` XYZ|NORMAL|DIFFUSE|TEX1; `0x112` XYZ|NORMAL|TEX1), A8R8G8B8/X8R8G8B8 BGRA->RGBA
+  uploads, D3D8 texture-stage defaults (MODULATE, TEXTURE*DIFFUSE, WRAP, POINT, no mips), and `glCullFace` from
+  `D3DRS_CULLMODE` with `glFrontFace(GL_CCW)`. Validate with a textured triangle and a 2D screen-space quad
+  before the game's first 3D scene.
+- **W30. DirectSound8 secondary buffers and BASS `.mo3`** (run 9): implement DirectSound as real COM device and
+  secondary-buffer objects (Create/Duplicate/Lock/Unlock/Play/Stop/volume/pan/frequency/status/cursor; vtable slots
+  checked from the SDK header), share PCM on duplicate buffers, and mix them in the Android SDL2 callback
+  (44.1 kHz stereo S16). Verify with a host trace (Hamsterball: 61 primaries, 341 duplicates, `Play` reached at
+  race start). A success-returning BASS stub leaves `.mo3` music silent: record it as a gap or decode/bundle a
+  real MO3 path; do not report music as working without an audio-level check.
+- **W31. Shutdown-only exit crash can be mistaken for gameplay input failure** (run 9): after v1.1 input fixes the
+  log ended `signal 11 ... guest pc 0x427a44` in an `atexit` destructor (`0x4279f0`, deref `[esi+0x230]` with
+  null) during process teardown; the game had reached all menus and the race. Record exit/teardown faults
+  separately, install the fatal handler and use the `_exit(rc)` rule (A6/A13) when destructors are not needed,
+  and ask the owner whether the crash happened while playing or when leaving.

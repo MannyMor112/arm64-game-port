@@ -38,7 +38,7 @@ Playable Android builds (Android 10+, arm64-v8a) are hosted on the separate Reco
 - [03 Build, link and runtime](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/03-build-link-runtime.md)
 - [04 Verification gates](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/04-verification-gates.md)
 - [05 Debugging playbook](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/05-debugging-playbook.md)
-- [06 Bug classes](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/06-bug-classes.md): 170+ defect classes with symptom, cause, detection and fix.
+- [06 Bug classes](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/06-bug-classes.md): index of 215 defect classes; full entries in references/bugs/.
 - [07 Android and bionic](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/07-android-bionic.md)
 - [08 Threads, display and input](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/08-threads-display-input.md)
 - [10 Case studies](https://raw.githubusercontent.com/MannyMor112/arm64-game-port/main/references/10-case-studies.md)

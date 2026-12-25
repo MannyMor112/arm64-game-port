@@ -28,7 +28,7 @@ rig (see 07). Device testing is done by the human on the phone. Record the decis
 - Keep the original tarball in the repo (or a manifest of it) so CI can rebuild assets and run the native reference.
 - License: OpenTTD is GPLv2; keep license text and a source offer with anything packaged.
 
-## 4. Stage A analysis (machine-readable, `scripts/stage_a_analyze.py` / `scripts/analyze_elf.py`)
+## 4. Stage A analysis (machine-readable, `port.py analyze` -> `kit/scripts/stage_a.py`)
 Record at least: ELF type (ET_EXEC non-PIE is easiest: fixed addresses), entry, interpreter, sections and sizes,
 NEEDED libs, imported functions/objects, relocation counts by type, PLT range, init_array size, TLS segment,
 whether symbols exist (`.dynsym` names are a permanent localization accelerator: `nm -D` on the original),

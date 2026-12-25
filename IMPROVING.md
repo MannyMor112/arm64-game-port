@@ -8,16 +8,16 @@
 
 ## 2. Folding a run back in (do this before starting the next game)
 For every RETRO item decide one of:
-- **Existing class, new instance**: add the instance count and game name to the class line in 06; if detection
+- **Existing class, new instance**: add the instance count and game name to the class in `references/bugs/`; if detection
   was slow, add or improve its scanner.
-- **New class**: append with the next free ID in the right group (P/L/R/A/T); fields: symptom, cause, detect, fix
-  script, scale, game. Never renumber.
+- **New class**: append to `references/bugs/<group>.md` with the next free ID (`python3 scripts/bugs.py --next L`); fields: symptom, cause, detect,
+  fix script, scale, game. Never renumber. Then `scripts/bugs.py --index`. An L class also gets a function in `tests/fixture/mini.c`.
 - **Procedure change**: edit the phase table in SKILL.md and the gate list in 04; if a gate let a bug through,
   strengthen the gate first.
 - **Game-specific**: put it in 10 (case studies), not in the generic files.
 - **Tool generalization**: if a script had to be edited for the new game, make it take the value as an argument or
-  from a project config, and update its Port. column in 09.
-Then bump the version in SKILL.md frontmatter and add a CHANGELOG entry (what changed, which run it came from).
+  from a project config, keep `project.json` the only place with addresses.
+Run `python3 tests/check_repo.py` and `python3 tests/run_e2e.py`. Then bump the version in SKILL.md, README.md and docs/index.html and add a CHANGELOG entry (what changed, which run it came from).
 
 ## 3. Quality bar for the skill text
 - Every claim carries a label and comes from a DEVLOG entry; no "works".
@@ -34,11 +34,12 @@ Then bump the version in SKILL.md frontmatter and add a CHANGELOG entry (what ch
 4. ARM64 apitrace build for a full G3D-2 diff; Vulkan and desktop GL are done (runs 7 and 5), but without a frame diff against x86.
 5. Frame-condition waits in scripted play (wait for a frame hash/pixel before the next input) instead of timed scripts;
    an emulated-app "visit every mode" script per game (T19).
-6. A project config that every per-game script reads (bases, images, paths), so a new game copies less.
+6. Link and Android scripts that read `project.json` (the analysis, lift and generator scripts do since v0.15).
 7. Reduce estack-audit false positives in chunked builds so L6 can be a hard gate again.
 8. Touch: gesture tuning knobs exposed in the launcher (pan speed, twist direction) so the owner can tune without a
    build; gamepad support through SDL's GameController API.
-9. Fold run 7's `lift_chunks.py` changes (-O2 with alias tags) into `kit/scripts/`; measure frame rate and `col_perf.c` on a device.
+9. Inline the instruction helpers into `-O2` chunks (`kit/unity-mono/scripts/helpers_ae.py`); measure frame rate and `col_perf.c` on a device.
+10. `tests/`: cover SSE, x87, exceptions, TLS and the interpreter; a fixture for `kit/windows`.
 Done in v0.3-v0.7: project config + single driver, reproducible chain, class fixes in the chain, L6/L21 gates, L12
 jump tables, `-O1` parity, register model for threads (lock, R13), fair lock (R19), audio-thread callbacks on Linux,
 chunked lift, lifted C++ runtime, native-speed bionic rig, FMOD-on-SDL_mixer audio, exec'd-process Android SDL

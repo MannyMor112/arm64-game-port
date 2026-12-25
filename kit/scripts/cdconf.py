@@ -1,24 +1,18 @@
-"""Per-chunk constants for the pass chain reused from DF/CD under projects/warzone2100/.
-The lifted passes import `from cdconf import *`. Env:
-  DF_IMAGE     = spike | wz | stdcxx | gcc_s  (aaconf.TARGETS; default wz)
+"""Per-chunk constants for the lift passes (`from cdconf import *`), selected by environment (lift_chunks.py sets it):
+  DF_IMAGE     = an image name from project.json (default: its main image)
   DF_CHUNK_DIR = build/ir/<image>/cNN
 """
 import os
 from elftools.elf.elffile import ELFFile
-from aaconf import TARGETS
+from portconf import CLANG, LLVM_AS, MAIN, ROOT, TARGETS, TOOLS
 
-IMAGE = os.environ.get("DF_IMAGE", "aa")
+IMAGE = os.environ.get("DF_IMAGE", MAIN)
 _T = TARGETS[IMAGE]
 B = _T["B"]
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = _T["bin"]
 IMGDIR = os.path.join(ROOT, "build/ir", IMAGE)
 IRDIR = os.environ.get("DF_CHUNK_DIR") or os.path.join(IMGDIR, "NO_CHUNK_SET")
 ANALYSIS = os.path.join(IRDIR, "analysis")
-TOOLS = os.path.join(ROOT, "tools")
-MINI_LIFTER = os.path.join(ROOT, "build/tools/mini_lifter_sel")
-LLVM_AS = "llvm-as-14"
-CLANG = "clang-14"
 TEXT_LO, TEXT_HI = _T["exec_lo"], _T["exec_hi"]
 PLT_LO, PLT_HI = _T["plt_lo"], _T["plt_hi"]
 

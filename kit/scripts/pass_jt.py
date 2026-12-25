@@ -490,6 +490,9 @@ def process_file(path, out_path, recs_all, stats, corpus_defined=frozenset()):
     fd, tmp = tempfile.mkstemp(suffix=".ll", dir=d)
     with os.fdopen(fd, "w") as fh:
         fh.write(text)
+    if os.environ.get("RECOMP_DEFER_VERIFY") == "1":     # lift_chunks.py validates the chunk's last module instead
+        os.replace(tmp, out_path)
+        return rows
     r = subprocess.run([LLVM_AS, tmp, "-o", "/dev/null"], capture_output=True, text=True)
     if r.returncode != 0:
         bad = tmp + ".bad"

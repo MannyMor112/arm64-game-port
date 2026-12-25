@@ -12,7 +12,7 @@ import sys
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import BUILD, X86_ROOT  # noqa: E402
+from portconf import BUILD, X86_ROOT  # noqa: E402
 
 PKG_XZ = os.path.join(BUILD, "debian-bookworm-Packages.xz")
 DEB_CACHE = os.path.join(BUILD, "x86-debs")

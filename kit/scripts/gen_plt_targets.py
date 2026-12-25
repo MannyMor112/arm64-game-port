@@ -8,12 +8,12 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import IRDIR, TARGETS  # noqa: E402
+from portconf import IRDIR, MAIN, TARGETS  # noqa: E402
 from elftools.elf.elffile import ELFFile  # noqa: E402
 
 
 def main():
-    img = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else "aa"
+    img = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else MAIN
     T = TARGETS[img]
     BIN = T["bin"]
     B = T["B"]

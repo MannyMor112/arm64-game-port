@@ -1,5 +1,7 @@
 build/
 tools/
+!kit/unity-swap/tools/
+kit/unity-swap/tools/HLSLcc/
 originals/
 analysis/
 oracle/

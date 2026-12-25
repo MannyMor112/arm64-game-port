@@ -19,7 +19,7 @@
   runtime's `MAP_FIXED` image map zeroed our own PLT (`udf #0` crash).
 - All ARM load segments must be outside the x86 image window. Check with `readelf -l`.
 - `--allow-multiple-definition` was needed for boundary duplicates; it silently keeps the first definition. Run
-  `scripts/dup_defs.py`: OpenTTD had 2,407 differing duplicates, one real conflict (a ret-only `SDL_AtomicUnlock`).
+  `check_dup_defs.py`: OpenTTD had 2,407 differing duplicates, one real conflict (a ret-only `SDL_AtomicUnlock`).
   Prefer making duplicates impossible (declare instead of define in non-owner chunks).
 - Native helper symbols exported from assembly (`dyn_aliases.S`, `plt_adapters.S`, `import_stubs.S`) must be
   `.hidden`, or native library startup binds to them (interposition crash before any lifted code ran).

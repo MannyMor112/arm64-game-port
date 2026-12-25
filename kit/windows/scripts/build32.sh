@@ -1,6 +1,6 @@
 #!/bin/bash
 # build32.sh - lift PE image(s) and build the ARM64 runtime.  Usage: build32.sh <game-dir> <id=file> [id=file ...]
-#   e.g. build32.sh /home/opc/fc3/bin exe=FarCry3.exe crt=msvcr100.dll cpp=msvcp100.dll
+#   e.g. build32.sh ~/fc3/bin exe=FarCry3.exe crt=msvcr100.dll cpp=msvcp100.dll
 set -euo pipefail
 P="$(cd "$(dirname "$0")/.." && pwd)"
 GAMEDIR="$(readlink -f "$1")"; shift

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Stage A streaming binary analysis for Warzone 2100 4.3.3 (warzone2100 PIE + bookworm libstdc++6 + libgcc_s).
-Adapted from projects/dwarf-fortress/scripts/stage_a_df.py.
-Binary-only: never reads Warzone 2100 source or dbgsym as inputs.
+"""Stage A streaming binary analysis of the images in project.json.
+Usage: stage_a.py [IMAGE ...]   (default: every image)
+Binary-only: never reads game source or debug symbols.
 
-Outputs under analysis/<target>/ (for target in wz, stdcxx, gcc_s):
+Outputs under analysis/<target>/ (one directory per image):
   report.json           ELF metadata, sections, segments, NEEDED, import versions, defined dynsyms
   functions.json        .eh_frame FDEs + uncovered .text ranges
   insn-map.tsv          linear-sweep instruction map of executable sections (link VMA, len, mn, op_str)
@@ -36,7 +36,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import ANALYSIS, TARGETS  # noqa: E402
+from portconf import ANALYSIS, TARGETS  # noqa: E402
 
 RTYPES = {
     1: "R_X86_64_64", 5: "R_X86_64_COPY", 6: "R_X86_64_GLOB_DAT",
@@ -828,7 +828,7 @@ def analyze_one(tcfg):
 
 def main():
     os.makedirs(ANALYSIS, exist_ok=True)
-    which = sys.argv[1:] or ["wz", "stdcxx", "gcc_s"]
+    which = sys.argv[1:] or list(TARGETS)
     for k in which:
         analyze_one(TARGETS[k])
 

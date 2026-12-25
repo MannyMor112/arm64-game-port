@@ -13,7 +13,9 @@ with `runs/<game>/` and the lessons folded in. Failed runs count.
 
 ## You were asked to edit this repository
 - Keep `SKILL.md` short: procedure, rules and index. Details go in `references/`.
-- Bug classes in `references/06-bug-classes.md` are append-only: use the next free ID, never renumber.
+- Bug classes live in `references/bugs/<group>.md`, append-only: next free ID from `python3 scripts/bugs.py --next L`, never renumber.
+  `references/06-bug-classes.md` is generated: run `python3 scripts/bugs.py --index`.
+- Before you push: `python3 tests/check_repo.py`, and `python3 tests/run_e2e.py` for any change in `kit/scripts/`.
 - Game-specific facts go in `runs/<game>/` or `references/10-case-studies.md`, not in generic files.
 - Every claim carries a label: built / linked / executed (qemu-user) / functionally tested / device-run /
   benchmarked. Never "works".

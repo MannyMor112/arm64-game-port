@@ -14,7 +14,7 @@ This file says how to keep the work coherent when the context resets between ses
 1. Read `PROJECT_STATE.md` in full, especially **Watch list** and **Last handoff** (templates/PROJECT_STATE.md).
 2. Read the last 5 `DEVLOG.md` entries. Their `Next:` lines are the plan, unless the owner says otherwise.
 3. Re-derive any address, symbol or count you are about to rely on (T7). A handoff gives you a lead, not evidence.
-4. Load the references for the current phase (SKILL.md phase table), and 06's symptom index if a bug is open.
+4. Load the references for the current phase (SKILL.md phase table), and 05 s3 (symptom table) if a bug is open.
 5. Tell the owner in 2-3 lines where the run stands and what this session will try to reach (one gate or one bug).
 
 If `PROJECT_STATE.md` does not exist, the run has not done Phase 0: start there.
@@ -44,7 +44,7 @@ result rules it out. Compile fixes and typos do not count.
 
 - Say each attempt in the DEVLOG or chat as **"Attempt N/5 on <symptom>: hypothesis <X>; test <Y>"**, and record the
   ruled-out theory (05 s4). A new theory about the same symptom is still the same issue.
-- **Before attempt 1:** check 06's symptom index and 05 s3, and for 3D 11 s9. The class may already be known.
+- **Before attempt 1:** check the symptom table in 05 s3 and `scripts/bugs.py -s WORD`, and for 3D 11 s9. The class may already be known.
 - **After 5 ruled-out hypotheses on one symptom: stop and bring it to the owner.** Include what you saw, what each
   test ruled out, the logs/frames you have, and one concrete question (e.g. "what did you see on screen just before the
   freeze?", "can you record the screen while you press fire?"). Device symptoms are often explained by something only

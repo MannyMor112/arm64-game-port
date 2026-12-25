@@ -1,0 +1,68 @@
+diff --git a/src/decode.cpp b/src/decode.cpp
+index b0622b3..8430145 100644
+--- a/src/decode.cpp
++++ b/src/decode.cpp
+@@ -745,11 +745,11 @@ const uint32_t* DecodeDeclaration(Shader* psShader, const uint32_t* pui32Token,
+             psDecl->ui32NumOperands = 1;
+             psDecl->sUAV.ui32GloballyCoherentAccess = DecodeAccessCoherencyFlags(*pui32Token);
+             psDecl->sUAV.bCounter = 0;
+-            DecodeOperand(pui32Token + ui32OperandOffset, &psDecl->asOperands[0]);
++            ui32OperandOffset += DecodeOperand(pui32Token + ui32OperandOffset, &psDecl->asOperands[0]);
+ 
+             psShader->sInfo.GetResourceFromBindingPoint(RGROUP_UAV, psDecl->asOperands[0].ui32RegisterNumber, &psBinding);
+             psShader->sInfo.GetConstantBufferFromBindingPoint(RGROUP_UAV, psBinding->ui32BindPoint, &psBuffer);
+-            psDecl->ui32BufferStride = psBuffer->ui32TotalSizeInBytes;
++            psDecl->ui32BufferStride = pui32Token[ui32OperandOffset]; // stride is in the bytecode; reflection may be stripped
+ 
+             switch (psBinding->eType)
+             {
+@@ -768,11 +768,11 @@ const uint32_t* DecodeDeclaration(Shader* psShader, const uint32_t* pui32Token,
+             const ResourceBinding* psBinding = NULL;
+             const ConstantBuffer* psBuffer = NULL;
+             psDecl->ui32NumOperands = 1;
+-            DecodeOperand(pui32Token + ui32OperandOffset, &psDecl->asOperands[0]);
++            ui32OperandOffset += DecodeOperand(pui32Token + ui32OperandOffset, &psDecl->asOperands[0]);
+ 
+             psShader->sInfo.GetResourceFromBindingPoint(RGROUP_TEXTURE, psDecl->asOperands[0].ui32RegisterNumber, &psBinding);
+             psShader->sInfo.GetConstantBufferFromBindingPoint(RGROUP_TEXTURE, psBinding->ui32BindPoint, &psBuffer);
+-            psDecl->ui32BufferStride = psBuffer->ui32TotalSizeInBytes;
++            psDecl->ui32BufferStride = pui32Token[ui32OperandOffset]; // stride is in the bytecode; reflection may be stripped
+             break;
+         }
+         case OPCODE_DCL_RESOURCE_RAW:
+diff --git a/src/toGLSLDeclaration.cpp b/src/toGLSLDeclaration.cpp
+index efafefa..28fa636 100644
+--- a/src/toGLSLDeclaration.cpp
++++ b/src/toGLSLDeclaration.cpp
+@@ -874,6 +874,9 @@ void ToGLSL::ReportStruct(const std::string &name, const struct ShaderVarType* p
+     psContext->m_Reflection.OnConstant(psType->fullName.c_str(), 0, SVT_VOID, psType->Rows, psType->Columns, false, psType->Elements, true);
+ }
+ 
++// Unity's GLES target only keeps instancing cbuffers as UBOs; every other cbuffer is flattened to plain uniforms.
++static bool UnityPlainCB(const std::string& n) { return n.compare(0, 15, "UnityInstancing") != 0; }
++
+ void ToGLSL::DeclareUBOConstants(const uint32_t ui32BindingPoint, const ConstantBuffer* psCBuf, bstring glsl)
+ {
+     uint32_t i;
+@@ -1099,10 +1102,10 @@ void ToGLSL::DeclareStructConstants(const uint32_t ui32BindingPoint,
+     int useGlobalsStruct = 1;
+     bool skipUnused = false;
+ 
+-    if ((psContext->flags & HLSLCC_FLAG_DISABLE_GLOBALS_STRUCT) && psCBuf->name[0] == '$')
++    if ((psContext->flags & HLSLCC_FLAG_DISABLE_GLOBALS_STRUCT) && UnityPlainCB(psCBuf->name))
+         useGlobalsStruct = 0;
+ 
+-    if ((psContext->flags & HLSLCC_FLAG_REMOVE_UNUSED_GLOBALS) && psCBuf->name == "$Globals")
++    if ((psContext->flags & HLSLCC_FLAG_REMOVE_UNUSED_GLOBALS) && UnityPlainCB(psCBuf->name))
+         skipUnused = true;
+ 
+     if ((psContext->flags & HLSLCC_FLAG_UNIFORM_BUFFER_OBJECT) == 0)
+@@ -2671,7 +2674,7 @@ void ToGLSL::TranslateDeclaration(const Declaration* psDecl)
+ 
+             if (psContext->flags & HLSLCC_FLAG_UNIFORM_BUFFER_OBJECT)
+             {
+-                if (psContext->flags & HLSLCC_FLAG_GLOBAL_CONSTS_NEVER_IN_UBO && psCBuf->name[0] == '$')
++                if (psContext->flags & HLSLCC_FLAG_GLOBAL_CONSTS_NEVER_IN_UBO && UnityPlainCB(psCBuf->name))
+                 {
+                     DeclareStructConstants(ui32BindingPoint, psCBuf, psOperand, glsl);
+                 }

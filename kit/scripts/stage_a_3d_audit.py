@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stage A 3D / SDL / security / C-library import audit for Warzone 2100 4.3.3.
-Run after stage_a_wz.py and setup_x86_root.py.
+Run after stage_a.py and setup_x86_root.py.
 Outputs:
   analysis/wz/gl-vulkan-sdl-census.json
   analysis/wz/imports-audit.json
@@ -15,7 +15,7 @@ import capstone
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aaconf import ANALYSIS, BIN_WZ, X86_ROOT  # noqa: E402
+from portconf import ANALYSIS, BIN_MAIN, MAIN, X86_ROOT  # noqa: E402
 
 
 def extract_cstrings(buf):
@@ -35,7 +35,7 @@ def extract_cstrings(buf):
 
 
 def main():
-    wz_dir = os.path.join(ANALYSIS, "wz")
+    wz_dir = os.path.join(ANALYSIS, MAIN)
     report = json.load(open(os.path.join(wz_dir, "report.json")))
     summary = json.load(open(os.path.join(wz_dir, "stage-a-summary.json")))
     import_calls = json.load(open(os.path.join(wz_dir, "import-calls.json")))
@@ -43,7 +43,7 @@ def main():
     fn_by_start = {int(f["start"], 16): f for f in funcs}
     pauses = json.load(open(os.path.join(wz_dir, "pause-sites.json")))["sites"]
 
-    with open(BIN_WZ, "rb") as f:
+    with open(BIN_MAIN, "rb") as f:
         elf = ELFFile(f)
         secs = {s.name: s for s in elf.iter_sections()}
         text_sec = secs[".text"]

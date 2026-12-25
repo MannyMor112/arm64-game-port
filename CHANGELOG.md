@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15 (2026-12-25) - faster lift loop, one project config, tests, less to read
+- **Lift driver:** `lift_chunks.py` runs chunks in parallel, runs the pass chain in one process, validates IR once per chunk and caches by content (before, an
+  edited pass did not rebuild an existing `final.ll`). A failed chunk is redone pass by pass to name the culprit. Alien Arena's two chunks:
+  output byte-identical to the IR saved from run 5.
+- **`jt_check.py`** was quadratic and took 24% of Dwarf Fortress's first lift: 54 s -> 5 s of CPU on one chunk, same report.
+- **`port.py`** (`init`, `doctor`, `analyze`, `plan`, `lift`, `status`) and **`project.json`** replace `aaconf.py`; ranges are derived from the ELF. `doctor` catches dead links,
+  wrong LLVM versions and compilers that run under emulation (T34). `stage_a_wz.py` is now `stage_a.py`.
+- **`--opt -O2`** in the main kit: `opt_tag.py` moved from `kit/unity-mono` and corrected. It dropped every program-counter store, but C++ exceptions in the main
+  kit recognise the unwinder by that value; stores the resolver can read now stay.
+- **Resolver:** lock-free cache in front of the binary search for indirect calls. Unit-tested (6 M lookups) and compiled; not run in a game yet, no speed number.
+- **Tests:** `tests/run_e2e.py` (own x86-64 program lifted, compiled at three levels, run, compared with native) and `tests/check_repo.py`. A GitHub workflow is ready in `tests/github-workflow.yml`, not enabled yet.
+- **L34 fixed in the planner.** The catalog described the fix since v0.11, but the kit never had it: a called function reached by a conditional jump was merged as a cold
+  fragment. The new test found it. Alien Arena's plan is unchanged.
+- **Docs:** 06 is a generated one-line index; entries moved unchanged to `references/bugs/`; `scripts/bugs.py` prints or searches them. Results table moved to
+  `references/00-results.md`. OpenTTD-era pass order and script inventory moved to `references/archive/`.
+- **Fixed:** `kit/unity-swap/tools/` (shader converter build) was never published because `.gitignore` had `tools/`. Rule 6 named a script that did not exist.
+- Windows: `audit_pe_target.py` includes `.asi` plugins; `lift_pe.py --only` rejects unknown or absolute addresses.
+
 ## 0.14 (2026-12-25) - Hamsterball 3.6.B (run 9) folded in: pre-device symbol/input gates, D3D8 and reloc-stripped PE32
 - New gate **GS**: link Android `.so`s with `-Wl,--no-undefined` and run `scripts/check_so_symbols.py --root ROOT TARGET...` on the
   packaged `arm64-v8a` libraries (undefined/TLS symbols that glibc tolerates fail bionic `dlopen`, A44). Kit copy in `kit/android/`.
