@@ -37,7 +37,7 @@ typedef struct {
     uint32_t w, h, depth, levels, fmt, usage, pool;
     uint32_t data, size, extra;
     /* GLES backend bookkeeping (host only) */
-    uint32_t gl_name, gl_dirty, gl_lo, gl_hi, gl_flags;
+    uint32_t gl_name, gl_dirty, gl_lo, gl_hi, gl_flags, gl_updates; uint64_t gl_pers;
     uint32_t owner_tex, owner_face, owner_level;
 } Obj;
 
@@ -242,6 +242,7 @@ static void gles_set_render_target(uint32_t surf_obj);
 static void gles_set_depth(uint32_t surf_obj);
 static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t stencil, uint32_t nrects, const int32_t *rects);
 static void gles_present(void);
+static void gles_stats_log(int frames);
 static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
                      int32_t start, int32_t primcount, int indexed);
 static int gles_draw_up(int32_t prim_type, int32_t primitives, int32_t data, int32_t stride,
@@ -489,11 +490,12 @@ int32_t d9d_Reset(int32_t o, int32_t params) {
     gles_set_depth(g_cur_ds);
     return 0;
 }
+#define PERF_N 300
 int32_t d9d_Present(int32_t o, int32_t a, int32_t b, int32_t c, int32_t d) {
     (void)o;(void)a;(void)b;(void)c;(void)d;
     extern volatile unsigned w32_frames;
     n_present++; w32_frames++;
-    {   /* once per 600 frames: rate, CPU time of this thread outside Present, time in Present (GL driver, display and the 60 Hz limit) */
+    {   /* once per PERF_N frames: rate, CPU time of this thread outside Present, time in Present (GL driver, display and the 60 Hz limit) */
         static int64_t t_wall, t_cpu, in_present, cpu_present;
         struct timespec w0, c0, w1, c1;
         clock_gettime(CLOCK_MONOTONIC, &w0); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
@@ -501,9 +503,10 @@ int32_t d9d_Present(int32_t o, int32_t a, int32_t b, int32_t c, int32_t d) {
         clock_gettime(CLOCK_MONOTONIC, &w1); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
 #define NS(t) ((t).tv_sec * 1000000000LL + (t).tv_nsec)
         in_present += NS(w1) - NS(w0); cpu_present += NS(c1) - NS(c0);
-        if (n_present % 600 == 0) {
-            if (t_wall) w32_log("PERF: %.1f fps, game+draw calls %.2f ms CPU, present %.2f ms", 600e9 / (double)(NS(w1) - t_wall),
-                                (double)(NS(c1) - t_cpu - cpu_present) / 600e6, (double)in_present / 600e6);
+        if (n_present % PERF_N == 0) {
+            if (t_wall) w32_log("PERF: %.1f fps, game+draw calls %.2f ms CPU, present %.2f ms", PERF_N * 1e9 / (double)(NS(w1) - t_wall),
+                                (double)(NS(c1) - t_cpu - cpu_present) / 1e6 / PERF_N, (double)in_present / 1e6 / PERF_N);
+            gles_stats_log(PERF_N);
             t_wall = NS(w1); t_cpu = NS(c1); in_present = cpu_present = 0;
         }
     }

@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView status;
-    private Button play, folder, zip, res, shape, load;
+    private Button renderer, play, folder, zip, res, shape, load;
     private volatile boolean busy;
     private long copied, lastShown;
     private int resIdx, shapeIdx;
@@ -87,7 +87,8 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this), row2 = new LinearLayout(this);
         play = button(row, "Play", () -> {
             int[] m = mode(); writeIni(m);
-            startActivity(new Intent(this, GameActivity.class).putExtra("mode", m[0] + "x" + m[1]));
+            startActivity(new Intent(this, GameActivity.class).putExtra("mode", m[0] + "x" + m[1])
+                .putExtra("safe", getPreferences(0).getBoolean("safe", false)));
         });
         shape = button(row, SHAPE[shapeIdx], () -> {
             shapeIdx = (shapeIdx + 1) % SHAPE.length; shape.setText(SHAPE[shapeIdx]); res.setText(resName());
@@ -97,6 +98,10 @@ public class MainActivity extends Activity {
             resIdx = (resIdx + 1) % HEIGHT.length; res.setText(resName());
             getPreferences(0).edit().putInt("height", resIdx).apply();
         });
+        renderer = button(row, "", () -> {
+            getPreferences(0).edit().putBoolean("safe", !getPreferences(0).getBoolean("safe", false)).apply(); rendererName();
+        });
+        rendererName();
         button(row, "Log", () -> startActivity(new Intent(this, LogActivity.class)));
         load = button(row2, "Download", () -> { if (dl.running()) dl.stop(); else dl.begin(true); });
         folder = button(row2, "Import folder", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER));
@@ -121,6 +126,7 @@ public class MainActivity extends Activity {
         double a = shapeIdx == 0 ? Math.min(Math.max((double) w / h, 4 / 3.0), 2.4) : shapeIdx == 1 ? 16 / 9.0 : 4 / 3.0;
         return new int[] { (int) Math.round(H * a / 2) * 2, H };
     }
+    private void rendererName() { renderer.setText(getPreferences(0).getBoolean("safe", false) ? "Renderer: simple" : "Renderer: fast"); }
     private String resName() { int[] m = mode(); return m[0] + "x" + m[1]; }
     private TextView label(String s, float size, int color) {
         TextView t = new TextView(this);

@@ -182,3 +182,14 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   this game blinks the players in a steady six-frame rhythm for about a second after they enter a stage, with their shadows left in place. Ask the owner what flickers and when.
 - **W41. Another session's process has the same name** (run 10): test scripts ran `pkill -x game` while a second port on the machine used the same binary name.
   Give every project its own process name and stop only that, or keep the process ID.
+- **W42. The owner's log shows an old run** (run 10): the app appended all runs to one file and the log screen began with the oldest, so a report about build 2 came
+  with build 1's numbers. One file per run (rename the last one), app version and mode in the first line, speed and error lines at the top because long pastes get cut.
+  Compare pid and version with the previous log before reading any number. Log per 300 frames: CPU, swap wait, GPU time, slow and worst frames, core and clock,
+  display rate, heat level, power saving. Ship phone-only renderer changes behind a button, so the owner can switch back without a new build.
+- **W43. Host frame rate without a display is not a frame rate** (run 10): without a buffer swap or `glFlush`, llvmpipe drops a frame that the next clear overwrites. The
+  host showed 60 fps; with a flush the same code ran at 41. Flush once per frame on the host and compare CPU time per frame.
+- **W44. A Win32 shim shadows a GL function** (run 10): the runtime defines `glGetString` for games that import opengl32, and it wins at link time over the real
+  one. Extension checks then fail silently and every optional feature stays off. Detection: log each optional feature as on or off. Fix: `eglGetProcAddress`.
+- **W45. Buffer updates on a phone GPU** (run 10, effect not yet measured on the device): two uploads per draw meant about 100 map/unmap calls per frame. With `EXT_buffer_storage` map once,
+  persistent and coherent, split the buffer into slices and reuse a slice after a frame fence (`pers_*` in `d3d9_gles.inc`). RenderWare also rewrites parts of shared
+  "static" 128 KB buffers several times per frame: give those slices too.

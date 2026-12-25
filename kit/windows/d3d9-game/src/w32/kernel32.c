@@ -314,7 +314,10 @@ int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int
     if (fd < 0) w32_log("CreateFileA(%s) failed: %s", path, strerror(errno));
     if (fd < 0) { last_error = errno == EEXIST ? 80 : errno == EACCES ? 5 : 2; return -1; }
     int h = w32_ht_add((void *)(intptr_t)fd, rd ? HF_READ : HF_WRITE);
-    w32_log("CreateFileA(%s) -> h=%#x", path, h);
+    static uint32_t seen[64]; static volatile unsigned nseen;      /* each file once: streamed music opens its file several times a second */
+    uint32_t hash = 5381; for (const char *c = path; *c; c++) hash = hash * 33 ^ (uint8_t)*c;
+    unsigned k = 0; while (k < nseen && k < 64 && seen[k] != hash) k++;
+    if (k == nseen && k < 64) { seen[k] = hash; nseen = k + 1; w32_log("CreateFileA(%s) -> h=%#x", path, h); }
     return h;
 }
 int32_t CreateFileW(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,

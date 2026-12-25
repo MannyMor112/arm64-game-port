@@ -39,8 +39,17 @@ public class LogActivity extends Activity {
         } catch (Throwable e) { return "(read error: " + e + ")"; }
     }
 
+    /* speed and problems first, so that they survive when only the start of the text is copied */
+    private String report() {
+        StringBuilder top = new StringBuilder();
+        String all = tailOf(logf, 40000);
+        for (String l : all.split("\n"))
+            if (l.startsWith("---") || l.contains("PERF") || l.contains("PHONE") || l.contains("GL error") || l.contains("SIG")) top.append(l).append('\n');
+        return "== Speed (last run) ==\n" + top + "\n== Full log ==\n" + all;
+    }
+
     private void refresh() {
-        String s = tailOf(logf, 120000);
+        String s = report();
         if (!s.equals(lastText)) { lastText = s; tv.setText(s); }
     }
 
@@ -72,7 +81,7 @@ public class LogActivity extends Activity {
         shareBtn.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_TEXT, tailOf(logf, 120000));
+            i.putExtra(Intent.EXTRA_TEXT, report());
             startActivity(Intent.createChooser(i, "Share tmnt2.log"));
         });
         clearBtn.setOnClickListener(v -> { logf.delete(); lastText = ""; refresh(); });

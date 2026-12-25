@@ -72,6 +72,10 @@ static int gles_log_once(const char *what, unsigned value) {
     return 0;
 }
 
+/* what a frame costs, for the PERF lines in the log */
+static struct { uint32_t draws, puts, put_kb, subs, sub_kb, moves, stalls, consts, texs, slow; int64_t swap_ns, pace_ns, worst_ns, gpu_ns, gpu_n; } gst;
+static int gles_safe(void) { static int v = -1; if (v < 0) { const char *e = getenv("W32_SAFE"); v = e && *e == '1'; } return v; }
+
 /* ---- state cache ---- */
 /* Every draw applies the whole Direct3D state. These wrappers drop the calls that change nothing; the names below replace the GL
  * functions in the rest of this file, so nothing can bypass the cache. gc_reset() forgets everything (new context). */
@@ -183,6 +187,9 @@ static uint8_t *gles_scratch(size_t size) {
 }
 
 /* ---- init / resize ---- */
+static GLuint g_query;
+static void gles_gpu_init(const char *ext) { if (ext && strstr(ext, "GL_EXT_disjoint_timer_query")) glGenQueries(1, &g_query); }
+static void gles_storage_init(const char *ext);
 static int gles_init(int w, int h) {
     if (gl.inited) return gl.active;
     gl.inited = 1;
@@ -232,7 +239,9 @@ static int gles_init(int w, int h) {
         return 0;
     }
 #endif
-    const char *gext = (const char *)glGetString(GL_EXTENSIONS);
+    /* a Win32 shim is also called glGetString (sysdet_shims.c) and wins at link time: ask EGL for the real one */
+    const unsigned char *(*ext_gs)(unsigned) = (const unsigned char *(*)(unsigned))eglGetProcAddress("glGetString");
+    const char *gext = ext_gs ? (const char *)ext_gs(GL_EXTENSIONS) : NULL;
     gl.s3tc = gext && (strstr(gext, "GL_EXT_texture_compression_s3tc") || strstr(gext, "GL_EXT_texture_compression_dxt1"))
               && strstr(gext, "s3tc") && !getenv("FC3_NO_S3TC");
     {
@@ -242,9 +251,11 @@ static int gles_init(int w, int h) {
         const char *v = real_gs ? (const char *)real_gs(0x1F02) : (const char *)glGetString(0x1F02);
         w32_log("GLES: %s, %s%s tid=%lu", r ? r : "?", v ? v : "?", gl.s3tc ? ", S3TC" : "", gles_tid());
     }
+    gles_storage_init(gext);
+    gles_gpu_init(gext);
     gc_reset();
     (glDisable)(GL_DITHER);
-    if (gext && strstr(gext, "GL_EXT_clip_control") && !getenv("W32_NO_CLIPCTL")) {   /* full depth precision */
+    if (gext && strstr(gext, "GL_EXT_clip_control") && !gles_safe() && !getenv("W32_NO_CLIPCTL")) {   /* full depth precision */
         void (*clip)(GLenum, GLenum) = (void *)eglGetProcAddress("glClipControlEXT");
         if (clip) { clip(0x8CA1, 0x935F); d3d9_zero_to_one = glGetError() == GL_NO_ERROR; }
         w32_log("GLES: clip control %d", d3d9_zero_to_one);
@@ -296,6 +307,7 @@ static void gles_resize(int w, int h) {
 /* ---- texture upload ---- */
 static int gles_upload(Obj *t, int face, unsigned level) {
     gles_make_current();
+    gst.texs++;
     unsigned w = mip_dim(t->w, level), h = mip_dim(t->h, level);
     unsigned d = t->kind == K_VOL ? mip_dim(t->depth, level) : 1;
     uint32_t off = (t->kind == K_CUBE ? (uint32_t)face * t->extra : 0) + level_offset(t, level, t->kind == K_VOL ? t->depth : 1);
@@ -467,38 +479,96 @@ static void gles_buf_dirty(Obj *b, uint32_t off, uint32_t size, uint32_t flags) 
         b->gl_flags |= flags;
     }
 }
-static int gles_bufsub;    /* W32_BUFSUB=1: plain glBufferSubData, to compare */
-/* Copy into a buffer without waiting for draws that still read other parts of it. */
-static void gles_put(GLenum target, uint32_t off, uint32_t size, const void *data) {
-    static int init; if (!init) { init = 1; const char *e = getenv("W32_BUFSUB"); gles_bufsub = e && *e == '1'; }
-    void *m = gles_bufsub ? NULL : glMapBufferRange(target, off, size, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-    if (m) { memcpy(m, data, size); if (glUnmapBuffer(target)) return; }
-    glBufferSubData(target, off, size, data);
+/* Persistent mapping (EXT_buffer_storage): uploads are plain memory copies, no driver call and no wait. A buffer is a row of slices; a slice
+ * is written again only after the GPU has finished the last frame that used it. Without the extension: glBufferSubData. */
+#define SLICES 24      /* most a buffer can have */
+typedef struct { GLuint name; uint32_t size, slice, n; uint8_t *map; uint32_t used[SLICES]; } Pers;
+static void (*gles_storage)(GLenum, GLsizeiptr, const void *, GLbitfield);
+static GLsync g_fence[16]; static uint32_t g_frame = 1, g_frame_done;
+static void gles_storage_init(const char *ext) {
+    if (!gles_safe() && !getenv("W32_NO_PERSIST") && ext && strstr(ext, "GL_EXT_buffer_storage")) gles_storage = (void *)eglGetProcAddress("glBufferStorageEXT");
+    w32_log("GLES: persistent buffers %d, safe mode %d", gles_storage != NULL, gles_safe());
 }
+static void gles_frame_reach(uint32_t frame) {      /* returns once the GPU is through with this frame */
+    while ((int32_t)(g_frame_done - frame) < 0) {
+        uint32_t f = g_frame_done + 1; GLsync *s = &g_fence[f & 15];
+        if (f == g_frame) { gst.stalls++; glFinish(); g_frame_done = frame - 1; return; }      /* still being recorded */
+        if (*s) {
+            if (glClientWaitSync(*s, 0, 0) == GL_TIMEOUT_EXPIRED) { gst.stalls++; glClientWaitSync(*s, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull); }
+            glDeleteSync(*s); *s = NULL;
+        }
+        g_frame_done = f;
+    }
+}
+static void gles_frame_end(void) {
+    if (!gles_storage) return;
+    if (g_frame - g_frame_done >= 15) gles_frame_reach(g_frame_done + 1);
+    g_fence[g_frame & 15] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    g_frame++;
+#ifndef __ANDROID__
+    glFlush();      /* the phone's buffer swap does this */
+#endif
+}
+static int pers_make(Pers *p, GLenum target, uint32_t size, uint32_t slices) {
+    size = (size + 255) & ~255u;
+    memset(p, 0, sizeof *p);
+    glGenBuffers(1, &p->name); glBindBuffer(target, p->name);
+    gles_storage(target, (GLsizeiptr)size * slices, NULL, GL_MAP_WRITE_BIT | 0x40 | 0x80);     /* persistent, coherent */
+    p->map = glMapBufferRange(target, 0, (GLsizeiptr)size * slices, GL_MAP_WRITE_BIT | 0x40 | 0x80);
+    p->size = size; p->n = slices;
+    if (p->map) return 1;
+    glDeleteBuffers(1, &p->name); memset(p, 0, sizeof *p); gles_storage = NULL;
+    w32_log("GLES: persistent map failed, error %#x", glGetError());
+    return 0;
+}
+static void pers_next(Pers *p) {
+    p->used[p->slice] = g_frame;
+    p->slice = (p->slice + 1) % p->n;
+    if (p->used[p->slice]) gles_frame_reach(p->used[p->slice]);
+    gst.moves++;
+}
+static uint32_t gles_buf_base(const Obj *b) { const Pers *p = (const Pers *)(uintptr_t)b->gl_pers; return p ? p->slice * p->size : 0; }
 static GLuint gles_bind_buffer(GLenum target, Obj *b) {
     gles_make_current();
     if (!b) return 0;
-    const void *data = (const void *)(uintptr_t)b->data;
+    const uint8_t *data = (const uint8_t *)(uintptr_t)b->data;
     GLenum use = (b->usage & 512) ? GL_STREAM_DRAW : GL_STATIC_DRAW;
     if (!b->gl_name) {
-        glGenBuffers(1, &b->gl_name);
-        glBindBuffer(target, b->gl_name);
-        glBufferData(target, b->size ? b->size : 4, data, use);
+        Pers *p = gles_storage && (b->usage & 512) && b->size ? malloc(sizeof *p) : NULL;
+        if (p && pers_make(p, target, b->size, 6)) { b->gl_pers = (uint64_t)(uintptr_t)p; b->gl_name = p->name; memcpy(p->map, data, b->size); }
+        else {
+            free(p);
+            glGenBuffers(1, &b->gl_name);
+            glBindBuffer(target, b->gl_name);
+            glBufferData(target, b->size ? b->size : 4, data, use);
+        }
         b->gl_dirty = 0;
         return b->gl_name;
     }
-    glBindBuffer(target, b->gl_name);
     if (b->gl_dirty) {
         if (b->gl_hi > b->size) b->gl_hi = b->size;
-        if (b->gl_lo < b->gl_hi) {
-            const uint8_t *from = (const uint8_t *)data + b->gl_lo; uint32_t n = b->gl_hi - b->gl_lo;
-            if (n == b->size) glBufferData(target, b->size, data, use);
-            else if (b->gl_flags & 0x2000) { glBufferData(target, b->size, NULL, use); gles_put(target, b->gl_lo, n, from); }  /* D3DLOCK_DISCARD */
-            else if (b->gl_flags & 0x80000000u) gles_put(target, b->gl_lo, n, from);   /* only D3DLOCK_NOOVERWRITE locks */
-            else glBufferSubData(target, b->gl_lo, n, from);
+        uint32_t lo = b->gl_lo, n = b->gl_lo < b->gl_hi ? b->gl_hi - b->gl_lo : 0;
+        Pers *p = (Pers *)(uintptr_t)b->gl_pers;
+        /* A "static" buffer that is rewritten all the time (RenderWare shares 128 KB ones between animated models, several writes per frame).
+         * Writing into it while the GPU reads it makes a mobile driver wait or copy the whole buffer behind our back. */
+        if (n && !p && gles_storage && b->size <= 1u << 18 && b->gl_updates < 60 && ++b->gl_updates == 60 && (p = malloc(sizeof *p))) {
+            GLuint old = b->gl_name;
+            if (pers_make(p, target, b->size, SLICES)) { glDeleteBuffers(1, &old); b->gl_pers = (uint64_t)(uintptr_t)p; b->gl_name = p->name; lo = 0; n = b->size; memcpy(p->map, data, n); n = 0; }
+            else { free(p); p = NULL; }
+        }
+        if (n && p) {
+            if (!(b->gl_flags & 0x80000000u)) {                      /* not only D3DLOCK_NOOVERWRITE locks */
+                pers_next(p);
+                if (!(b->gl_flags & 0x2000)) { lo = 0; n = b->size; }   /* no D3DLOCK_DISCARD: the rest of the contents stays valid */
+            }
+            memcpy(p->map + p->slice * p->size + lo, data + lo, n); gst.puts++; gst.put_kb += n;
+        } else if (n) {
+            glBindBuffer(target, b->gl_name); gst.subs++; gst.sub_kb += n;
+            if (n == b->size) glBufferData(target, n, data, use); else glBufferSubData(target, lo, n, data + lo);
         }
         b->gl_dirty = 0;
     }
+    glBindBuffer(target, b->gl_name);
     return b->gl_name;
 }
 
@@ -506,7 +576,7 @@ static GLuint gles_bind_buffer(GLenum target, Obj *b) {
 static void gles_forget(Obj *h) {
     if (!h->gl_name || !gl.active) return;
     gles_make_current();
-    if (h->kind == K_VB || h->kind == K_IB) glDeleteBuffers(1, &h->gl_name);
+    if (h->kind == K_VB || h->kind == K_IB) { glDeleteBuffers(1, &h->gl_name); free((void *)(uintptr_t)h->gl_pers); h->gl_pers = 0; h->gl_updates = 0; }
     else if (h->kind == K_SURF) glDeleteRenderbuffers(1, &h->gl_name);
     else glDeleteTextures(1, &h->gl_name);
     h->gl_name = 0;
@@ -740,7 +810,7 @@ static void gles_apply_state(void) {
     float slope = state_float(175), bias = state_float(195);
     /* Shadows and marks are blended on top of a surface that was drawn by another program, on the same plane. Mobile GPUs do not give
      * both exactly the same depth, so the two flicker; pull what blends without writing depth a hair towards the viewer. */
-    if (slope == 0 && bias == 0 && s[27] && !s[14] && s[7] && s[23] == 4) {
+    if (!gles_safe() && slope == 0 && bias == 0 && s[27] && !s[14] && s[7] && s[23] == 4) {
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(-1.f, -4.f);
     } else if (slope != 0 || bias != 0) {
@@ -974,6 +1044,38 @@ static void gles_surface_written(uint32_t surf) {
 }
 /* The game steps once per frame and expects a 60 Hz display; phones run at up to 120 Hz and the host build has no display at all.
  * Absolute deadlines, so a late frame does not push the following ones back. W32_HZ: another rate, 0 for none (tests). */
+#ifdef __ANDROID__
+/* Tells Android how long a frame took and how long it may take, so that the CPU clock follows the game (Android 13 and later). */
+#include <dlfcn.h>
+#include <sys/resource.h>
+#include <unistd.h>
+static void gles_hint(int64_t work) {
+    static void *ses; static int (*report)(void *, int64_t); static int init;
+    if (!init) {
+        init = 1;
+        setpriority(PRIO_PROCESS, 0, -8);
+        void *lib = dlopen("libandroid.so", RTLD_NOW);
+        void *(*mgr)(void) = lib ? (void *(*)(void))dlsym(lib, "APerformanceHint_getManager") : NULL;
+        void *(*make)(void *, const int32_t *, size_t, int64_t) = lib ? (void *(*)(void *, const int32_t *, size_t, int64_t))dlsym(lib, "APerformanceHint_createSession") : NULL;
+        report = lib ? (int (*)(void *, int64_t))dlsym(lib, "APerformanceHint_reportActualWorkDuration") : NULL;
+        int32_t tid = (int32_t)gettid(); void *m = mgr ? mgr() : NULL;
+        if (m && make && report) ses = make(m, &tid, 1, 12000000);      /* leave room for the compositor */
+        w32_log("PERF: CPU clock hints %s", ses ? "on" : "not supported");
+    }
+    if (ses && work > 0) report(ses, work);
+}
+#endif
+static int64_t gles_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
+/* GPU time of one frame in 30 */
+static GLuint g_query; static int g_query_state;
+static void gles_gpu_frame(void) {
+    if (!g_query) return;
+    if (g_query_state == 1) { glEndQuery(0x88BF); g_query_state = 2; }
+    else if (g_query_state == 2) {
+        GLuint ok = 0, ns = 0; glGetQueryObjectuiv(g_query, GL_QUERY_RESULT_AVAILABLE, &ok);
+        if (ok) { glGetQueryObjectuiv(g_query, GL_QUERY_RESULT, &ns); gst.gpu_ns += ns; gst.gpu_n++; g_query_state = 0; }
+    } else if (gl.present_count % 30 == 0) { glBeginQuery(0x88BF, g_query); g_query_state = 1; }
+}
 static void gles_pace(void) {
     static struct timespec due; struct timespec now;
     static long period = -1;
@@ -992,6 +1094,7 @@ static void gles_present(void) {
     { extern volatile int w32_trace_req; if (w32_trace_req == 1) { trace_wanted = (int)gl.present_count; w32_trace_req = 2; } else if (w32_trace_req) w32_trace_req = 0; }
     if (gl.present_count <= 1) w32_log("GLES: present #1 tid=%lu", gles_tid());
     if (!gl.active) return;
+    static int64_t frame_start;
 #ifdef __ANDROID__
     if (g_sdl_window) {
         int dw = cur_w, dh = cur_h;
@@ -1012,13 +1115,21 @@ static void gles_present(void) {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             gles_bind_target();
         }
+        gles_gpu_frame(); gles_frame_end();
+        if (frame_start) gles_hint(gles_now() - frame_start);
+        int64_t t1 = gles_now();
         SDL_GL_SwapWindow(g_sdl_window);
+        gst.swap_ns += gles_now() - t1;
         /* pumping here is what lets SDL park this thread while the app is in the background */
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
     }
+#else
+    gles_gpu_frame(); gles_frame_end();
 #endif
-    gles_pace();
+    { int64_t t1 = gles_now(); gles_pace(); int64_t t2 = gles_now(); gst.pace_ns += t2 - t1;
+      if (frame_start) { int64_t d = t2 - frame_start; if (d > gst.worst_ns) gst.worst_ns = d; if (d > 18500000) gst.slow++; }
+      frame_start = t2; }
     if (!gl.dump_parsed) {
         gl.dump_parsed = 1;
         const char *e = getenv("FC3_GL_DUMP");
@@ -1035,12 +1146,12 @@ static void gles_present(void) {
     extern char w32_shot_path[600]; extern volatile int w32_shot_req;
     int do_dump = w32_shot_req;
     for (int i = 0; i < gl.ndump; i++) if ((int)gl.present_count == gl.dump_list[i]) do_dump = 1;
-    if (gl.present_count <= 3 || (gl.present_count % 200) == 0 || do_dump)
+    if (gl.present_count <= 3 || (gl.present_count % 3000) == 0 || do_dump)
         w32_log("GLES: present #%u draws=%u target=%#x main=%u off=%u fail=%u clears=%u lastclr=%08x/%u rtsw=%u vp=%d,%d,%d,%d",
                 gl.present_count, gl.draws, gl.target_surf, gl.st_draw_main, gl.st_draw_off, gl.st_draw_fail,
                 gl.st_clear, gl.last_clear, gl.last_clear_flags, gl.st_rt_switches,
                 (int)g_viewport[0], (int)g_viewport[1], (int)g_viewport[2], (int)g_viewport[3]);
-    if (gl.present_count <= 3 || (gl.present_count % 200) == 0)
+    if (gl.present_count <= 3 || (gl.present_count % 3000) == 0)
         w32_log("GLES: api cre_vs=%u set_vs=%u cre_ps=%u set_ps=%u cre_decl=%u set_decl=%u set_fvf=%u cur_vs=%#x cur_ps=%#x decl=%#x",
                 n_cre_vs, n_set_vs, n_cre_ps, n_set_ps, n_cre_decl, n_set_decl, n_set_fvf, g_cur_vs, g_cur_ps, g_cur_decl);
     extern volatile int w32_rec;
@@ -1085,4 +1196,18 @@ static void gles_present(void) {
     }
     GLenum err = gl.present_count % 60 == 0 ? glGetError() : 0;      /* asks a threaded driver to finish its work: not every frame */
     if (err && gl.errors++ < 8) w32_log("GLES: GL error %#x", err);
+}
+static void gles_stats_log(int n) {
+    long khz = 0; int cpu = 0;
+#ifdef __ANDROID__
+    extern int sched_getcpu(void); cpu = sched_getcpu();
+    char path[80]; snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", cpu);
+    FILE *f = fopen(path, "r"); if (f) { if (fscanf(f, "%ld", &khz) != 1) khz = 0; fclose(f); }
+#endif
+    w32_log("PERF:   swap %.2f ms, spare %.2f ms, GPU %.2f ms, slow frames %u of %d, worst %.1f ms, core %d at %ld MHz", gst.swap_ns / 1e6 / n, gst.pace_ns / 1e6 / n,
+            gst.gpu_n ? gst.gpu_ns / 1e6 / gst.gpu_n : 0., gst.slow, n, gst.worst_ns / 1e6, cpu, khz / 1000);
+    double d = n;
+    w32_log("PERF:   %.0f draws, %.1f copies %.0f KB, %.1f subdata %.0f KB, %.1f slices, %u stalls, %.1f constants, %.2f textures", (gl.draws - gst.draws) / d,
+            gst.puts / d, gst.put_kb / d / 1024, gst.subs / d, gst.sub_kb / d / 1024, gst.moves / d, gst.stalls, gst.consts / d, gst.texs / d);
+    memset(&gst, 0, sizeof gst); gst.draws = gl.draws;
 }

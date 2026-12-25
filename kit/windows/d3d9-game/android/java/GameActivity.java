@@ -2,12 +2,13 @@ package org.recomp.tmnt2;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.system.Os;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.Surface;
-import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -48,8 +49,11 @@ public class GameActivity extends SDLActivity {
             String mode = getIntent().getStringExtra("mode");
             if (mode != null) Os.setenv("W32_WIDE", mode, true);
             Os.setenv("HB_WATCHDOG", "0", true);
+            if (getIntent().getBooleanExtra("safe", false)) Os.setenv("W32_SAFE", "1", true);
+            log.renameTo(new File(getFilesDir(), "tmnt2.previous.log"));      /* one run per file: the log screen shows the newest */
             LogActivity.jlog(log, "--- game start pid=" + android.os.Process.myPid() + " " + Build.MODEL
-                + " Android " + Build.VERSION.RELEASE + " ---");
+                + " Android " + Build.VERSION.RELEASE + " app " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName
+                + " mode " + mode + " ---");
         } catch (Throwable t) { LogActivity.jlog(log, "setup: " + t); }
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -57,12 +61,7 @@ public class GameActivity extends SDLActivity {
         wl.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setAttributes(wl);
-        if (Build.VERSION.SDK_INT >= 30 && mSurface != null) mSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
-            /* the game runs at exactly 60: without this an adaptive display may pick 48, 80 or 90 Hz and show uneven frames */
-            @Override public void surfaceCreated(SurfaceHolder h) { h.getSurface().setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE); }
-            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { }
-        });
+        health.run();
         ViewGroup content = findViewById(android.R.id.content);
         if (content != null) {
             view = new TouchView(this);
@@ -71,6 +70,19 @@ public class GameActivity extends SDLActivity {
         }
         hideBars();
     }
+
+    /* what the phone itself does to the speed, next to the PERF lines of the game */
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final Runnable health = new Runnable() {
+        private String last = "";
+        @Override public void run() {
+            PowerManager pm = getSystemService(PowerManager.class);
+            String s = "PHONE: display " + Math.round(getWindowManager().getDefaultDisplay().getRefreshRate()) + " Hz, heat level "
+                + pm.getCurrentThermalStatus() + " of 6, power saving " + (pm.isPowerSaveMode() ? "on" : "off");
+            if (!s.equals(last)) LogActivity.jlog(new File(getFilesDir(), "tmnt2.log"), last = s);
+            timer.postDelayed(this, 5000);
+        }
+    };
 
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) hideBars(); }
 
@@ -97,6 +109,7 @@ public class GameActivity extends SDLActivity {
     /* Leaving the game ends its process, so the next start is a clean boot. */
     @Override
     protected void onDestroy() {
+        timer.removeCallbacks(health);
         super.onDestroy();
         if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());
     }

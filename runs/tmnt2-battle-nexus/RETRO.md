@@ -28,3 +28,8 @@ An extension filter excluded DLLs packaged as ASI plugins; both audit scripts no
 - Widescreen belongs in the first device build: rule 22, 14 s14.8.
 - Two limiters in a row (W39) were visible in the host log too, had anyone compared fps with CPU per frame.
 - `pkill -x game` could hit another project's run (W41).
+
+## Build 3
+- A log that starts with the oldest run cost a whole round trip: the owner sent build 1's log for build 2 (W42).
+- Host fps with a software renderer and no flush measured skipped frames (W43). Compare CPU per frame, and flush.
+- Several phone-only changes shipped at once without a switch or timings in the log, so the slow one could not be named.

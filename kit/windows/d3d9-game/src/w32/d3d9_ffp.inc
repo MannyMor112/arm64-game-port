@@ -369,19 +369,34 @@ static void ffp_vertex_constants(const ProgKey *k, const int *lights, float (*v)
     }
 }
 
-/* ---- streaming buffers: append, orphan when full ---- */
-typedef struct { GLuint name; uint32_t size, pos; } Ring;
+/* ---- streaming buffers: append; gen changes when a new piece of memory is started ---- */
+typedef struct { GLuint name; uint32_t size, pos, gen; Pers p; } Ring;
 static uint32_t ring_put(Ring *r, GLenum target, const void *data, uint32_t size, uint32_t align) {
-    if (!r->name) glGenBuffers(1, &r->name);
-    glBindBuffer(target, r->name);
     uint32_t pos = (r->pos + align - 1) / align * align;
+    gst.puts++; gst.put_kb += size;
+    if (gles_storage) {
+        if (!r->p.map || size > r->p.size) {
+            if (r->p.map) glDeleteBuffers(1, &r->p.name);
+            uint32_t want = 1u << 20; while (want < size) want *= 2;
+            if (pers_make(&r->p, target, want, 6)) { r->name = r->p.name; r->gen++; pos = 0; }
+        } else if (pos + size > r->p.size) { pers_next(&r->p); r->gen++; pos = 0; }
+        if (r->p.map) {
+            uint32_t at = r->p.slice * r->p.size + pos;
+            glBindBuffer(target, r->name);
+            memcpy(r->p.map + at, data, size); r->pos = pos + size;
+            return at;
+        }
+        r->size = 0;
+    }
+    if (!r->size) { glGenBuffers(1, &r->name); pos = 0; }
+    glBindBuffer(target, r->name);
     if (!r->size || pos + size > r->size) {
         if (r->size < (4u << 20)) r->size = 4u << 20;
         if (size > r->size) r->size = size;
         glBufferData(target, r->size, NULL, GL_STREAM_DRAW);
-        pos = 0;
+        pos = 0; r->gen++;
     }
-    gles_put(target, pos, size, data);      /* never written twice before the storage is replaced */
+    glBufferSubData(target, pos, size, data);
     r->pos = pos + size;
     return pos;
 }
@@ -390,11 +405,12 @@ static void put_constants(int slot, const void *data, uint32_t size) {
     static uint8_t last[2][256 * 16]; static uint32_t last_size[2]; static GLint align;
     if (!align) { glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align); if (align < 16) align = 16; }
     if (last_size[slot] == size && !memcmp(last[slot], data, size)) return;
+    gst.consts++;
     /* a wrap replaces the storage, so the other slot has to be written again */
-    uint32_t before = g_uring.pos, pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, data, size, (uint32_t)align);
+    uint32_t before = g_uring.gen, pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, data, size, (uint32_t)align);
     glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)slot, g_uring.name, pos, size);
     memcpy(last[slot], data, size); last_size[slot] = size;
-    if (pos < before && last_size[!slot]) {
+    if (g_uring.gen != before && last_size[!slot]) {
         pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, last[!slot], last_size[!slot], (uint32_t)align);
         glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)!slot, g_uring.name, pos, last_size[!slot]);
     }
@@ -581,7 +597,7 @@ static int gles_setup(const VtxSource *src) {
             stride = g_stream_stride[st];
             off = (int64_t)stride * src->base + g_stream_off[st] + elems[i].offset;
             if (off < 0 || off >= buf->size) { gles_log_once("vertex offset outside the buffer", (uint32_t)off); return 0; }
-            gles_bind_buffer(GL_ARRAY_BUFFER, buf);
+            gles_bind_buffer(GL_ARRAY_BUFFER, buf); off += gles_buf_base(buf);
         }
         glEnableVertexAttribArray((GLuint)n);
         glVertexAttribPointer((GLuint)n, size, type, norm, (GLsizei)stride, (const void *)(uintptr_t)off);
@@ -676,7 +692,7 @@ static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
         if ((uint64_t)(uint32_t)start + (uint64_t)count > ib->size / isz) { gles_log_once("index range", (unsigned)start); return 0; }
         gles_bind_buffer(GL_ELEMENT_ARRAY_BUFFER, ib);
         (void)minv; (void)nv;
-        glDrawElements(mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)((uint32_t)start * isz));
+        glDrawElements(mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)(gles_buf_base(ib) + (uint32_t)start * isz));
     } else glDrawArrays(mode, 0, count);
     return 1;
 }

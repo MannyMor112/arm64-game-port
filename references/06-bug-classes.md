@@ -180,6 +180,10 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W39: Two frame limiters in a row
 - W40: Flicker on the phone only
 - W41: Another session's process has the same name
+- W42: The owner's log shows an old run
+- W43: Host frame rate without a display is not a frame rate
+- W44: A Win32 shim shadows a GL function
+- W45: Buffer updates on a phone GPU
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source

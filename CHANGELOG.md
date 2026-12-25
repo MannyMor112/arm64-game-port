@@ -8,6 +8,8 @@
 ## Unreleased - TMNT 2: Battle Nexus (run 10)
 - **In-app download of the game files for every port (rule 21):** `kit/android-download/`, background service, resume, hash check, host test.
 - **Full-screen shape without stretching (rule 22):** `guest_patch.py`, `tmnt_wide.c`, 14 s14.8. Bug classes W39-W41, `flicker.py`, frame recording in `devctl.c`.
+- After the second phone report: persistent mapped buffers, working extension detection, CPU clock hints, one log per run with speed lines first. Bug classes W42-W45,
+  `par.sh`, `threads.sh`.
 - D3D9 on GLES: state cache, unsynchronised buffer updates, exact frame pacing, clip control, decal offset.
 - New `kit/windows/d3d9-game/`: lifter, runtime, host tools and in-process Android app for i386 games with D3D9, DirectSound and DirectInput 8.
 - `lift_pe.py` there finds functions that follow a tail `jmp` without padding (W34); `missed_ptrs.py` lists every rejected code pointer.
