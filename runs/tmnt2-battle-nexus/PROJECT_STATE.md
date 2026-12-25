@@ -8,13 +8,13 @@ SecuROM and is not used; this project contains no code to get around it. Game fi
 | Intake | done | 21 files in inputs.sha256 |
 | Lift | built | 27,178 functions; 5 of them in extra chunk c16 (W34) |
 | Instruction test | functionally tested | `tests/insn_diff.py game/TMNT2.exe`: 842 forms, 20,206 runs against Unicorn; 1 failure, at data decoded as code |
-| Host run (ARM64 Linux, Mesa software GL) | functionally tested | logos, movies with sound, menus, 1-4 pads, world map, stages 0-1 and 0-2, two-player combat, pause, save, boot-time load, Continue; 0 failed draws |
+| Host run (ARM64 Linux, Mesa software GL) | functionally tested | logos, movies with sound, menus, 1-4 pads, world map, stages 0-1 and 0-2, two-player combat, pause, save, boot-time load, Continue, 1440x1080 in stage 0-1; 0 failed draws |
 | Memory | measured on host | 35 MB live, 87 MB of the arena used in stage 0-2 |
 | Android library and APK | built, signature verified | `android/build_bionic.sh`, `android/build_apk.sh`; no game files inside; all symbols resolve against Android 14 libraries |
 | APK library under Android 14 linker64 + bionic, no GPU | executed | start, data files, menus and the stage 0-2 fight; 5.9 ms CPU per frame in the last sample (Neoverse-N1) |
 | Android run | **not tested** | needs the S23 |
 
-Not tested: 1440x1080 in a stage, stages after 0-2, bosses, three or four players in a stage, clearing a stage normally, sound by ear, speed on the phone.
+Not tested: stages after 0-2, bosses, three or four players in a stage, clearing a stage normally, sound by ear, speed on the phone.
 
 Known gaps: C++ exceptions end the game (`RaiseException` logs and stops; the unwind handlers are not lifted). 16:9 is not offered: the game
 only accepts 4:3 modes, the app adds black bars. A save made with fewer controllers than at the next start crashes the original game's own code
@@ -22,3 +22,5 @@ only accepts 4:3 modes, the app adds black bars. A save made with fewer controll
 
 Build: `FULL=1 bash build.sh` (full lift) or `bash build.sh`; then `android/build_bionic.sh`, `android/build_apk.sh`.
 Host control: `scripts/title.sh`, `scripts/continue2.sh`, `scripts/fight.sh`, `scripts/stage1.sh`, `scripts/ctl.py`.
+
+Known cosmetic: at 1440x1080 the P1/P2 name tags are small; the game draws them at a fixed pixel size.
