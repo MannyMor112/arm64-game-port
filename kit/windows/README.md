@@ -4,6 +4,8 @@ Snapshot of the scripts and runtime the Windows i386 workflow (references/14) wa
 one target (Far Cry 3's `farcry3.exe` + `FC3.dll` at base 0x10000000) and carry its constants in `w32_shims.py`,
 `gen_img32.py` (load bases, stub window) and `android/build_apk.sh` (paths, package name `org.recomp.fc3`).
 
+**For a D3D9 game start from [`d3d9-game/`](d3d9-game/README.md), a newer and complete set.**
+
 - `scripts/`: `analyze_pe.py` (Stage A), `lift_pe.py` (capstone i386 -> post-pass IR), `gen_globals32.py`,
   `gen_img32.py`, `gen_crt.py` (MSVCR/MSVCP shims from the import list), `gen_unlifted.py`, `fix_ir.py`,
   `fix_labels.py`, `fix_entry.py`, `derive_arity.py`, `w32_shims.py`, `build32.sh`.

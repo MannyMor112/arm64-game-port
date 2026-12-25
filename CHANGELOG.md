@@ -5,6 +5,13 @@
 - **Lift driver:** passes no longer run with `python -I`, which hid packages installed with `pip install --user`: `doctor` was green and the first pass failed
   with `No module named 'elftools'`. Found by the first GitHub test run.
 
+## Unreleased - TMNT 2: Battle Nexus (run 10)
+- New `kit/windows/d3d9-game/`: lifter, runtime, host tools and in-process Android app for i386 games with D3D9, DirectSound and DirectInput 8.
+- `lift_pe.py` there finds functions that follow a tail `jmp` without padding (W34); `missed_ptrs.py` lists every rejected code pointer.
+- `insn_diff.py`: differential test of every instruction form in an exe against Unicorn. `devctl.c` + `ctl.py`: frame-timed control of a host run.
+- x87 as inlined `double` operations, alias tags and local-dynamic TLS (W37, W38): a fight went from 80% to 25% of the time in game code on the host.
+- Bug classes W32-W38, 14 s14.7, protection check in 13 s1, `runs/tmnt2-battle-nexus/`.
+
 ## 0.15 (2026-12-25) - faster lift loop, one project config, tests, less to read
 - **Lift driver:** `lift_chunks.py` runs chunks in parallel, runs the pass chain in one process, validates IR once per chunk and caches by content (before, an
   edited pass did not rebuild an existing `final.ll`). A failed chunk is redone pass by pass to name the culprit. Alien Arena's two chunks:

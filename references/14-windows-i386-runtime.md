@@ -114,3 +114,27 @@ Companion to the W25-W31 bug classes and 08 s3c. Target: 1.4 MB `Hamsterball.exe
 - **Android packaging/input gates:** link the `.so` with `-Wl,--no-undefined` and run `scripts/check_so_symbols.py` on the APK (the missing
   `globals32.o` TLS/x87 bank failed bionic dlopen, A44); test the touch/tilt state machines on the host and ship transition logs (08 s3c, A45-A49,
   T37). The separate `motion[]`/`held[]` key banks are the single most important input fix for a sensor + pad game.
+
+## 14.7 Run 10 (TMNT 2: Battle Nexus): RenderWare on D3D9 fixed function, CRI movies, four pads
+4.8 MB PE32 exe, no relocations, static CRT, 27,178 lifted functions, 152 imports. Reached on ARM64 Linux: movies with sound, menus, two stages, two-player
+combat, save and load (functionally tested). The APK is built, not device-run. A coherent copy of lifter, runtime and scripts is in
+`kit/windows/d3d9-game/`; start from it for the next i386 game with D3D9, DirectSound and DirectInput 8.
+
+1. **Test instructions before the first run.** `tests/insn_diff.py EXE` wraps every distinct instruction form of the exe, lifts it and compares it with Unicorn
+   on random inputs (842 forms, 20,206 runs, under 30 s). Run it after every lifter change.
+2. **List the missed pointers** after discovery (W34). `lift_pe.py --only RVA,...` lifts the few missing functions as an extra chunk: 25 s instead of a full
+   relift. Add the new starts to `funclist.txt` before generating the image table.
+3. **Fixed function on GLES:** generate one GLSL program per state combination (lights, texture stages, fog, alpha test) instead of doing T&L on the CPU.
+4. **Display modes:** games of this age accept only 4:3 and may filter the list again. After a fullscreen CreateDevice/Reset the window size and
+   `GetSystemMetrics` must follow the mode. Present letterboxed.
+5. **Free memory for real.** HeapFree and VirtualFree must reuse memory, and D3D objects must be freed once released and unbound. Android leaves about 450 MB
+   below 4 GiB. Log live and used MB every 1,000 frames.
+6. **Frame limit:** the phone presents at 120 Hz. Limit to the rate the game expects.
+7. **Drive the host run by frames, not milliseconds.** `src/w32/devctl.c` + `scripts/ctl.py 'ptap 0 1' 'f 60' 'shot a'`. On a loaded machine a 100 ms press
+   fell between two frames and looked like an input bug. State units in the tool's help: stick values are percent.
+8. **Reach later stages early.** A save edited to unlock the map exposed W34 within one fight; the first stage alone had passed.
+9. **Compile with a native clang** and use the NDK only to link when its clang is an x86 binary under emulation (about 15 times slower).
+10. **Profile the heaviest scene before the device build** (W37, W38). Software GL hides the problem: check what share of the time is in the game binary.
+    Tag guest memory and CPU state as non-overlapping (`scripts/tag_alias.py`); without it every guest store reloads all registers.
+11. **Play the APK's library under Android's own linker64, without a GPU.** With `W32_CTL` set, the packaged `.so` can be driven by frames into a fight. That tests
+    bionic, TLS and relocations, and the `PERF:` log line gives CPU per frame without the renderer. Start the harness with no spinner threads when measuring.

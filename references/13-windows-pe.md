@@ -10,6 +10,9 @@ installer or source archive and each extracted image. Keep installer code and th
 A demo is a development input; repeat Stage A and the oracle on the retail build before claiming retail parity.
 Keep proprietary inputs and derived outputs out of version control; use an ignored local input directory.
 
+Check where the entry point lies before anything else. An entry outside `.text`, in an oddly named section, with few or fake imports means disc
+protection (W35). Do not write a bypass; ask the owner for a build that starts in `.text`.
+
 Extract with a format-appropriate tool or install in an isolated Windows environment. Audit the extracted game tree:
 
 ```sh

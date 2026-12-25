@@ -170,6 +170,13 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W29: D3D8 fixed-function T&L is not the D3D9 shim
 - W30: DirectSound8 secondary buffers and BASS `.mo3`
 - W31: Shutdown-only exit crash can be mistaken for gameplay input failure
+- W32: Movies black or frozen because the play cursor does not advance
+- W33: D3D9 shader and vertex-declaration objects are not resources
+- W34: Function after a tail `jmp` without padding is never discovered
+- W35: Entry point inside a protection section
+- W36: Saved options depend on the number of input devices
+- W37: x87 as `long double` makes a 3D game unplayable on ARM64
+- W38: One TLS lookup per register in an Android `.so`
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source

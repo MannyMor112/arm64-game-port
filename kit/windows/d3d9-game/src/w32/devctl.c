@@ -1,0 +1,58 @@
+/* devctl.c - drive a running host build from a shell: W32_CTL=<dir> polls <dir>/cmd every 5 ms.
+ * pad N MASK [X Y] sets pad N (buttons in hex, stick in percent); ptap N MASK presses it for 5 frames.
+ * Lines: down DIK | up DIK | tap DIK | f N (wait N frames) | wait MS | shot NAME (writes <dir>/NAME.ppm). DIK in hex. */
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "w32.h"
+#include "w32_pad.h"
+extern int w32_key_hold[256];
+char w32_shot_path[600];            /* Present writes the frame here and clears it */
+volatile int w32_shot_req, w32_trace_req;    /* trace: log every draw of the next frame */
+volatile unsigned w32_frames;      /* presents so far */
+#if 1  /* does nothing unless W32_CTL is set, so it can stay in the Android library */
+static void frames(int n) { unsigned t = w32_frames + (unsigned)n; for (int i = 0; i < 20000 && (int)(t - w32_frames) > 0; i++) usleep(1000); }
+static void *ctl(void *arg) {
+    const char *dir = arg;
+    char p[512], q[512], line[256];
+    snprintf(p, sizeof p, "%s/cmd", dir); snprintf(q, sizeof q, "%s/cmd.run", dir);
+    for (;;) {
+        usleep(5000);
+        if (rename(p, q)) continue;
+        FILE *f = fopen(q, "r");
+        while (f && fgets(line, sizeof line, f)) {
+            char w[32] = "", a[128] = "";
+            sscanf(line, "%31s %127s", w, a);
+            unsigned k = strtoul(a, NULL, 16) & 255;
+            if (!strcmp(w, "down")) w32_key_hold[k] = 0x80;
+            else if (!strcmp(w, "up")) w32_key_hold[k] = 0;
+            else if (!strcmp(w, "tap")) { w32_key_hold[k] = 0x80; frames(5); w32_key_hold[k] = 0; frames(5); }
+            else if (!strcmp(w, "pad") || !strcmp(w, "ptap")) {
+                unsigned n = 0, m = 0; int x = 0, y = 0;
+                sscanf(line, "%*s %u %x %d %d", &n, &m, &x, &y);
+                W32Pad *p = &w32_pads[n & 3];
+                p->buttons = m; p->axis[0] = x / 100.f; p->axis[1] = y / 100.f;
+                if (w[1] == 't') { frames(5); p->buttons = 0; frames(5); }
+            }
+            else if (!strcmp(w, "trace")) { w32_trace_req = 1; for (int i = 0; i < 1000 && w32_trace_req; i++) usleep(5000); }
+            else if (!strcmp(w, "f")) frames(atoi(a));
+            else if (!strcmp(w, "wait")) usleep(atoi(a) * 1000);
+            else if (!strcmp(w, "shot")) {
+                snprintf(w32_shot_path, sizeof w32_shot_path, "%s/%s.ppm", dir, a);
+                w32_shot_req = 1;
+                for (int i = 0; i < 1000 && w32_shot_req; i++) usleep(5000);
+            }
+        }
+        if (f) fclose(f);
+        unlink(q);
+    }
+    return NULL;
+}
+__attribute__((constructor)) static void start(void) {
+    const char *dir = getenv("W32_CTL");
+    pthread_t t;
+    if (dir && *dir && !pthread_create(&t, NULL, ctl, (void *)dir)) pthread_detach(t);
+}
+#endif

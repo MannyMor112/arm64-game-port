@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.recomp.tmnt2" android:versionCode="1" android:versionName="0.1">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="33" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <application android:label="TMNT 2 Battle Nexus" android:extractNativeLibs="true"
+        android:allowBackup="false" android:hasCode="true" android:largeHeap="true"
+        android:allowNativeHeapPointerTagging="false">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".GameActivity" android:exported="false" android:process=":game"
+            android:screenOrientation="landscape" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|screenLayout|uiMode|navigation"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".LogActivity" android:exported="false" android:label="TMNT 2 log" />
+    </application>
+</manifest>

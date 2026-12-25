@@ -146,3 +146,30 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   null) during process teardown; the game had reached all menus and the race. Record exit/teardown faults
   separately, install the fatal handler and use the `_exit(rc)` rule (A6/A13) when destructors are not needed,
   and ask the owner whether the crash happened while playing or when leaving.
+- **W32. Movies black or frozen because the play cursor does not advance** (run 10, TMNT 2): CRI Sofdec/ADX (and other middleware) uses
+  `IDirectSoundBuffer::GetCurrentPosition` as the clock for video frames. A stub that returns 0, or a cursor that moves only when Android pulls audio,
+  leaves the picture black while everything else runs. Advance the cursor in real time from the mixer, on the host too (10 ms thread, optional WAV
+  capture), and make `Lock` return two ranges at the buffer end. Detection: the log shows Lock/GetCurrentPosition repeating with one value.
+- **W33. D3D9 shader and vertex-declaration objects are not resources** (run 10): `IDirect3DVertexDeclaration9`, `...VertexShader9` and `...PixelShader9`
+  derive from IUnknown: 5 slots, GetDevice 3, GetDeclaration/GetFunction 4. A generic 11-slot resource vtable calls the wrong method and unbalances
+  the stack. `GetDeclaration` writes the element count; the value passed in is not a limit. Derive every vtable from the SDK header, including its base.
+- **W34. Function after a tail `jmp` without padding is never discovered** (run 10; refines W25): a pointer scan that accepts targets only after CC/C3/90/00
+  or a known prologue rejected `0x4d3550`, listed in ten vtables, because the byte before it is the `50` of `jmp [edx+50h]`. Menus, movies
+  and the first stage ran; the first fight crashed. Detection: `kit/windows/d3d9-game/scripts/missed_ptrs.py EXE FUNCLIST` lists every code pointer in data that is not a
+  start. Fix: for aligned dwords in data sections, decode from the previous start and accept a target on an instruction boundary after `jmp` or `ret`.
+  Of 1,960 rejected pointers 5 were functions; most others were text ("LACP" is 0x5043414c), protection leftovers and C++ exception handlers.
+- **W35. Entry point inside a protection section** (run 10): an entry outside `.text` in an oddly named section (`.ysnkvb`) and few or fake imports means
+  disc protection. Check it at intake, before lifting. Do not write a bypass. Ask the owner for a build they may use that starts in `.text`, record both
+  hashes, and make the app's importer check the hash with a clear message.
+- **W36. Saved options depend on the number of input devices** (run 10): the game stores six pad configurations from an array sized for the devices present;
+  loading with more devices reads garbage and stops on an assertion. Report a constant number of controllers from the first start (four, idle if absent)
+  and test save, quit, start, load. A single session never shows it.
+- **W37. x87 as `long double` makes a 3D game unplayable on ARM64** (run 10): `x86_fp80`/`long double` is 128-bit software arithmetic there (`__multf3`,
+  `__addtf3`). A fight spent 80% of its time in game code, nearly all of it in the x87 helpers. Detection: `perf report --sort dso,symbol` on the heaviest scene
+  before the first device build; `__*tf3` near the top. Fix: keep the stack in `double` (MSVC code runs at 53 bits), keep the 64-bit integer of `fild qword` in a
+  side array, inline the operations as bitcode (`kit/windows/d3d9-game/src/inline/`, `scripts/lifted_cc.sh`), and gate with `insn_diff.py`. Use
+  `long double` only inside `fyl2x`/`f2xm1`, where `pow` needs it. Same scene afterwards: 25%.
+- **W38. One TLS lookup per register in an Android `.so`** (run 10): the emulated CPU state is thread-local. In an executable each access is a fixed offset,
+  but in a shared library every variable costs a TLS descriptor call, which the host build never shows. Count them: `readelf -rW chunk.o | grep -c TLSDESC_CALL`
+  (315 in five functions). `-mllvm -aarch64-elf-ldtls-generation` shares one lookup per function (5). lld 14 rejects the relocations
+  (`unknown relocation (528)`); link with GNU `ld`, and run the result under a real bionic linker before shipping.
