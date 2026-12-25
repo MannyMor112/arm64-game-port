@@ -42,6 +42,7 @@ typedef struct {
     char error[128];
 } D3dShaderInfo;
 
+extern int d3d9_zero_to_one;
 /* Parse the token stream only: version, declarations, samplers. */
 bool d3d9_shader_scan(const uint32_t *tokens, size_t words, D3dShaderInfo *info);
 /* Translate to GLSL. Returns the text length, or 0 with info->error set. */

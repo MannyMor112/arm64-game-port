@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.recomp.tmnt2" android:versionCode="1" android:versionName="0.1">
+    package="org.recomp.tmnt2" android:versionCode="2" android:versionName="0.2">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="33" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="TMNT 2 Battle Nexus" android:extractNativeLibs="true"
         android:allowBackup="false" android:hasCode="true" android:largeHeap="true"
         android:allowNativeHeapPointerTagging="false">
@@ -20,5 +26,6 @@
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".LogActivity" android:exported="false" android:label="TMNT 2 log" />
+        <service android:name="org.recomp.data.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

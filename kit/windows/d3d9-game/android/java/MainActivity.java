@@ -23,6 +23,7 @@ import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.recomp.data.DownloadUi;
 
 /* Start screen: copies the player's own game files (a folder or a zip) into the app, checks them, starts the game. */
 public class MainActivity extends Activity {
@@ -34,14 +35,16 @@ public class MainActivity extends Activity {
         "voice2.bin", "WaveData.bin", "ReadMe.htm" };
     private static final long[] SIZES = { 24508, 434857984, 209088512, 205139968, 197124096, 199387136, 189691904, 79562752,
         502067200, 118784, 40960, 44236800, 45991936, 22614016, 15364096, 45981 };
-    private static final int[][] RES = { { 1440, 1080 }, { 1024, 768 }, { 640, 480 }, { 1600, 1200 } };
+    private static final int[] HEIGHT = { 1080, 720, 480, 1200 };
+    private static final String[] SHAPE = { "Full screen", "16:9", "Original 4:3" };
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView status;
-    private Button play, folder, zip, res;
+    private Button play, folder, zip, res, shape, load;
     private volatile boolean busy;
     private long copied, lastShown;
-    private int resIdx;
+    private int resIdx, shapeIdx;
+    private DownloadUi dl;
 
     static File gameDir(Context c) { return new File(c.getFilesDir(), "game"); }
 
@@ -56,16 +59,21 @@ public class MainActivity extends Activity {
     private void say(String s) { ui.post(() -> status.setText(s)); }
     private void refresh() {
         String m = missing();
-        play.setEnabled(!busy && m.isEmpty()); folder.setEnabled(!busy); zip.setEnabled(!busy);
-        if (!busy) status.setText(m.isEmpty() ? "Game files ready."
-            : m.split(" ").length > NAMES.length ? "Import your game files first (2.1 GB): a folder or a zip of the installed game."
+        boolean down = dl.running(), idle = !busy && !down;
+        play.setEnabled(idle && m.isEmpty()); folder.setEnabled(idle); zip.setEnabled(idle);
+        load.setEnabled(!busy && !m.isEmpty() && dl.available()); load.setText(down ? "Pause download" : "Download");
+        String d = dl.status();
+        if (!busy) status.setText(m.isEmpty() && !down ? "Game files ready." : d != null ? d
+            : m.split(" ").length > NAMES.length ? "The game files are needed once: download them (1.7 GB), or import a folder or zip."
             : "Still missing:" + m);
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        resIdx = getPreferences(0).getInt("res", 0);
+        resIdx = Math.min(getPreferences(0).getInt("height", 0), HEIGHT.length - 1);
+        shapeIdx = Math.min(getPreferences(0).getInt("shape", 0), SHAPE.length - 1);
+        dl = new DownloadUi(this, gameDir(this), this::refresh);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
@@ -77,12 +85,20 @@ public class MainActivity extends Activity {
         status.setPadding(0, 30, 0, 30);
         root.addView(status);
         LinearLayout row = new LinearLayout(this), row2 = new LinearLayout(this);
-        play = button(row, "Play", () -> { writeIni(); startActivity(new Intent(this, GameActivity.class)); });
+        play = button(row, "Play", () -> {
+            int[] m = mode(); writeIni(m);
+            startActivity(new Intent(this, GameActivity.class).putExtra("mode", m[0] + "x" + m[1]));
+        });
+        shape = button(row, SHAPE[shapeIdx], () -> {
+            shapeIdx = (shapeIdx + 1) % SHAPE.length; shape.setText(SHAPE[shapeIdx]); res.setText(resName());
+            getPreferences(0).edit().putInt("shape", shapeIdx).apply();
+        });
         res = button(row, resName(), () -> {
-            resIdx = (resIdx + 1) % RES.length; res.setText(resName());
-            getPreferences(0).edit().putInt("res", resIdx).apply();
+            resIdx = (resIdx + 1) % HEIGHT.length; res.setText(resName());
+            getPreferences(0).edit().putInt("height", resIdx).apply();
         });
         button(row, "Log", () -> startActivity(new Intent(this, LogActivity.class)));
+        load = button(row2, "Download", () -> { if (dl.running()) dl.stop(); else dl.begin(true); });
         folder = button(row2, "Import folder", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER));
         zip = button(row2, "Import zip", () -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_ZIP));
@@ -91,9 +107,21 @@ public class MainActivity extends Activity {
             + "Controllers work too: X weak/confirm, Y strong, A jump/cancel, B shuriken, R1 dash, L1 guard, L2 swap turtle.", 13, 0xffa0b0a0));
         setContentView(root);
     }
-    @Override protected void onResume() { super.onResume(); refresh(); }
+    @Override protected void onResume() {
+        super.onResume(); refresh(); dl.resume();
+        if (!busy && !missing().isEmpty()) dl.begin(false);     /* first start: offer the download without a button press */
+    }
+    @Override protected void onPause() { dl.pause(); super.onPause(); }
 
-    private String resName() { return RES[resIdx][0] + "x" + RES[resIdx][1]; }
+    /* picture size: the chosen height, and a width that gives the chosen shape on this display */
+    private int[] mode() {
+        android.graphics.Point p = new android.graphics.Point();
+        getWindowManager().getDefaultDisplay().getRealSize(p);
+        int w = Math.max(p.x, p.y), h = Math.min(p.x, p.y), H = HEIGHT[resIdx];
+        double a = shapeIdx == 0 ? Math.min(Math.max((double) w / h, 4 / 3.0), 2.4) : shapeIdx == 1 ? 16 / 9.0 : 4 / 3.0;
+        return new int[] { (int) Math.round(H * a / 2) * 2, H };
+    }
+    private String resName() { int[] m = mode(); return m[0] + "x" + m[1]; }
     private TextView label(String s, float size, int color) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setGravity(Gravity.CENTER);
@@ -106,9 +134,9 @@ public class MainActivity extends Activity {
         return x;
     }
 
-    private void writeIni() {
+    private void writeIni(int[] m) {
         try (FileOutputStream o = new FileOutputStream(new File(gameDir(this), "TMNT2.ini"))) {
-            o.write(("[SCREEN]\r\nWIDTH=" + RES[resIdx][0] + "\r\nHEIGHT=" + RES[resIdx][1] + "\r\nDEPTH=32\r\n").getBytes());
+            o.write(("[SCREEN]\r\nWIDTH=" + m[0] + "\r\nHEIGHT=" + m[1] + "\r\nDEPTH=32\r\n").getBytes());
         } catch (Exception e) { LogActivity.jlog(new File(getFilesDir(), "tmnt2.log"), "ini: " + e); }
     }
 

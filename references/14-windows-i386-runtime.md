@@ -117,7 +117,7 @@ Companion to the W25-W31 bug classes and 08 s3c. Target: 1.4 MB `Hamsterball.exe
 
 ## 14.7 Run 10 (TMNT 2: Battle Nexus): RenderWare on D3D9 fixed function, CRI movies, four pads
 4.8 MB PE32 exe, no relocations, static CRT, 27,178 lifted functions, 152 imports. Reached on ARM64 Linux: movies with sound, menus, two stages, two-player
-combat, save and load (functionally tested). The APK is built, not device-run. A coherent copy of lifter, runtime and scripts is in
+combat, save and load (functionally tested). Build 1 ran on a Galaxy S23 at 45-57 fps with some flicker (owner report and log). A coherent copy of lifter, runtime and scripts is in
 `kit/windows/d3d9-game/`; start from it for the next i386 game with D3D9, DirectSound and DirectInput 8.
 
 1. **Test instructions before the first run.** `tests/insn_diff.py EXE` wraps every distinct instruction form of the exe, lifts it and compares it with Unicorn
@@ -138,3 +138,21 @@ combat, save and load (functionally tested). The APK is built, not device-run. A
     Tag guest memory and CPU state as non-overlapping (`scripts/tag_alias.py`); without it every guest store reloads all registers.
 11. **Play the APK's library under Android's own linker64, without a GPU.** With `W32_CTL` set, the packaged `.so` can be driven by frames into a fight. That tests
     bionic, TLS and relocations, and the `PERF:` log line gives CPU per frame without the renderer. Start the harness with no spinner threads when measuring.
+
+## 14.8 Run 10, after the first phone test: frame rate, widescreen, flicker
+**Patching a lifted game.** `scripts/guest_patch.py` edits the lifted IR from a short list (`hook RVA` renames the lifted function to `..._orig` and lets C code
+take its place, `jump`/`nojump VA` fixes a conditional jump). Idempotent, so it runs in every build. Hooks work through the emulated stack: arguments at `esp+4`,
+return address at `esp`, and a hook that does not call the original pops the return address itself.
+
+**Widescreen for a RenderWare 3 game** (`src/w32/tmnt_wide.c`). Five places, found in this order; each one alone leaves a visible fault:
+1. the display-mode filters (width limit, 4:3 test);
+2. `RwCameraSetViewWindow`: multiply x by the ratio to 4:3. Vertical view unchanged, and culling follows the window;
+3. the game's own 640x480 screen for sprites: x from -320k, width 640k, so units stay square and the 4:3 layout is centred;
+4. `Rt2dDeviceSetMetric`: the same screen for text. Without it letters are stretched;
+5. the caller of `Rt2dDeviceGetStep` that fits 2D animations to the screen (title, map, legends). Without it they are stretched, and shifted once 4 is done.
+Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars.
+
+**Frame rate.** A game's own limiter plus the presenter's gives 48-57 fps although the CPU needs 9 ms (W39). Remove one, and ask the display for a fixed
+60 Hz with `Surface.setFrameRate`. An adaptive panel may otherwise choose another rate.
+
+**Flicker that a host recording does not show** (W40). `rec NAME N` in `devctl.c` stores N frames, `scripts/flicker.py` finds pixels that change back and forth.

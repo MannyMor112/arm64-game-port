@@ -12,12 +12,12 @@ SecuROM and is not used; this project contains no code to get around it. Game fi
 | Memory | measured on host | 35 MB live, 87 MB of the arena used in stage 0-2 |
 | Android library and APK | built, signature verified | `android/build_bionic.sh`, `android/build_apk.sh`; no game files inside; all symbols resolve against Android 14 libraries |
 | APK library under Android 14 linker64 + bionic, no GPU | executed | start, data files, menus and the stage 0-2 fight; 5.9 ms CPU per frame in the last sample (Neoverse-N1) |
-| Android run | **not tested** | needs the S23 |
+| Android run, build 1 | device-run | owner on the S23: runs well, some flicker; 45-57 fps, 8.4-11.7 ms CPU per frame |
+| Android run, build 2 (widescreen, 60 Hz pacing, in-app download) | **not tested on the phone** | parts host-tested, see DEVLOG |
 
-Not tested: stages after 0-2, bosses, three or four players in a stage, clearing a stage normally, sound by ear, speed on the phone.
+Not tested: stages after 0-2, bosses, three or four players in a stage, clearing a stage normally, sound by ear, background download on the phone.
 
-Known gaps: C++ exceptions end the game (`RaiseException` logs and stops; the unwind handlers are not lifted). 16:9 is not offered: the game
-only accepts 4:3 modes, the app adds black bars. A save made with fewer controllers than at the next start crashes the original game's own code
+Known gaps: C++ exceptions end the game (`RaiseException` logs and stops; the unwind handlers are not lifted). A save made with fewer controllers than at the next start crashes the original game's own code
 (see DEVLOG); the Android build always reports four pads, so the number never changes there.
 
 Build: `FULL=1 bash build.sh` (full lift) or `bash build.sh`; then `android/build_bionic.sh`, `android/build_apk.sh`.

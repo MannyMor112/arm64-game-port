@@ -336,11 +336,13 @@ int32_t d9_GetAdapterIdentifier(int32_t o, int32_t adapter, int32_t flags, int32
     }
     return 0;
 }
-static const uint32_t resolutions[][2] = {{640,480},{960,720},{1280,960},{1440,1080},{1600,1200},{800,600},{1024,768},{1280,720},{1920,1080}};
+int w32_wide_mode(uint32_t *w, uint32_t *h);
+static uint32_t resolutions[][2] = {{0,0},{640,480},{960,720},{1280,960},{1440,1080},{1600,1200},{800,600},{1024,768},{1280,720},{1920,1080}};
 void tmnt_allow_hires(void);
 int32_t d9_GetAdapterModeCount(int32_t o, int32_t adapter, int32_t fmt) {
     (void)o; (void)adapter;
     tmnt_allow_hires();
+    if (!w32_wide_mode(&resolutions[0][0], &resolutions[0][1])) { resolutions[0][0] = 640; resolutions[0][1] = 480; }
     return (fmt == 22 || fmt == 23 || fmt == 21) ? (int32_t)(sizeof resolutions / sizeof resolutions[0]) : 0;
 }
 int32_t d9_EnumAdapterModes(int32_t o, int32_t adapter, int32_t fmt, int32_t mode, int32_t out) {

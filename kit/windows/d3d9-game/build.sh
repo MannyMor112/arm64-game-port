@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ "${FULL:-0}" = 1 ] && bash scripts/lift_all.sh
+python3 scripts/guest_patch.py scripts/guest_patches.txt build/ir/exe/c*.ll
 mkdir -p build/obj build/run src/gen
 python3 scripts/gen_globals32.py > src/globals32.ll
 python3 scripts/derive_arity.py game/TMNT2.exe > build/ir/exe/arity.tsv 2>/dev/null || true

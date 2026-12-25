@@ -11,6 +11,7 @@
 extern int w32_key_hold[256];
 char w32_shot_path[600];            /* Present writes the frame here and clears it */
 volatile int w32_shot_req, w32_trace_req;    /* trace: log every draw of the next frame */
+volatile int w32_rec;               /* frames still to record */
 volatile unsigned w32_frames;      /* presents so far */
 #if 1  /* does nothing unless W32_CTL is set, so it can stay in the Android library */
 static void frames(int n) { unsigned t = w32_frames + (unsigned)n; for (int i = 0; i < 20000 && (int)(t - w32_frames) > 0; i++) usleep(1000); }
@@ -39,6 +40,12 @@ static void *ctl(void *arg) {
             else if (!strcmp(w, "trace")) { w32_trace_req = 1; for (int i = 0; i < 1000 && w32_trace_req; i++) usleep(5000); }
             else if (!strcmp(w, "f")) frames(atoi(a));
             else if (!strcmp(w, "wait")) usleep(atoi(a) * 1000);
+            else if (!strcmp(w, "rec")) {   /* rec NAME N: the next N frames as raw RGB in <dir>/NAME.rgb */
+                int n = 0; sscanf(line, "%*s %*s %d", &n);
+                snprintf(w32_shot_path, sizeof w32_shot_path, "%s/%s.rgb", dir, a);
+                unlink(w32_shot_path); w32_rec = n;
+                while (w32_rec > 0) usleep(2000);
+            }
             else if (!strcmp(w, "shot")) {
                 snprintf(w32_shot_path, sizeof w32_shot_path, "%s/%s.ppm", dir, a);
                 w32_shot_req = 1;

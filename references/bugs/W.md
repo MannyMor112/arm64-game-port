@@ -173,3 +173,12 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   but in a shared library every variable costs a TLS descriptor call, which the host build never shows. Count them: `readelf -rW chunk.o | grep -c TLSDESC_CALL`
   (315 in five functions). `-mllvm -aarch64-elf-ldtls-generation` shares one lookup per function (5). lld 14 rejects the relocations
   (`unknown relocation (528)`); link with GNU `ld`, and run the result under a real bionic linker before shipping.
+- **W39. Two frame limiters in a row** (run 10): the game waited 16 whole milliseconds with `Sleep`, the presenter waited again for its own interval. The phone
+  showed 45-57 fps with 8.4-11.7 ms of CPU per frame. Detection: fps below the cap while CPU per frame is far below 16.7 ms. Fix: hook the game's limiter out and
+  pace once, in Present, against absolute deadlines (`clock_nanosleep` with `TIMER_ABSTIME`). Keep that pacing on the host too: without it the game ran several times too fast.
+- **W40. Flicker on the phone only** (run 10, cause not confirmed on the device): shadows and effects lie exactly on the floor and are drawn by another shader; the
+  desktop GPU gives both the same depth, a phone GPU need not. Countermeasures: `invariant gl_Position` in every generated vertex shader, D3D depth range through
+  `EXT_clip_control` where present, a small polygon offset for blended draws that test but do not write depth. Record host frames first to rule out game logic:
+  this game blinks the players in a steady six-frame rhythm for about a second after they enter a stage, with their shadows left in place. Ask the owner what flickers and when.
+- **W41. Another session's process has the same name** (run 10): test scripts ran `pkill -x game` while a second port on the machine used the same binary name.
+  Give every project its own process name and stop only that, or keep the process ID.

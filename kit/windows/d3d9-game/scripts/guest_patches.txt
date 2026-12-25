@@ -1,0 +1,8 @@
+# widescreen (src/w32/tmnt_wide.c)
+nojump 5360c6     # mode list: allow width > 1600
+nojump 5360e0     # mode list: allow shapes other than 4:3
+hook 14ab50       # RwCameraSetViewWindow
+hook 12e4a0       # defaults of the 640x480 virtual screen
+hook 1353a0       # the game's own frame limiter: whole milliseconds and Sleep, 48-57 fps; Present paces to exactly 60 instead
+hook 1b4c50       # Rt2dDeviceSetMetric: the same virtual screen for text
+hook 1b4b10       # Rt2dDeviceGetStep: 2D animations fit the 4:3 part

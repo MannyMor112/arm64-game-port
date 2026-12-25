@@ -12,7 +12,8 @@ for f in glob.glob('build/ir/*/c*.ll'):
         m = re.match(r"declare i32 @(f_\w+)\(", l)
         if m:
             decl.add(m.group(1))
-miss = sorted(decl - defined)
+# hooked functions (guest_patch.py) have their body in C
+miss = sorted(n for n in decl - defined if n + '_orig' not in defined)
 with open('src/gen/unlifted.c', 'w') as f:
     f.write('#include <stdint.h>\n#include "w32.h"\n\nint32_t w32_unlifted_call(uint32_t vma);\n')
     for n in miss:

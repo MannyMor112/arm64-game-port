@@ -90,6 +90,11 @@ the human's own runs. Never write "works" without a label.
    undefined/TLS symbols at `dlopen` that glibc accepts (A44). Touch/motion games: separate key-state banks per
    source, view-local hit tests, calibration only on gameplay entry/rotation, host input contract test (GH) and
    transition logs from build 1 (A45-A49, T37; 07 s12f, 08 s3c).
+21. **The app downloads its own game files.** Every port that needs data ships [kit/android-download/](kit/android-download/README.md): offered on first start,
+   goes on in the background, resumes, checks every file. Commercial data only from the owner's private release with a token typed in on the
+   phone; never a token in the APK, never a public link. Keep the import from a folder or zip as the second way.
+22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
+   Offer the original shape as an option.
 
 ## The procedure (phases, each ends in a gate)
 Load only the references of the phase you are in. Run `port.py doctor` at the start of every session that builds: a dead or emulated compiler
@@ -103,7 +108,7 @@ costs hours (T34).
 | 3. Build + runtime | Compile per chunk; link with a safe layout; runtime maps the image, fixups, adapters, interpreter | Link with 0 undefined; binary reaches lifted `main` | [03](references/03-build-link-runtime.md) |
 | 4. Parity (Linux, qemu) | Crash-by-crash until the help output matches, then the differential ladder | `-h` byte-identical -> debug-log differential -> config files -> savegames at several tick counts | [04](references/04-verification-gates.md), [05](references/05-debugging-playbook.md), [06](references/06-bug-classes.md) |
 | 5. Android headless | NDK build (PIC from day one), bionic shims, process model (rule 8), bionic rig (Android's linker64 run directly on an ARM64 host, else qemu) with closure check, packaged `.so` symbol gate (`-Wl,--no-undefined`, `check_so_symbols.py`), CI | qemu+bionic parity gate in CI (G7); packaged symbol gate GS; device log of `-version` + a deterministic run (G8) | [07](references/07-android-bionic.md) |
-| 6. Display + input | In-app: `.so` + SDLActivity (SDL video and touch; GPU games via EGL, 11). Exec'd: dummy video driver + frame sharing to a SurfaceView + input FIFO. Touch controls: side columns, held keys, mode-switched pad, independent motion/held key banks, view-local hit tests, gameplay-entry tilt calibration, host input contract test (GH); RTS: gestures from the game's own mouse code + centre-parked cursor (08 s3); 3D action: stick + look area (11) | Host input rehearsal GH passes; frames on device; input usable; transition logs + persistent logs present | [07](references/07-android-bionic.md), [08](references/08-threads-display-input.md) |
+| 6. Display + input | Full-screen shape without stretching (rule 22, 14 s14.8), in-app data download (rule 21). In-app: `.so` + SDLActivity (SDL video and touch; GPU games via EGL, 11). Exec'd: dummy video driver + frame sharing to a SurfaceView + input FIFO. Touch controls: side columns, held keys, mode-switched pad, independent motion/held key banks, view-local hit tests, gameplay-entry tilt calibration, host input contract test (GH); RTS: gestures from the game's own mouse code + centre-parked cursor (08 s3); 3D action: stick + look area (11) | Host input rehearsal GH passes; frames on device; input usable; transition logs + persistent logs present | [07](references/07-android-bionic.md), [08](references/08-threads-display-input.md) |
 | 7. Perf + polish | Profile (lifted-pc sampler), fix redundant work, then -O levels; compare against emulation of the original (rule 18) | Measured numbers with method | [08](references/08-threads-display-input.md) |
 
 When a crash or divergence appears in phases 3-7: start at the symptom table in [05-debugging-playbook.md](references/05-debugging-playbook.md) s3,

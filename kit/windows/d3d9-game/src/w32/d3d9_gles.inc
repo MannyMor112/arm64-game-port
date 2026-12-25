@@ -72,6 +72,65 @@ static int gles_log_once(const char *what, unsigned value) {
     return 0;
 }
 
+/* ---- state cache ---- */
+/* Every draw applies the whole Direct3D state. These wrappers drop the calls that change nothing; the names below replace the GL
+ * functions in the rest of this file, so nothing can bypass the cache. gc_reset() forgets everything (new context). */
+static struct { uint32_t v[48][5]; uint8_t known[48]; GLuint tex[16][3], vao, sampler[16][6]; uint8_t tex_known[16][3]; int unit; } gc;
+static void gc_reset(void) { memset(&gc, 0, sizeof gc); gc.unit = -1; gl.cur_program = 0; }
+static int gc_same(int slot, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e) {
+    uint32_t n[5] = {a, b, c, d, e};
+    if (gc.known[slot] && !memcmp(gc.v[slot], n, sizeof n)) return 1;
+    memcpy(gc.v[slot], n, sizeof n); gc.known[slot] = 1; return 0;
+}
+static uint32_t gc_f(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
+enum { GC_VP, GC_RANGE, GC_MASK, GC_DMASK, GC_DFUNC, GC_FRONT, GC_CULL, GC_BF, GC_BE, GC_BCOL, GC_SCISSOR, GC_SFUNC_F, GC_SFUNC_B, GC_SOP_F, GC_SOP_B,
+       GC_SMASK, GC_OFFSET, GC_CCOL, GC_CDEPTH, GC_CSTENCIL, GC_CAP0 };
+static int gc_cap(GLenum c) {
+    switch (c) { case GL_DEPTH_TEST: return 0; case GL_CULL_FACE: return 1; case GL_BLEND: return 2; case GL_SCISSOR_TEST: return 3;
+                 case GL_STENCIL_TEST: return 4; case GL_POLYGON_OFFSET_FILL: return 5; default: return 6; }
+}
+static void gc_enable(GLenum c, int on) { if (!gc_same(GC_CAP0 + gc_cap(c), c, (uint32_t)on, 0, 0, 0)) { if (on) (glEnable)(c); else (glDisable)(c); } }
+#define glEnable(c) gc_enable(c, 1)
+#define glDisable(c) gc_enable(c, 0)
+#define GC1(slot, call, a, b, c, d, e) do { if (!gc_same(slot, a, b, c, d, e)) call; } while (0)
+#define glViewport(x, y, w, h) GC1(GC_VP, (glViewport)(x, y, w, h), (uint32_t)(x), (uint32_t)(y), (uint32_t)(w), (uint32_t)(h), 0)
+#define glDepthRangef(a, b) GC1(GC_RANGE, (glDepthRangef)(a, b), gc_f(a), gc_f(b), 0, 0, 0)
+#define glColorMask(a, b, c, d) GC1(GC_MASK, (glColorMask)(a, b, c, d), (a) != 0, (b) != 0, (c) != 0, (d) != 0, 0)
+#define glDepthMask(a) GC1(GC_DMASK, (glDepthMask)(a), (a) != 0, 0, 0, 0, 0)
+#define glDepthFunc(a) GC1(GC_DFUNC, (glDepthFunc)(a), a, 0, 0, 0, 0)
+#define glFrontFace(a) GC1(GC_FRONT, (glFrontFace)(a), a, 0, 0, 0, 0)
+#define glCullFace(a) GC1(GC_CULL, (glCullFace)(a), a, 0, 0, 0, 0)
+#define glBlendFuncSeparate(a, b, c, d) GC1(GC_BF, (glBlendFuncSeparate)(a, b, c, d), a, b, c, d, 0)
+#define glBlendFunc(a, b) glBlendFuncSeparate(a, b, a, b)
+#define glBlendEquationSeparate(a, b) GC1(GC_BE, (glBlendEquationSeparate)(a, b), a, b, 0, 0, 0)
+#define glBlendEquation(a) glBlendEquationSeparate(a, a)
+#define glBlendColor(a, b, c, d) GC1(GC_BCOL, (glBlendColor)(a, b, c, d), gc_f(a), gc_f(b), gc_f(c), gc_f(d), 0)
+#define glScissor(x, y, w, h) GC1(GC_SCISSOR, (glScissor)(x, y, w, h), (uint32_t)(x), (uint32_t)(y), (uint32_t)(w), (uint32_t)(h), 0)
+#define glStencilFuncSeparate(f, a, b, c) GC1((f) == GL_FRONT ? GC_SFUNC_F : GC_SFUNC_B, (glStencilFuncSeparate)(f, a, b, c), a, (uint32_t)(b), c, 0, 0)
+#define glStencilOpSeparate(f, a, b, c) GC1((f) == GL_FRONT ? GC_SOP_F : GC_SOP_B, (glStencilOpSeparate)(f, a, b, c), a, b, c, 0, 0)
+#define glStencilMask(a) GC1(GC_SMASK, (glStencilMask)(a), a, 0, 0, 0, 0)
+#define glPolygonOffset(a, b) GC1(GC_OFFSET, (glPolygonOffset)(a, b), gc_f(a), gc_f(b), 0, 0, 0)
+#define glClearColor(a, b, c, d) GC1(GC_CCOL, (glClearColor)(a, b, c, d), gc_f(a), gc_f(b), gc_f(c), gc_f(d), 0)
+#define glClearDepthf(a) GC1(GC_CDEPTH, (glClearDepthf)(a), gc_f(a), 0, 0, 0, 0)
+#define glClearStencil(a) GC1(GC_CSTENCIL, (glClearStencil)(a), (uint32_t)(a), 0, 0, 0, 0)
+static void gc_active(GLenum u) { if (gc.unit != (int)(u - GL_TEXTURE0)) { gc.unit = (int)(u - GL_TEXTURE0); (glActiveTexture)(u); } }
+#define glActiveTexture(u) gc_active(u)
+static int gc_target(GLenum t) { return t == GL_TEXTURE_2D ? 0 : t == GL_TEXTURE_CUBE_MAP ? 1 : 2; }
+static void gc_bind_texture(GLenum t, GLuint n) {
+    int k = gc_target(t), u = gc.unit;
+    if (u < 0) { (glBindTexture)(t, n); return; }
+    if (gc.tex_known[u][k] && gc.tex[u][k] == n) return;
+    gc.tex[u][k] = n; gc.tex_known[u][k] = 1; (glBindTexture)(t, n);
+}
+#define glBindTexture(t, n) gc_bind_texture(t, n)
+static void gc_delete_textures(int n, const GLuint *names) {   /* deleting unbinds, and the name can come back for another texture */
+    for (int i = 0; i < n; i++) for (int u = 0; u < 16; u++) for (int k = 0; k < 3; k++) if (gc.tex[u][k] == names[i]) gc.tex_known[u][k] = 0;
+    (glDeleteTextures)(n, names);
+}
+#define glDeleteTextures(n, p) gc_delete_textures(n, p)
+static void gc_vao(GLuint n) { if (gc.vao != n) { gc.vao = n; (glBindVertexArray)(n); } }
+#define glBindVertexArray(n) gc_vao(n)
+
 /* ---- DXT decode ---- */
 static uint32_t unpack565(unsigned v) {
     unsigned r = v >> 11, g = (v >> 5) & 63, b = v & 31;
@@ -182,6 +241,13 @@ static int gles_init(int w, int h) {
         const char *r = real_gs ? (const char *)real_gs(0x1F01) : (const char *)glGetString(0x1F01);
         const char *v = real_gs ? (const char *)real_gs(0x1F02) : (const char *)glGetString(0x1F02);
         w32_log("GLES: %s, %s%s tid=%lu", r ? r : "?", v ? v : "?", gl.s3tc ? ", S3TC" : "", gles_tid());
+    }
+    gc_reset();
+    (glDisable)(GL_DITHER);
+    if (gext && strstr(gext, "GL_EXT_clip_control") && !getenv("W32_NO_CLIPCTL")) {   /* full depth precision */
+        void (*clip)(GLenum, GLenum) = (void *)eglGetProcAddress("glClipControlEXT");
+        if (clip) { clip(0x8CA1, 0x935F); d3d9_zero_to_one = glGetError() == GL_NO_ERROR; }
+        w32_log("GLES: clip control %d", d3d9_zero_to_one);
     }
     glGenFramebuffers(1, &gl.fbo);
     glGenRenderbuffers(1, &gl.color);
@@ -391,6 +457,9 @@ static void gles_bind_texture(unsigned unit, uint32_t tex_obj, int *is_cube_rt) 
 static void gles_buf_dirty(Obj *b, uint32_t off, uint32_t size, uint32_t flags) {
     if (!b) return;
     uint32_t hi = off + size;
+    /* top bit: every lock since the last upload promised not to touch vertices in use */
+    flags = (flags & 0x7fffffffu) | ((flags & 0x1000) && (!b->gl_dirty || b->gl_flags >> 31) ? 0x80000000u : 0);
+    if (b->gl_dirty) b->gl_flags &= flags | 0x7fffffffu;
     if (!b->gl_dirty) { b->gl_lo = off; b->gl_hi = hi; b->gl_flags = flags; b->gl_dirty = 1; }
     else {
         if (off < b->gl_lo) b->gl_lo = off;
@@ -398,14 +467,23 @@ static void gles_buf_dirty(Obj *b, uint32_t off, uint32_t size, uint32_t flags) 
         b->gl_flags |= flags;
     }
 }
+static int gles_bufsub;    /* W32_BUFSUB=1: plain glBufferSubData, to compare */
+/* Copy into a buffer without waiting for draws that still read other parts of it. */
+static void gles_put(GLenum target, uint32_t off, uint32_t size, const void *data) {
+    static int init; if (!init) { init = 1; const char *e = getenv("W32_BUFSUB"); gles_bufsub = e && *e == '1'; }
+    void *m = gles_bufsub ? NULL : glMapBufferRange(target, off, size, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+    if (m) { memcpy(m, data, size); if (glUnmapBuffer(target)) return; }
+    glBufferSubData(target, off, size, data);
+}
 static GLuint gles_bind_buffer(GLenum target, Obj *b) {
     gles_make_current();
     if (!b) return 0;
+    const void *data = (const void *)(uintptr_t)b->data;
+    GLenum use = (b->usage & 512) ? GL_STREAM_DRAW : GL_STATIC_DRAW;
     if (!b->gl_name) {
         glGenBuffers(1, &b->gl_name);
         glBindBuffer(target, b->gl_name);
-        glBufferData(target, b->size ? b->size : 4, (const void *)(uintptr_t)b->data,
-                     (b->usage & 512) ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+        glBufferData(target, b->size ? b->size : 4, data, use);
         b->gl_dirty = 0;
         return b->gl_name;
     }
@@ -413,11 +491,11 @@ static GLuint gles_bind_buffer(GLenum target, Obj *b) {
     if (b->gl_dirty) {
         if (b->gl_hi > b->size) b->gl_hi = b->size;
         if (b->gl_lo < b->gl_hi) {
-            if (b->gl_lo == 0 && b->gl_hi == b->size)
-                glBufferData(target, b->size, (const void *)(uintptr_t)b->data,
-                             (b->usage & 512) ? GL_STREAM_DRAW : GL_STATIC_DRAW);
-            else
-                glBufferSubData(target, b->gl_lo, b->gl_hi - b->gl_lo, (const void *)(uintptr_t)(b->data + b->gl_lo));
+            const uint8_t *from = (const uint8_t *)data + b->gl_lo; uint32_t n = b->gl_hi - b->gl_lo;
+            if (n == b->size) glBufferData(target, b->size, data, use);
+            else if (b->gl_flags & 0x2000) { glBufferData(target, b->size, NULL, use); gles_put(target, b->gl_lo, n, from); }  /* D3DLOCK_DISCARD */
+            else if (b->gl_flags & 0x80000000u) gles_put(target, b->gl_lo, n, from);   /* only D3DLOCK_NOOVERWRITE locks */
+            else glBufferSubData(target, b->gl_lo, n, from);
         }
         b->gl_dirty = 0;
     }
@@ -546,8 +624,11 @@ static GLenum gles_address(uint32_t mode) {
     }
 }
 static void gles_sampler(unsigned unit) {
-    gles_make_current();
     const uint32_t *s = g_sampler[unit];
+    static uint32_t last[16][6]; static uint8_t known[16];
+    uint32_t key[6] = {s[1], s[2], s[3], s[5], s[6], s[7]};
+    if (known[unit] && !memcmp(last[unit], key, sizeof key)) return;
+    memcpy(last[unit], key, sizeof key); known[unit] = 1;
     GLuint sampler = gl.samplers[unit];
     glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, (GLint)gles_address(s[1]));
     glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, (GLint)gles_address(s[2]));
@@ -657,7 +738,12 @@ static void gles_apply_state(void) {
         glStencilMask((GLuint)s[59]);
     } else glDisable(GL_STENCIL_TEST);
     float slope = state_float(175), bias = state_float(195);
-    if (slope != 0 || bias != 0) {
+    /* Shadows and marks are blended on top of a surface that was drawn by another program, on the same plane. Mobile GPUs do not give
+     * both exactly the same depth, so the two flicker; pull what blends without writing depth a hair towards the viewer. */
+    if (slope == 0 && bias == 0 && s[27] && !s[14] && s[7] && s[23] == 4) {
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.f, -4.f);
+    } else if (slope != 0 || bias != 0) {
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(slope, bias * 16777215.f);
     } else glDisable(GL_POLYGON_OFFSET_FILL);
@@ -886,6 +972,20 @@ static void gles_surface_written(uint32_t surf) {
         gles_stretch_rect(tmp, NULL, surf, NULL, 1);
     } else if (s->owner_tex) gles_tex_dirty_level(obj_of(s->owner_tex), s->owner_level);
 }
+/* The game steps once per frame and expects a 60 Hz display; phones run at up to 120 Hz and the host build has no display at all.
+ * Absolute deadlines, so a late frame does not push the following ones back. W32_HZ: another rate, 0 for none (tests). */
+static void gles_pace(void) {
+    static struct timespec due; struct timespec now;
+    static long period = -1;
+    if (period < 0) { const char *e = getenv("W32_HZ"); int hz = e && *e ? atoi(e) : 60; period = hz > 0 ? 1000000000L / hz : 0; }
+    if (!period) return;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    int64_t late = (now.tv_sec - due.tv_sec) * 1000000000LL + (now.tv_nsec - due.tv_nsec);
+    if (late > 50000000LL || due.tv_sec == 0) due = now;
+    else if (late < 0) clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);
+    due.tv_nsec += period;
+    if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
+}
 static void gles_present(void) {
     gles_make_current();
     gl.present_count++;
@@ -913,20 +1013,12 @@ static void gles_present(void) {
             gles_bind_target();
         }
         SDL_GL_SwapWindow(g_sdl_window);
-        {   /* the game steps once per frame and expects a 60 Hz display; phones run at up to 120 Hz */
-            static struct timespec due; struct timespec now;
-            clock_gettime(CLOCK_MONOTONIC, &now);
-            int64_t late = (now.tv_sec - due.tv_sec) * 1000000000LL + (now.tv_nsec - due.tv_nsec);
-            if (late > 50000000LL || due.tv_sec == 0) due = now;
-            else if (late < 0) clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);
-            due.tv_nsec += 16666667;
-            if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
-        }
         /* pumping here is what lets SDL park this thread while the app is in the background */
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
     }
 #endif
+    gles_pace();
     if (!gl.dump_parsed) {
         gl.dump_parsed = 1;
         const char *e = getenv("FC3_GL_DUMP");
@@ -951,6 +1043,16 @@ static void gles_present(void) {
     if (gl.present_count <= 3 || (gl.present_count % 200) == 0)
         w32_log("GLES: api cre_vs=%u set_vs=%u cre_ps=%u set_ps=%u cre_decl=%u set_decl=%u set_fvf=%u cur_vs=%#x cur_ps=%#x decl=%#x",
                 n_cre_vs, n_set_vs, n_cre_ps, n_set_ps, n_cre_decl, n_set_decl, n_set_fvf, g_cur_vs, g_cur_ps, g_cur_decl);
+    extern volatile int w32_rec;
+    if (w32_rec > 0) {
+        size_t n = (size_t)cur_w * (size_t)cur_h; uint8_t *px = gles_scratch(n * 4);
+        FILE *f = fopen(w32_shot_path, "ab");
+        glBindFramebuffer(GL_FRAMEBUFFER, gl.fbo);
+        glReadPixels(0, 0, cur_w, cur_h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        for (size_t i = 0; i < n; i++) memcpy(px + 3 * i, px + 4 * i, 3);
+        if (f) { fwrite(px, 3, n, f); fclose(f); }
+        gles_bind_target(); w32_rec--;
+    }
     if (do_dump) {
         glBindFramebuffer(GL_FRAMEBUFFER, gl.fbo);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
@@ -981,6 +1083,6 @@ static void gles_present(void) {
             free(rgba);
         }
     }
-    GLenum err = glGetError();
+    GLenum err = gl.present_count % 60 == 0 ? glGetError() : 0;      /* asks a threaded driver to finish its work: not every frame */
     if (err && gl.errors++ < 8) w32_log("GLES: GL error %#x", err);
 }

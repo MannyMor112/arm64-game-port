@@ -185,6 +185,12 @@ Absolute address constants in hand-written assembly (`.quad sym` in tables) need
   (open via Settings > Apps if so).
 - Each build prints exact identifiers in the report: workflow run URL and artifact id, never "the latest".
 
+## 12a. Game data: the app fetches it (rule 21)
+Asking the owner to copy 2 GB by hand was the weakest step of runs 5-10. `kit/android-download/` replaces it: one zip on a server, a list of byte ranges and
+hashes in the APK, one HTTP range request per file. That needs no second copy of the zip on the phone, resumes inside a file and can repair a single
+damaged file. A foreground service of type `dataSync` keeps it alive with the screen off; without one, Android stops the process minutes after the app is left.
+Test the plain Java class on the host against a server that misbehaves: that found files in subfolders failing forever and being reported as "no connection".
+
 ## 12b. Stock SDL2 (2.30.x) in an Android app, from the Chocolate Doom CI rounds
 | Symptom | Cause | Fix |
 |---|---|---|

@@ -1,5 +1,6 @@
 /* Direct3D 9 shader bytecode to GLSL ES 3.00. See d3d9_glsl.h. */
 #include "d3d9_glsl.h"
+int d3d9_zero_to_one;     /* clip space depth is 0..w as in Direct3D (EXT_clip_control) */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -726,7 +727,7 @@ size_t d3d9_glsl(const uint32_t *code, size_t words, const D3dGlslKey *key,
     const char *v = "vD0 vD1 vT0 vT1 vT2 vT3 vT4 vT5 vT6 vT7";
     (void)v;
     if (!c.pixel) {
-        put(&t, "uniform vec4 posFixup;\n");
+        put(&t, "uniform vec4 posFixup;\ninvariant gl_Position;\n");
         for (unsigned n = 0; n < 16; ++n)
             if ((info->input_mask >> n) & 1)
                 put(&t, "layout(location = %u) in vec4 a%u;\n", n, n);
@@ -790,8 +791,8 @@ size_t d3d9_glsl(const uint32_t *code, size_t words, const D3dGlslKey *key,
             put(&t, "    vD0 = oD0; vD1 = oD1; vT0 = oT0; vT1 = oT1; vT2 = oT2; vT3 = oT3;\n"
                     "    vT4 = oT4; vT5 = oT5; vT6 = oT6; vT7 = oT7; vFog = oFog;\n");
         }
-        put(&t, "    gl_Position = vec4(oPos.x, -oPos.y, 2.0 * oPos.z - oPos.w, oPos.w);\n"
-                "    gl_Position.xy += posFixup.xy * oPos.w;\n    vW = oPos.w;\n");
+        put(&t, "    gl_Position = vec4(oPos.x, -oPos.y, %s, oPos.w);\n"
+                "    gl_Position.xy += posFixup.xy * oPos.w;\n    vW = oPos.w;\n", d3d9_zero_to_one ? "oPos.z" : "2.0 * oPos.z - oPos.w");
         if (c.vs3) put(&t, "    vFog = vFog;\n");
     } else {
         if (c.sm1) put(&t, "    oC0 = r0;\n");

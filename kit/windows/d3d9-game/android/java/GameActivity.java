@@ -6,6 +6,8 @@ import android.system.Os;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -43,12 +45,24 @@ public class GameActivity extends SDLActivity {
             Os.setenv("HB_GAMEDIR", dir.getAbsolutePath(), true);
             Os.setenv("HB_LOGFILE", log.getAbsolutePath(), true);
             Os.setenv("W32_VERBOSE", "1", true);
+            String mode = getIntent().getStringExtra("mode");
+            if (mode != null) Os.setenv("W32_WIDE", mode, true);
             Os.setenv("HB_WATCHDOG", "0", true);
             LogActivity.jlog(log, "--- game start pid=" + android.os.Process.myPid() + " " + Build.MODEL
                 + " Android " + Build.VERSION.RELEASE + " ---");
         } catch (Throwable t) { LogActivity.jlog(log, "setup: " + t); }
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams wl = getWindow().getAttributes();       /* use the strip next to the camera hole too */
+        wl.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setAttributes(wl);
+        if (Build.VERSION.SDK_INT >= 30 && mSurface != null) mSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            /* the game runs at exactly 60: without this an adaptive display may pick 48, 80 or 90 Hz and show uneven frames */
+            @Override public void surfaceCreated(SurfaceHolder h) { h.getSurface().setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE); }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { }
+        });
         ViewGroup content = findViewById(android.R.id.content);
         if (content != null) {
             view = new TouchView(this);

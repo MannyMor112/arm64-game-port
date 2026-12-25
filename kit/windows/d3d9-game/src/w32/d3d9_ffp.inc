@@ -28,7 +28,7 @@ typedef struct {
     ProgKey key;
     GLuint program;
     GLint fixup, ff_mode, ff_param, ff_fog;
-    uint32_t input_mask, sampler_mask;
+    uint32_t input_mask, sampler_mask, vc_size, pc_size;
     int used, failed;
 } Prog;
 
@@ -40,12 +40,14 @@ static void gput(GText *t, const char *fmt, ...) {
     if (n > 0) t->len += (size_t)n < t->cap - t->len ? (size_t)n : t->cap - t->len - 1;
 }
 
+/* constants the program reads: lights and normals come last in the layout */
+static int ffp_vc_count(const ProgKey *k) { return k->lighting || k->normal || k->point_scale ? V_COUNT : V_LIGHT; }
 static void ffp_vertex_text(const ProgKey *k, char *out, size_t cap) {
     GText t = {out, cap, 0};
     gput(&t, "#version 300 es\nprecision highp float;\nprecision highp int;\n"
-             "layout(std140) uniform VC { vec4 vc[256]; };\nuniform vec4 posFixup;\n"
+             "layout(std140) uniform VC { vec4 vc[%d]; };\nuniform vec4 posFixup;\ninvariant gl_Position;\n"
              "layout(location=0) in vec4 aPos;\nlayout(location=1) in vec4 aWeight;\nlayout(location=3) in vec4 aNormal;\n"
-             "layout(location=4) in vec4 aPsize;\nlayout(location=5) in vec4 aDiffuse;\nlayout(location=6) in vec4 aSpecular;\n");
+             "layout(location=4) in vec4 aPsize;\nlayout(location=5) in vec4 aDiffuse;\nlayout(location=6) in vec4 aSpecular;\n", ffp_vc_count(k));
     for (int i = 0; i < 8; i++) gput(&t, "layout(location=%d) in vec4 aT%d;\n", A_TEX + i, i);
     gput(&t, "out vec4 vD0, vD1, vT0, vT1, vT2, vT3, vT4, vT5, vT6, vT7;\nout float vFog, vW;\n"
              "vec4 xf(vec4 v, int r) { return v.x*vc[r] + v.y*vc[r+1] + v.z*vc[r+2] + v.w*vc[r+3]; }\n"
@@ -58,8 +60,9 @@ static void ffp_vertex_text(const ProgKey *k, char *out, size_t cap) {
     if (k->rhw) {
         gput(&t, "    float w = aPos.w != 0.0 ? 1.0 / aPos.w : 1.0;\n"
                  "    vec2 p = (aPos.xy + 0.5 - vc[%d].xy) * 2.0 / vc[%d].zw - 1.0;\n"
-                 "    gl_Position = vec4(p * w, (2.0 * clamp(aPos.z, 0.0, 1.0) - 1.0) * w, w);\n    vW = w;\n"
-                 "    vD0 = dif; vD1 = spc; vFog = spc.a;\n", V_VIEWPORT, V_VIEWPORT);
+                 "    gl_Position = vec4(p * w, %s * w, w);\n    vW = w;\n"
+                 "    vD0 = dif; vD1 = spc; vFog = spc.a;\n", V_VIEWPORT, V_VIEWPORT,
+             d3d9_zero_to_one ? "clamp(aPos.z, 0.0, 1.0)" : "(2.0 * clamp(aPos.z, 0.0, 1.0) - 1.0)");
     } else {
         gput(&t, "    vec4 pos = vec4(aPos.xyz, 1.0);\n");
         if (k->blend) {
@@ -143,8 +146,8 @@ static void ffp_vertex_text(const ProgKey *k, char *out, size_t cap) {
         }
     }
     if (!k->rhw)
-        gput(&t, "    gl_Position = vec4(oPos.x, -oPos.y, 2.0 * oPos.z - oPos.w, oPos.w);\n"
-                 "    gl_Position.xy += posFixup.xy * oPos.w;\n    vW = oPos.w;\n");
+        gput(&t, "    gl_Position = vec4(oPos.x, -oPos.y, %s, oPos.w);\n"
+                 "    gl_Position.xy += posFixup.xy * oPos.w;\n    vW = oPos.w;\n", d3d9_zero_to_one ? "oPos.z" : "2.0 * oPos.z - oPos.w");
     gput(&t, "    float ps = %s;\n", k->psize ? "aPsize.x" : "vc[58].x");
     if (k->point_scale && !k->rhw)
         gput(&t, "    { float d = length(P); ps = vc[59].w * ps * inversesqrt(max(vc[%d].x + d * (vc[%d].y + d * vc[%d].z), 1e-9)); }\n",
@@ -193,7 +196,7 @@ static void ffp_op(GText *t, unsigned op, unsigned r1, unsigned r2, unsigned r0,
 }
 static void ffp_pixel_text(const ProgKey *k, char *out, size_t cap) {
     GText t = {out, cap, 0};
-    gput(&t, "#version 300 es\nprecision highp float;\nprecision highp int;\nlayout(std140) uniform PC { vec4 pc[224]; };\n"
+    gput(&t, "#version 300 es\nprecision highp float;\nprecision highp int;\nlayout(std140) uniform PC { vec4 pc[9]; };\n"
              "uniform ivec4 ffMode;\nuniform vec4 ffParam, ffFog;\n");
     for (int i = 0; i < 8; i++)
         if (k->stage[i].tex) gput(&t, "uniform highp %s s%d;\n", k->stage[i].tex == 3 ? "samplerCube" : k->stage[i].tex == 4 ? "sampler3D" : "sampler2D", i);
@@ -292,6 +295,7 @@ static Prog *gles_get_program(const ProgKey *key) {
         }
         p->program = program;
         glUseProgram(program); gl.cur_program = program;
+        p->vc_size = key->vs ? 256 * 16 : (uint32_t)ffp_vc_count(key) * 16; p->pc_size = key->ps ? 224 * 16 : P_COUNT * 16;
         GLuint block = glGetUniformBlockIndex(program, "VC");
         if (block != GL_INVALID_INDEX) glUniformBlockBinding(program, block, 0);
         block = glGetUniformBlockIndex(program, "PC");
@@ -377,27 +381,22 @@ static uint32_t ring_put(Ring *r, GLenum target, const void *data, uint32_t size
         glBufferData(target, r->size, NULL, GL_STREAM_DRAW);
         pos = 0;
     }
-    glBufferSubData(target, pos, size, data);
+    gles_put(target, pos, size, data);      /* never written twice before the storage is replaced */
     r->pos = pos + size;
     return pos;
 }
 static Ring g_vring, g_iring, g_uring;
 static void put_constants(int slot, const void *data, uint32_t size) {
-    static uint8_t last[2][256 * 16]; static uint32_t last_size[2]; static uint32_t last_pos[2]; static GLint align;
+    static uint8_t last[2][256 * 16]; static uint32_t last_size[2]; static GLint align;
     if (!align) { glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align); if (align < 16) align = 16; }
     if (last_size[slot] == size && !memcmp(last[slot], data, size)) return;
-    /* a wrap orphans the storage, so the other slot has to be written again */
-    uint32_t full = slot ? 224 * 16 : 256 * 16, before = g_uring.pos;
-    static uint8_t padded[256 * 16];
-    memcpy(padded, data, size);
-    uint32_t pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, padded, full, (uint32_t)align);
-    glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)slot, g_uring.name, pos, full);
-    memcpy(last[slot], data, size); last_size[slot] = size; last_pos[slot] = pos;
+    /* a wrap replaces the storage, so the other slot has to be written again */
+    uint32_t before = g_uring.pos, pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, data, size, (uint32_t)align);
+    glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)slot, g_uring.name, pos, size);
+    memcpy(last[slot], data, size); last_size[slot] = size;
     if (pos < before && last_size[!slot]) {
-        uint32_t of = slot ? 256 * 16 : 224 * 16;
-        memcpy(padded, last[!slot], last_size[!slot]);
-        last_pos[!slot] = ring_put(&g_uring, GL_UNIFORM_BUFFER, padded, of, (uint32_t)align);
-        glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)!slot, g_uring.name, last_pos[!slot], of);
+        pos = ring_put(&g_uring, GL_UNIFORM_BUFFER, last[!slot], last_size[!slot], (uint32_t)align);
+        glBindBufferRange(GL_UNIFORM_BUFFER, (GLuint)!slot, g_uring.name, pos, last_size[!slot]);
     }
 }
 
@@ -596,18 +595,18 @@ static int gles_setup(const VtxSource *src) {
     gl.attribs = enabled;
 
     /* constants */
-    if (vs) put_constants(0, g_vs_const, sizeof g_vs_const);
+    if (vs) put_constants(0, g_vs_const, p->vc_size);
     else {
         static float v[V_COUNT][4];
         ffp_vertex_constants(&k, lights, v);
-        put_constants(0, v, sizeof v);
+        put_constants(0, v, p->vc_size);
     }
-    if (ps) put_constants(1, g_ps_const, 224 * 16);
+    if (ps) put_constants(1, g_ps_const, p->pc_size);
     else {
         float v[P_COUNT][4];
         unpack_color(v[P_FACTOR], rs[60]);
         for (int i = 0; i < 8; i++) unpack_color(v[P_CONST + i], g_tex_stage[i][32]);
-        put_constants(1, v, sizeof v);
+        put_constants(1, v, p->pc_size);
     }
     if (p->fixup >= 0) glUniform4f(p->fixup, 1.f / (g_viewport[2] ? g_viewport[2] : 1), 1.f / (g_viewport[3] ? g_viewport[3] : 1), 0, 0);
     if (p->ff_mode >= 0) {

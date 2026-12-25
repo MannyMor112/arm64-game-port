@@ -10,7 +10,7 @@ open(D + '/cmd.new', 'w').write('\n'.join(sys.argv[1:]) + '\n')
 os.rename(D + '/cmd.new', D + '/cmd')
 time.sleep(.05)
 end = time.time() + 60
-alive = lambda: os.system('pgrep -x ' + os.environ.get('CTL_PROC', 'game') + ' >/dev/null') == 0
+alive = lambda: os.system('pgrep -x ' + os.environ.get('CTL_PROC', 'tmnt2') + ' >/dev/null') == 0
 while time.time() < end and alive() and (os.path.exists(D + '/cmd') or os.path.exists(D + '/cmd.run')): time.sleep(.02)
 if not alive(): print('GAME IS NOT RUNNING')
 shots = [c.split()[1] for c in sys.argv[1:] if c.startswith('shot')]

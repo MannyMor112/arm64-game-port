@@ -22,3 +22,9 @@ Main time sinks: finding wrong instructions by playing before the differential t
 - It did not say to check that the compiler is native. The NDK clang here is x86 under emulation, about 15 times slower.
 
 An extension filter excluded DLLs packaged as ASI plugins; both audit scripts now include them.
+
+## After the first phone test
+- Asking the owner to import 2 GB by hand was avoidable: in-app download is now rule 21 (`kit/android-download/`).
+- Widescreen belongs in the first device build: rule 22, 14 s14.8.
+- Two limiters in a row (W39) were visible in the host log too, had anyone compared fps with CPU per frame.
+- `pkill -x game` could hit another project's run (W41).

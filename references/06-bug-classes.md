@@ -177,6 +177,9 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W36: Saved options depend on the number of input devices
 - W37: x87 as `long double` makes a 3D game unplayable on ARM64
 - W38: One TLS lookup per register in an Android `.so`
+- W39: Two frame limiters in a row
+- W40: Flicker on the phone only
+- W41: Another session's process has the same name
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
