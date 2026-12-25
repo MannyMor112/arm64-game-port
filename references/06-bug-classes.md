@@ -241,6 +241,7 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T35: A/B test of an option that a preset resets
 - T36: Release text names another build
 - T37: Input state machines tested only by hand on the phone
+- T38: GitHub release asset over 2 GiB rejected with HTTP 422
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion

@@ -23,8 +23,9 @@ service carries on with the app closed or the screen off, and the notification s
 5. Before release: run `test/run.sh`, then download the real file once with `GameData` on the computer.
 
 ## Rules
-- **Commercial game data never goes to a public address.** Public URL (`auth none`) only for files whose licence allows redistribution. Otherwise a private
-  release of the owner, and the owner's own token.
+- **Game data needs the owner's decision.** If the owner asks for a public download, publish the zip as a public release asset and use `auth none`; credit
+  the rights holders and offer a takedown. Otherwise use a private release of the owner and the owner's own token. Release assets are capped at 2 GiB:
+  use a deflated zip and generate the manifest from the exact zip you upload (T38).
 - **No token in the APK.** Anyone with the file could read it. The owner creates a read-only, single-repository, expiring token (the app opens the prefilled
   GitHub page) and pastes it once.
 - The token goes only to the first host. Release downloads redirect to a storage server that must not see it.

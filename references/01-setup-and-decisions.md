@@ -71,7 +71,7 @@ rebuilding.
 | Exceptions | catch by lifted code aborts loudly (designed fix not built) | Count catch sites in Stage A; budget the wrapper design if needed |
 | Android process model | game runs as a fresh exec'd PIE from `nativeLibraryDir` | ET_EXEC at low VMAs (OpenTTD, DF): exec'd process; PIE rebased high (Doom): in-app `.so` (SKILL rule 8) |
 | Lift granularity | one run | Chunks above ~1 M insns (02 s3c); pilot 2,000 functions first |
-| Delivery channel | CI-built APK as a GitHub release asset | Same for free/open games. **Proprietary game data (DF): never a public release**; deliver privately (owner's private repo via LFS, or a cloud folder the owner controls) |
+| Delivery channel | CI-built APK as a GitHub release asset | Same for free/open games. Proprietary game data (DF): private release unless the owner asks for a public one; then a public release asset with `auth none`, rights-holder credit and takedown. GitHub release assets are capped at 2 GiB (T38) |
 
 ## 7. Resource and process rules
 - Keep a gitignored build dir for multi-GB IR; commit the **final** IR compressed (`ir/*.ll.xz`, ~385 MB repo) so CI
