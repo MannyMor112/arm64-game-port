@@ -13,7 +13,7 @@
 - **`--opt -O2`** in the main kit: `opt_tag.py` moved from `kit/unity-mono` and corrected. It dropped every program-counter store, but C++ exceptions in the main
   kit recognise the unwinder by that value; stores the resolver can read now stay.
 - **Resolver:** lock-free cache in front of the binary search for indirect calls. Unit-tested (6 M lookups) and compiled; not run in a game yet, no speed number.
-- **Tests:** `tests/run_e2e.py` (own x86-64 program lifted, compiled at three levels, run, compared with native) and `tests/check_repo.py`. A GitHub workflow is ready in `tests/github-workflow.yml`, not enabled yet.
+- **Tests:** `tests/run_e2e.py` (own x86-64 program lifted, compiled at three levels, run, compared with native) and `tests/check_repo.py`. `.github/workflows/test.yml` runs both on GitHub.
 - **L34 fixed in the planner.** The catalog described the fix since v0.11, but the kit never had it: a called function reached by a conditional jump was merged as a cold
   fragment. The new test found it. Alien Arena's plan is unchanged.
 - **Docs:** 06 is a generated one-line index; entries moved unchanged to `references/bugs/`; `scripts/bugs.py` prints or searches them. Results table moved to

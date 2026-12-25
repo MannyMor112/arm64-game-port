@@ -1,4 +1,3 @@
-# Not active here: copy to .github/workflows/test.yml (pushing that path needs a token with the "workflow" permission).
 name: tests
 on:
   push:
