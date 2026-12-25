@@ -16,7 +16,7 @@ Writes <chunk>/metrics.json (seconds per stage) and <chunk>/chain.log.
 import argparse, bisect, concurrent.futures, glob, hashlib, json, os, subprocess, sys, time
 S = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, S)
-from portconf import ANALYSIS, CLANG, IRDIR, LLVM_AS, MAIN, ROOT, TARGETS
+from portconf import ANALYSIS, CLANG, IRDIR, LLVM_AS, MAIN, ROOT, TARGETS, find_lifter
 from elftools.elf.elffile import ELFFile
 
 IMG = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else MAIN
@@ -315,7 +315,7 @@ def main():
     chunks = {c["id"]: c for c in json.load(open(os.path.join(DFIR, "chunks.json")))["chunks"]}
     ks = sorted(chunks) if a.ids == "all" else [int(x) for x in a.ids.split(",")]
     ks.sort(key=lambda k: -chunks[k]["code_bytes"])         # longest first keeps the last worker short
-    lifter = os.environ.get("MINI_LIFTER") or os.path.join(ROOT, "build/tools/mini_lifter_sel")
+    lifter = find_lifter()
     jobs = a.jobs or default_jobs()
     t = time.time()
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:

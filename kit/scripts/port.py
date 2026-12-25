@@ -8,7 +8,7 @@
   port.py status                    what exists per image, and the slowest stages of the last lift
 Linking and packaging stay in the project's own build scripts (kit/README.md).
 """
-import collections, glob, hashlib, json, os, platform, shutil, subprocess, sys
+import collections, glob, hashlib, json, os, shutil, subprocess, sys
 
 S = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.environ.get("PORT_PROJECT") or os.path.dirname(S))
@@ -49,18 +49,6 @@ def init(args):
     print(open(path).read(), end="")
 
 
-def native(path):
-    """'' if the program runs without emulation, else what is wrong"""
-    real = os.path.realpath(path)
-    with open(real, "rb") as f:
-        h = f.read(20)
-    if h[:4] != b"\x7fELF":
-        return ""                                   # script or wrapper
-    want = {"aarch64": 183, "x86_64": 62}.get(platform.machine())
-    got = int.from_bytes(h[18:20], "little")
-    return "" if want in (None, got) else f"built for another CPU (ELF machine {got}): runs under emulation, or not at all (T34)"
-
-
 def doctor():
     bad = 0
 
@@ -89,12 +77,12 @@ def doctor():
             continue
         r = subprocess.run([p, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         first = next((l.strip() for l in r.stdout.splitlines() if "version" in l.lower() or "LLD" in l), "no version output")
-        wrong = native(p) or ("" if "14." in first else "not LLVM 14: typed-pointer IR needs 14")
+        wrong = c.foreign(p) or ("" if "14." in first else "not LLVM 14: typed-pointer IR needs 14")
         report((False if need else None) if wrong or r.returncode else True, name, f"{p}: {first}" + (f"; {wrong}" if wrong else ""))
-    ml = os.environ.get("MINI_LIFTER") or os.path.join(ROOT, "build/tools/mini_lifter_sel")
+    ml = c.find_lifter()
     report(os.access(ml, os.X_OK), "mini_lifter", ml if os.path.exists(ml) else f"{ml} missing: kit/toolchain/TOOLCHAIN.md")
-    if os.path.exists(ml) and native(ml):
-        report(None, "mini_lifter", native(ml))
+    if os.path.exists(ml) and c.foreign(ml):
+        report(None, "mini_lifter", c.foreign(ml))
     for n, t in c.TARGETS.items():
         report(True, f"image {n}", f"B={t['B']:#x} text={t['text_lo']:#x}..{t['text_hi']:#x} plt={t['plt_lo']:#x}..{t['plt_hi']:#x} span={t['span']:#x}")
     ts = sorted(c.TARGETS.values(), key=lambda t: t["B"] + t["img_lo"])

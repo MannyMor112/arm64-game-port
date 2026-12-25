@@ -9,15 +9,33 @@ ranges, entry and span are derived from the ELF; any of them can be overridden i
 Optional top-level keys: impv_base, thunk_base, x86_root.
 PORT_PROJECT=<dir> selects the project (default: the directory above scripts/).
 """
-import json, os, shutil
+import json, os, platform, shutil
 from elftools.elf.elffile import ELFFile
 
 ROOT = os.path.abspath(os.environ.get("PORT_PROJECT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG = os.path.join(ROOT, "project.json")
 
 
+def foreign(path):
+    """'' if the program runs without emulation, else what is wrong"""
+    with open(os.path.realpath(path), "rb") as f:
+        h = f.read(20)
+    if h[:4] != b"\x7fELF":
+        return ""                                   # script or wrapper
+    want = {"aarch64": 183, "x86_64": 62}.get(platform.machine())
+    got = int.from_bytes(h[18:20], "little")
+    return "" if want in (None, got) else f"built for another CPU (ELF machine {got}): runs under emulation, or not at all (T34)"
+
+
+def find_lifter():
+    """$MINI_LIFTER, <project>/build/tools/mini_lifter_sel, then PATH."""
+    p = os.path.join(ROOT, "build/tools/mini_lifter_sel")
+    return os.environ.get("MINI_LIFTER") or (not os.access(p, os.X_OK) and shutil.which("mini_lifter_sel")) or p
+
+
 def find_tool(name):
-    """LLVM 14 tool: $LLVM14_BIN, <project>/tools/bin, <project>/tools/llvm14*/bin, then PATH. Broken links are skipped."""
+    """LLVM 14 tool: $LLVM14_BIN, <project>/tools/bin, <project>/tools/llvm14*/bin, then PATH.
+    Broken links are skipped; on PATH a native build wins over one for another CPU, wherever it is listed."""
     dirs = [os.environ.get("LLVM14_BIN"), os.path.join(ROOT, "tools/bin")]
     tools = os.path.join(ROOT, "tools")
     if os.path.isdir(tools):
@@ -27,7 +45,9 @@ def find_tool(name):
             p = os.path.join(d, n)
             if os.access(p, os.X_OK):
                 return p
-    return shutil.which(name + "-14") or name + "-14"
+    found = [p for p in (os.path.join(d, name + "-14") for d in os.environ.get("PATH", "").split(os.pathsep) if d)
+             if os.path.isfile(p) and os.access(p, os.X_OK)]
+    return next((p for p in found if not foreign(p)), found[0] if found else name + "-14")
 
 
 def _int(v):

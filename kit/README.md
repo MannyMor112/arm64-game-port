@@ -20,8 +20,8 @@ python3 scripts/port.py analyze && python3 scripts/port.py plan
 python3 scripts/port.py lift --opt -O1        # parallel, cached: run it again after any change to a pass
 python3 scripts/port.py status
 ```
-LLVM 14 is taken from `$LLVM14_BIN`, `tools/bin`, `tools/llvm14*/bin`, then `PATH`; the lifter from `$MINI_LIFTER` or `build/tools/mini_lifter_sel`.
-Keep both inside the project. Links into another project's `tools/` die with it (T34).
+LLVM 14 is taken from `$LLVM14_BIN`, `tools/bin`, `tools/llvm14*/bin`, then `PATH` (native builds first); the lifter from `$MINI_LIFTER`,
+`build/tools/mini_lifter_sel`, then `PATH`. Keep both inside the project or in a machine-wide folder no project owns, such as `/opt`. Links into another project's `tools/` die with it (T34).
 
 ## Per-game (replace first)
 | File | What to change |

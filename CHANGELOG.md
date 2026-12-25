@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Tool lookup:** on `PATH`, a native LLVM 14 now wins over a `clang-14` built for another CPU, and `mini_lifter_sel` is found there too.
+
 ## 0.15 (2026-12-25) - faster lift loop, one project config, tests, less to read
 - **Lift driver:** `lift_chunks.py` runs chunks in parallel, runs the pass chain in one process, validates IR once per chunk and caches by content (before, an
   edited pass did not rebuild an existing `final.ll`). A failed chunk is redone pass by pass to name the culprit. Alien Arena's two chunks:
