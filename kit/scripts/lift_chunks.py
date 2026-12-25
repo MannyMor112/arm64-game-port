@@ -156,7 +156,7 @@ class Chunk:
 
     def py(self, script, *args):
         self.step(" ".join([script] + [x for x in args if x == "--detect"]),
-                  [sys.executable, "-I", os.path.join(S, script), *args])
+                  [sys.executable, os.path.join(S, script), *args])
 
     def lift(self, key):
         """dec.ll = decoder output; kept until final.ll is complete"""
@@ -198,7 +198,7 @@ class Chunk:
         # logged, not fatal: a chunk alone does not know the noreturn functions of the others (DF_NORETURN_FILE)
         env = dict(self.env, DF_NORETURN_FILE=os.path.join(DFIR, "noreturn-fns.txt"), DF_NORETURN_EMIT=self.p("noreturn.txt"))
         self.log.write("\n== check_estack.py (non-fatal per chunk)\n"); self.log.flush()
-        r = subprocess.run([sys.executable, "-I", os.path.join(S, "check_estack.py"), f], stdout=subprocess.PIPE,
+        r = subprocess.run([sys.executable, os.path.join(S, "check_estack.py"), f], stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, env=env)
         self.log.write(r.stdout); self.m["estack"] = r.stdout.splitlines()[0] if r.stdout else "?"
         self.save(estack=self.m["estack"])
