@@ -249,3 +249,12 @@ code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry
 
 **Lessons that changed the skill** (v0.12): whole-file gates `G_OBJ`, `G_STREAM`, `G_SCENE`; Unity's own Android file as the shader reference; append-only updates; game state
 through an extra assembly instead of a patched DLL. The converters published in v0.10 had U1, U8, U10 and U12: replace old copies.
+
+## I. TMNT 2: Battle Nexus (Windows 2004, i386 PE32, RenderWare 3 on Direct3D 9 fixed function -> ARM64 Linux -> APK, device-run)
+- Input: a 4.8 MB exe without relocations, 27,178 lifted functions, CRI movies, DirectSound, DirectInput. Commercial game: no public download.
+- Found before the phone: 842 instruction forms compared with Unicorn (`insn_diff.py`); a virtual function missed after a tail jump (W34); x87 as `double` and cheap TLS (W37, W38)
+  took a fight from 80% to 25% of the time in game code.
+- Build 1: ran first time on the S23, 45-57 fps, some flicker, 4:3. Build 2: real widescreen and in-app download, but slow. Build 3: "works really well" (owner).
+- Lost time: one round trip to a log that showed the oldest run first (W42), a host frame rate that counted skipped frames (W43), and GL extensions that were never detected (W44).
+- Lesson beyond the bug classes: the first phone build should already have the full-screen picture and the in-app download. Both were the owner's first requests.
+- Not tested: stages after 0-2, bosses, three or four players in a stage. Frame rate of build 3 not logged; whether the flicker is gone was not asked separately.

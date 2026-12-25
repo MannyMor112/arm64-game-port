@@ -2,7 +2,7 @@
 
 A coherent snapshot of lifter, Win32 runtime, host tools and in-process Android app. Prefer it over the older files one level up (run 6b) for a new i386
 game; do not mix the two sets, because the lifter, `helpers32.c` and `globals32.ll` belong together. It holds no game data. Reached on ARM64 Linux:
-two stages, co-op, save and load (functionally tested). Build 1 ran on a Galaxy S23; the widescreen and download changes after it are host-tested.
+two stages, co-op, save and load (functionally tested). Device-run on a Galaxy S23: build 3, with widescreen and persistent buffers (14 s14.9).
 
 Layout: put the files in a project as they are (`scripts/`, `src/`, `tests/`, `android/`, `build.sh`), with the game folder linked as `game/`.
 

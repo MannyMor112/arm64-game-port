@@ -14,7 +14,7 @@ SecuROM and is not used; this project contains no code to get around it. Game fi
 | APK library under Android 14 linker64 + bionic, no GPU | executed | start, data files, menus and the stage 0-2 fight; 5.9 ms CPU per frame in the last sample (Neoverse-N1) |
 | Android run, build 1 | device-run | owner on the S23: runs well, some flicker; 45-57 fps, 8.4-11.7 ms CPU per frame |
 | Android run, build 2 (widescreen, 60 Hz pacing, in-app download) | device-run | owner: looks great, frame rate far too low; no log of it, cause not proven |
-| Android run, build 3 (persistent buffers, no 60 Hz request, CPU hints, new log) | **not tested on the phone** | host-tested, see DEVLOG |
+| Android run, build 3 (persistent buffers, no 60 Hz request, CPU hints, new log) | device-run | owner on the S23: "works really well"; no log, so no fps number |
 
 Not tested: stages after 0-2, bosses, three or four players in a stage, clearing a stage normally, sound by ear, background download on the phone.
 

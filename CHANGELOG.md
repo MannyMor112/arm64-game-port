@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased
-- **Tool lookup:** on `PATH`, a native LLVM 14 now wins over a `clang-14` built for another CPU, and `mini_lifter_sel` is found there too.
-- **Lift driver:** passes no longer run with `python -I`, which hid packages installed with `pip install --user`: `doctor` was green and the first pass failed
-  with `No module named 'elftools'`. Found by the first GitHub test run.
-
-## Unreleased - TMNT 2: Battle Nexus (run 10)
+## 0.16 (2026-12-25) - TMNT 2: Battle Nexus (run 10), device-run on Galaxy S23
+- **Device result:** build 3 runs well on the S23 (owner). 14 s14.9 lists what changed after the slow build 2; the single cause is not known.
+- **Correction:** 14 s14.8 told you to request a fixed 60 Hz display. Do not.
+- Publishing check added to SKILL.md: commercial games, abandonware included, are listed without a download.
+- Case study I, results, README, website and `llms.txt`: ten games.
 - **In-app download of the game files for every port (rule 21):** `kit/android-download/`, background service, resume, hash check, host test.
 - **Full-screen shape without stretching (rule 22):** `guest_patch.py`, `tmnt_wide.c`, 14 s14.8. Bug classes W39-W41, `flicker.py`, frame recording in `devctl.c`.
 - After the second phone report: persistent mapped buffers, working extension detection, CPU clock hints, one log per run with speed lines first. Bug classes W42-W45,
@@ -16,6 +15,9 @@
 - `insn_diff.py`: differential test of every instruction form in an exe against Unicorn. `devctl.c` + `ctl.py`: frame-timed control of a host run.
 - x87 as inlined `double` operations, alias tags and local-dynamic TLS (W37, W38): a fight went from 80% to 25% of the time in game code on the host.
 - Bug classes W32-W38, 14 s14.7, protection check in 13 s1, `runs/tmnt2-battle-nexus/`.
+- **Tool lookup:** on `PATH`, a native LLVM 14 now wins over a `clang-14` built for another CPU, and `mini_lifter_sel` is found there too.
+- **Lift driver:** passes no longer run with `python -I`, which hid packages installed with `pip install --user`: `doctor` was green and the first pass failed
+  with `No module named 'elftools'`. Found by the first GitHub test run.
 
 ## 0.15 (2026-12-25) - faster lift loop, one project config, tests, less to read
 - **Lift driver:** `lift_chunks.py` runs chunks in parallel, runs the pass chain in one process, validates IR once per chunk and caches by content (before, an

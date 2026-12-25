@@ -276,7 +276,7 @@ footer a{color:var(--muted)}
 <div class="hero">
   <div class="wrap hero-grid">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.15 · MIT</div>
+      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.16 · MIT</div>
       <h1>Port closed x86-64 games to <span class="grad">ARM64 &amp; Android</span>. No source needed.</h1>
       <p class="lede">A skill for AI coding agents that statically recompiles shipped x86-64 Linux game binaries into native AArch64 code: lifted to LLVM IR, repaired by a pass chain and checked against the original binary at every step. It is not an emulator.</p>
       <div class="cta">
@@ -308,7 +308,7 @@ footer a{color:var(--muted)}
   </div>
   <div class="wrap">
     <div class="stats">
-      <div class="stat"><b>8</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32, two Unity paths</small></div>
+      <div class="stat"><b>10</b><span>games run through the skill</span><small>2D, C++, 3D GLES, raw X11/GLX, Windows PE32, two Unity paths</small></div>
       <div class="stat"><b>1.64×</b><span>less CPU than qemu emulation</span><small>Warzone 2100 replay, median of 3</small></div>
       <div class="stat"><b>6.73 M</b><span>x86 instructions in the largest lift</span><small>The Unity engine of The Colonists</small></div>
       <div class="stat"><b>200+</b><span>catalogued bug classes</span><small>each with detection and fix</small></div>
@@ -374,6 +374,7 @@ footer a{color:var(--muted)}
           <tr><td class="mono">7</td><td><span class="g">The Colonists</span><span class="v">1.9.25 · first Unity game</span></td><td class="r">6.73 M instruction engine, native ARM64 Mono, Vulkan, touch camera</td><td><span class="pill p-device">device-run</span><br><span class="v">Campaign tutorial on the S23 with phone controls; frame rate not measured yet</span></td></tr>
           <tr><td class="mono">8</td><td><span class="g">Project Digimon Rumble Arena Remake</span><span class="v">1.17 · first Windows Unity game</span></td><td class="r">Unity's Android player swapped in; Direct3D 11 shaders and 19 GB of data converted</td><td><span class="pill p-device">device-run</span><br><span class="v">Menus and fights on the S23 with touch controls; frame rate not measured yet</span></td></tr>
           <tr><td class="mono">9</td><td><span class="g">Hamsterball</span><span class="v">3.6.B · Windows PE32 / Direct3D 8</span></td><td class="r">Reloc-stripped static-CRT PE32, Direct3D 8 → GLES 3, DirectSound 8, tilt + menu pad</td><td><span class="pill p-device">device-run</span><br><span class="v">Menus, 3D race and menu pad on an ARM64 phone; v1.3 tilt recalibration built, final confirm pending</span></td></tr>
+          <tr><td class="mono">10</td><td><span class="g">TMNT 2: Battle Nexus</span><span class="v">2004 · Windows PE32 / Direct3D 9</span></td><td class="r">27,178 lifted functions, no relocations, fixed-function Direct3D 9 → GLES 3, CRI movies, real widescreen</td><td><span class="pill p-device">device-run</span><br><span class="v">Build 3 plays well on the S23 in full screen; its frame rate was not logged</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -395,7 +396,7 @@ footer a{color:var(--muted)}
     <div class="sec-head">
       <div class="kicker">Downloads</div>
       <h2>Play the results on your phone.</h2>
-      <p>Four <strong>device-run</strong> ARM64 Android builds are available now on the separate <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games</a> download page. They are sideload APKs for Android 10+; no Play Store or account needed.</p>
+      <p>Three <strong>device-run</strong> Android builds are available now on the separate <a href="https://mannymor112.github.io/recomp-games/">Recompiled Games</a> download page. They are sideload APKs for Android 10+; no Play Store or account needed.</p>
     </div>
     <div class="dl-grid">
       <div class="dl-card">
@@ -439,6 +440,16 @@ footer a{color:var(--muted)}
         <div class="cta">
           <a class="btn btn-primary" href="https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk">Download APK (build 6)</a>
           <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#digimon-rumble-arena">Install notes &amp; controls</a>
+        </div>
+      </div>
+      <div class="dl-card" style="grid-column:1/-1">
+        <div class="dl-top">
+          <div><h3>TMNT 2: Battle Nexus</h3><div class="dl-meta">Beat 'em up, Windows 2004 · build 3</div></div>
+          <span class="pill p-device">device-run</span>
+        </div>
+        <p>The Windows version, recompiled from x86, with a real widescreen picture and touch controls. <strong>This is a commercial Konami game, so the Android build is not available for download.</strong></p>
+        <div class="cta">
+          <a class="btn btn-ghost" href="https://mannymor112.github.io/recomp-games/#tmnt-2">Details &amp; status</a>
         </div>
       </div>
     </div>
@@ -556,7 +567,7 @@ footer a{color:var(--muted)}
           <g><rect x="8" y="178" width="100" height="44" rx="12" fill="var(--surface)" stroke="var(--accent)"/><text x="58" y="205" fill="var(--text)">PR</text></g>
         </g>
         <g font-family="Inter, sans-serif" text-anchor="middle">
-          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.15</text>
+          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.16</text>
           <text x="200" y="222" font-size="14" fill="var(--muted)">9 runs folded in</text>
         </g>
       </svg>

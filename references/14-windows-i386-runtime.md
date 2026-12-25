@@ -152,7 +152,18 @@ return address at `esp`, and a hook that does not call the original pops the ret
 5. the caller of `Rt2dDeviceGetStep` that fits 2D animations to the screen (title, map, legends). Without it they are stretched, and shifted once 4 is done.
 Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars.
 
-**Frame rate.** A game's own limiter plus the presenter's gives 48-57 fps although the CPU needs 9 ms (W39). Remove one, and ask the display for a fixed
-60 Hz with `Surface.setFrameRate`. An adaptive panel may otherwise choose another rate.
+**Frame rate.** A game's own limiter plus the presenter's gives 48-57 fps although the CPU needs 9 ms (W39). Remove one. Do not ask the display for a
+fixed 60 Hz with `Surface.setFrameRate`: build 2 did, was slow on the phone, and build 3 runs without it (s14.9; cause not isolated).
 
 **Flicker that a host recording does not show** (W40). `rec NAME N` in `devctl.c` stores N frames, `scripts/flicker.py` finds pixels that change back and forth.
+
+## 14.9 Run 10, build 2 to build 3: a slow phone build that was fast on the host
+Build 1 ran at 45-57 fps on the S23. Build 2 looked right but the owner reported a dramatic frame rate drop. Build 3: "works really well" (owner's words, no log, so no fps number).
+Three things changed at once, so **which one was the cause is not known**. Treat all three as suspects in another port:
+1. about 100 buffer map/unmap calls per frame, replaced by persistent mapping with frame fences (W45);
+2. a fixed 60 Hz display request, removed;
+3. no CPU clock hints, now an `APerformanceHint` session.
+
+**Order for the next port.** Start with this renderer, not with that of build 1 or 2. Put each phone-only change behind a switch the owner can reach (`W32_SAFE`,
+the "Renderer" button), and change one group per build when the phone is the only place to measure. Get a log of the good build too: without it the
+improvement has no number.

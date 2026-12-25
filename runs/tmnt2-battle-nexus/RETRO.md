@@ -1,7 +1,7 @@
 # RETRO: TMNT 2 Battle Nexus (2026-12-24 to 2026-12-25)
 
 ## Outcome
-Playable on ARM64 Linux (functionally tested: two stages, co-op combat, save and load). APK built; no device run yet.
+Playable on ARM64 Linux (functionally tested: two stages, co-op combat, save and load). Device-run on the owner's S23: build 3 "works really well".
 Main time sinks: finding wrong instructions by playing before the differential test existed; millisecond-timed input on a loaded machine; one build with an emulated clang.
 
 ## For the skill
@@ -33,3 +33,5 @@ An extension filter excluded DLLs packaged as ASI plugins; both audit scripts no
 - A log that starts with the oldest run cost a whole round trip: the owner sent build 1's log for build 2 (W42).
 - Host fps with a software renderer and no flush measured skipped frames (W43). Compare CPU per frame, and flush.
 - Several phone-only changes shipped at once without a switch or timings in the log, so the slow one could not be named.
+- Build 3 fixed the speed (owner). Three changes shipped together, so the cause stays unknown; no log of the good build was asked for (14 s14.9).
+- Not published: commercial game. The public pages list it without a download; the APK stays in the private release.

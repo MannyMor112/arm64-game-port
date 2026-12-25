@@ -190,6 +190,6 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   host showed 60 fps; with a flush the same code ran at 41. Flush once per frame on the host and compare CPU time per frame.
 - **W44. A Win32 shim shadows a GL function** (run 10): the runtime defines `glGetString` for games that import opengl32, and it wins at link time over the real
   one. Extension checks then fail silently and every optional feature stays off. Detection: log each optional feature as on or off. Fix: `eglGetProcAddress`.
-- **W45. Buffer updates on a phone GPU** (run 10, effect not yet measured on the device): two uploads per draw meant about 100 map/unmap calls per frame. With `EXT_buffer_storage` map once,
+- **W45. Buffer updates on a phone GPU** (run 10; build 3 with this fix runs well on the S23, but it changed two other things too, 14 s14.9): two uploads per draw meant about 100 map/unmap calls per frame. With `EXT_buffer_storage` map once,
   persistent and coherent, split the buffer into slices and reuse a slice after a frame fence (`pers_*` in `d3d9_gles.inc`). RenderWare also rewrites parts of shared
   "static" 128 KB buffers several times per frame: give those slices too.

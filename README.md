@@ -4,12 +4,12 @@
 
 # arm64-game-port
 
-**An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
+**An agent skill that ports closed-source x86-64 Linux and Windows games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.15-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.16-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Games ported](https://img.shields.io/badge/games%20ported-9-success)](runs/)
+[![Games ported](https://img.shields.io/badge/games%20ported-10-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
@@ -25,7 +25,7 @@ Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked ag
 
 ## Why this exists
 
-ARM64 machines and phones are everywhere, but many games only ship as x86-64 Linux binaries with no source.
+ARM64 machines and phones are everywhere, but many games only ship as x86 Linux or Windows binaries with no source.
 Emulators such as qemu or Box64 translate at run time and pay for it on every frame. This skill gives an AI coding
 agent a **tested, gated procedure** to translate the game once, ahead of time, into native AArch64 code, and to
 **prove** that the result behaves like the original.
@@ -36,7 +36,7 @@ agent a **tested, gated procedure** to translate the game once, ahead of time, i
 - **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
   shipped x86 binary before the agent may move on.
 - **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
-- **Accumulated experience:** 20 hard rules, 8 gated phases and 200+ catalogued bug classes with detection and fix
+- **Accumulated experience:** 22 hard rules, 8 gated phases and 200+ catalogued bug classes with detection and fix
   scripts, all taken from real runs.
 
 ## Results
@@ -55,6 +55,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet (paid game: no download) |
 | 8 | Project Digimon Rumble Arena Remake v1.17 | First Windows Unity game: Unity's Android player swapped in, 178 Direct3D 11 shaders and 19 GB of data converted | **device-run**: menus and fights on the S23 with touch controls; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk)) |
 | 9 | Hamsterball 3.6.B | Reloc-stripped static-CRT PE32, Direct3D 8 → GLES 3, DirectSound 8, tilt + on-screen menu pad | **device-run** on an ARM64 phone: menus, 3D race and menu pad (v1.2); v1.3 tilt recalibration built, final confirm pending. [Run record](runs/hamsterball/PROJECT_STATE.md) |
+| 10 | TMNT 2: Battle Nexus (Windows, 2004) | 27,178 lifted functions, no `.reloc`, Direct3D 9 fixed function → GLES 3, CRI movies, real widescreen, four pads | **device-run**: build 3 on the S23, owner: "works really well"; full-screen picture; frame rate of build 3 not logged (commercial game: no download). [Run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -69,9 +70,13 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 | Alien Arena 7.71.3 | build 6 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build6.apk) (951 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build6.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
 | The Colonists 1.9.25 | build 8 | Not available: paid game | **device-run** on a Galaxy S23; unofficial fan port |
 | Project Digimon Rumble Arena Remake v1.17 | build 6 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk) (55 MB); the app downloads 3.2 GB of game data on first start | **device-run** on a Galaxy S23; fan-made game, unofficial build ([setup](https://mannymor112.github.io/recomp-games/#digimon-rumble-arena)) |
+| TMNT 2: Battle Nexus (2004) | build 3 | Not available: commercial game | **device-run** on a Galaxy S23; unofficial fan port |
 
 **The Colonists is a paid game**, so its Android build is not available for download.
 See its [status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
+
+**TMNT 2: Battle Nexus is a commercial Konami game**, so neither its Android build nor its data is published.
+See its [status](https://mannymor112.github.io/recomp-games/#tmnt-2); the [run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) and the reusable code ([`kit/windows/d3d9-game/`](kit/windows/d3d9-game/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate
@@ -151,14 +156,14 @@ VS Code with Copilot agent mode also reads skills from `.agents/skills/` and `.c
 > follow the phases and gates in SKILL.md. Label every result, log evidence in DEVLOG.md, and stop at each gate to
 > show me the result. When the run ends, write RETRO.md and prepare a pull request back to the skill repository.
 
-**You need:** your own lawful copy of a glibc x86-64 Linux game (C or C++); a Linux host (native ARM64 is fastest,
+**You need:** your own lawful copy of a glibc x86-64 Linux game (C or C++) or a 32-bit Windows game; a Linux host (native ARM64 is fastest,
 x86-64 works through qemu-user) with tens of GB of free disk for large games; and, for Android, a device you can
 install test builds on. The toolchain (LLVM 14, RetDec v5, qemu-user, Android NDK r27c) is set up by
 [`kit/toolchain/`](kit/toolchain/TOOLCHAIN.md).
 
 For a Windows game, start with the [Windows PE workflow](references/13-windows-pe.md). It covers
-binary intake, ABI checks, and isolated PE32 startup diagnostics. Full Windows game startup and
-Android delivery are still under development.
+binary intake, ABI checks and startup diagnostics. Three PE32 games are device-run: Serious Sam II, Hamsterball and TMNT 2.
+For a Direct3D 9 game start from [`kit/windows/d3d9-game/`](kit/windows/d3d9-game/README.md).
 
 For a Unity game, `SKILL.md` first picks one of two paths: lift the engine of a Linux build ([16](references/16-unity-linux-lift.md)), or swap in
 Unity's own Android player and convert the assets of a Windows build ([15](references/15-unity-games.md), [`kit/unity-swap/`](kit/unity-swap/README.md)).
@@ -189,7 +194,7 @@ flowchart LR
 | 6. Display + input | SDLActivity or frame sharing, GLES via EGL, touch layouts | Frames and usable input on device |
 | 7. Perf + polish | Profile, remove redundant work, compare with emulation honestly | Measured numbers with method |
 
-Full procedure and the 20 hard rules: [`SKILL.md`](SKILL.md).
+Full procedure and the 22 hard rules: [`SKILL.md`](SKILL.md).
 
 ### Verification labels
 

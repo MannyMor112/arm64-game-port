@@ -1,9 +1,9 @@
 ---
 name: arm64-game-port
-description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D8/9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, Serious Sam 2 (Windows PE32 / Direct3D 9), The Colonists (Unity Mono / Vulkan), Project Digimon Rumble Arena Remake (Windows Unity / Direct3D 11) and Hamsterball 3.6.B (Windows PE32 / Direct3D 8 / static CRT), the last four device-run on a Galaxy S23.
+description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D8/9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, Serious Sam 2 (Windows PE32 / Direct3D 9), The Colonists (Unity Mono / Vulkan), Project Digimon Rumble Arena Remake (Windows Unity / Direct3D 11) Hamsterball 3.6.B (Windows PE32 / Direct3D 8 / static CRT) and TMNT 2: Battle Nexus (Windows PE32 / Direct3D 9 fixed function), the last five device-run on an ARM64 phone.
 ---
 
-# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.15)
+# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.16)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
@@ -18,10 +18,12 @@ pilot before attempting the game; for a 32-bit (i386) Windows game also read [re
 for Direct3D 9 shader translation. Windows PE32 + Direct3D 9 gameplay is now **device-run on Galaxy S23** (run 6,
 Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT attach and allocator lifted on ARM64);
 run 9 (Hamsterball 3.6.B, PE32/i386, reloc-stripped static CRT, Direct3D 8) is **device-run** (menus + race, menu pad)
-on the owner's ARM64 phone, with the v1.3 tilt recalibration fix built (14 s14.6, 08 s3c).
+on the owner's ARM64 phone, with the v1.3 tilt recalibration fix built (14 s14.6, 08 s3c);
+run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3; 14 s14.7-14.9). Start a new
+Direct3D 9 game from [kit/windows/d3d9-game/](kit/windows/d3d9-game/README.md).
 
 ## What it has proven
-Nine games, each device-run on a Galaxy S23 or another ARM64 phone: x86-64 Linux ELF up to 6.6 M instructions (C and C++, exceptions, threads,
+Ten games, each device-run on a Galaxy S23 or another ARM64 phone: x86-64 Linux ELF up to 6.6 M instructions (C and C++, exceptions, threads,
 SDL2, raw X11, GLES, desktop GL), Unity Mono with Vulkan, a Windows Unity runtime swap, and Windows PE32 with Direct3D 8 and 9. Exact
 level per game, and what was not tested: [references/00-results.md](references/00-results.md). Read it when you must state what is proven.
 
@@ -95,6 +97,8 @@ the human's own runs. Never write "works" without a label.
    phone; never a token in the APK, never a public link. Keep the import from a folder or zip as the second way.
 22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
    Offer the original shape as an option.
+   Before publishing any build, check that the game may be redistributed. A commercial game is listed without a download, abandonware included:
+   the APK holds code derived from its exe even when the data is separate.
 
 ## The procedure (phases, each ends in a gate)
 Load only the references of the phase you are in. Run `port.py doctor` at the start of every session that builds: a dead or emulated compiler
@@ -139,7 +143,7 @@ rendering symptom on the device, use the router in [11](references/11-3d-games.m
 - [references/10-case-studies.md](references/10-case-studies.md): OpenTTD, dfrotz, Chocolate Doom, Dwarf Fortress and Warzone 2100 facts, numbers, timeline, open issues.
 - [references/11-3d-games.md](references/11-3d-games.md): the proven GLES path (WZ), seam/thunk design, 3D gates, device lessons, rendering-symptom router for GLES on a tiler (s9); desktop GL and raw X11 (s10, gl4es with patches); Vulkan: [16](references/16-unity-linux-lift.md).
 - [references/13-windows-pe.md](references/13-windows-pe.md): Windows PE intake, guest ABI and startup diagnostics; D3D9 (run 6) and D3D8/static-CRT (run 9) on the phone.
-- [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3; run 9 Hamsterball reloc-stripped PE32 s14.6).
+- [references/14-windows-i386-runtime.md](references/14-windows-i386-runtime.md): Windows i386 runtime side - 4 GiB arena, TEB/SEH, import stub window and arities, data vs function imports, mid-function starts, entry-block rule, boot-walk recipes, bionic bounds (run 6b Far Cry 3; run 9 Hamsterball reloc-stripped PE32 s14.6; run 10 TMNT 2 s14.7-14.9).
 - [templates/android-input/](templates/android-input/README.md): host-testable input templates (`KeyState` separate banks, `TiltInput` calibration/hysteresis, `InputContractTest`, gate GH).
 - [references/15-unity-games.md](references/15-unity-games.md): Windows Unity Mono game -> Android runtime swap: matching player and DLLs, shaders in Unity's own GLES3 layout, textures and sprites, whole-file gates, OBB pair with small updates, touch controls and game state.
 - [kit/unity-swap/](kit/unity-swap/README.md): converters, data checks, OBB/APK builders and Java shell for reference 15.
