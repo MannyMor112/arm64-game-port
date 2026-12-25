@@ -82,3 +82,35 @@ project's own DEVLOG; nothing here is a substitute for a gate.
 - Build the runtime for bionic with `-fuse-ld=lld` (NDK lld rejects `-Ttext-segment`; PIE is fine), and **bound the
   clang parallelism** (`JOBS=3`): 12 parallel compiles of ~150 MB IR starved a 10 GB VM to death.
 - The same log on host and in the emulated bionic rig is the proof that the wall is the engine, not Android.
+
+
+## 14.6 Run 9 (Hamsterball 3.6.B): reloc-stripped static-CRT PE32, D3D8 and a tilt/touch phone port
+Companion to the W25-W31 bug classes and 08 s3c. Target: 1.4 MB `Hamsterball.exe`, PE32/i386 image base `0x400000`, relocations stripped,
+173 imports, static MSVC CRT, Direct3D 8 + DirectSound 8, no CRT DLLs. Host ARM64 reached menus and the 3D Warm-Up Race; in-app Android `.so`
+(owner's phone) ran menus and race with the on-screen menu pad, with tilt-control defects fixed across v1.1-v1.3.
+- **Discovery without `.reloc` (W25):** E8/E9 + exports + imm32-in-text were not enough. Scan every byte of every section for code-VA dwords
+  (callbacks, static initializers, switch tables); seed continuations after the MSVC `_setjmp` call site; scan `jmp [reg*4+table]` switch tables;
+  recognise MSVC EH prologues (`push imm; push imm`, static-CRT callbacks such as the OGG `fread` callback). Iterate to a fixpoint and log every
+  unlifted indirect target; Hamsterball converged at 5,926 functions, 0 unresolved. A missed callback showed as a zero-returning unlifted stub
+  (looked like an empty read), so make the stub log fatal during bring-up.
+- **Static-CRT setjmp/longjmp (W26):** a host `_setjmp` cannot resume lifted code without the guest register frame. Key a host slot by the guest
+  frame pointer in each call-continuation start; a longjmp shim restores guest `ebp/ebx/edi/esi/esp/eax` then jumps to the continuation. Emit guest
+  return addresses as image VAs (`base + RVA`), because static prologues/SEH read their own return address.
+- **CPU rules that bite audio codecs (W27):** preserve EFLAGS.ID across CPUID (cleared ID selected the MMX IDCT path and overflowed the guest stack
+  at 3D audio init after OGG loaded); implement SSE/SSE2/MMX/3DNow and 8/16/32-bit mul/div helpers before content decoders run. Test CPUID with ID
+  set and clear.
+- **Case-insensitive paths (W28):** guest `DATA\HS.CFG` vs extracted `Data/HS.CFG` and backslashes; resolve every path component in the guest-to-host
+  shim (`ci_resolve()`), and verify each shipped filename is reachable through the shim, not only present on disk.
+- **D3D8 is not D3D9 (W29):** implement a dedicated D3D8 COM object (239 vtable slots parsed from the header; caps struct `0xd4`) and GLES3 backend:
+  CPU fixed-function T&L/lighting, FVF stride table (`0x144` screen-space 2D, `0x152` lit 3D, `0x112` unlit 3D), A8R8G8B8/X8R8G8B8 BGRA->RGBA
+  uploads, D3D8 defaults (MODULATE, TEXTURE*DIFFUSE, WRAP, POINT, no mips), `glCullFace` from `D3DRS_CULLMODE` with `glFrontFace(GL_CCW)`. Validate a
+  textured triangle and a screen-space quad before the first game 3D scene.
+- **DirectSound8 + BASS (W30):** real COM device + secondary-buffer objects, duplicate buffers share PCM, mix active buffers in the SDL2 callback
+  (44.1 kHz stereo S16); verify with a host trace (Hamsterball: 61 primaries, 341 duplicates, `Play` at race start). A success-returning BASS stub
+  leaves `.mo3` music silent: record it as a gap; do not call music working without an audio-level check.
+- **Teardown crash vs gameplay crash (W31):** an `atexit`/static-destructor null deref appeared as `signal 11 ... guest pc ...` at the end of a
+  device log while menus and race were fine. Record exit faults separately, install the fatal handler, use the `_exit(rc)` rule (A6/A13) when
+  destructors are not needed, and ask the owner whether the crash happened while playing or leaving.
+- **Android packaging/input gates:** link the `.so` with `-Wl,--no-undefined` and run `scripts/check_so_symbols.py` on the APK (the missing
+  `globals32.o` TLS/x87 bank failed bionic dlopen, A44); test the touch/tilt state machines on the host and ship transition logs (08 s3c, A45-A49,
+  T37). The separate `motion[]`/`held[]` key banks are the single most important input fix for a sensor + pad game.

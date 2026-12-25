@@ -17,6 +17,8 @@
 | G3D-1..4 | 3D (11 s5) | import inventory vs Khronos registry; apitrace / shader order on llvmpipe; llvmpipe frames with tolerance; device screenshots + log | functionally tested / device-run |
 | GJ | JNI gate (every APK) | skill `scripts/check_jni.py`: every Java `native` has an exported symbol (A30), checked on the libraries inside the finished APK or bundle (A39) | built |
 | GI | Import ABI check (before G7) | every import exists in bionic with the same prototype, `_chk` functions one by one (A37, A38) | built |
+| GS | Packaged `.so` symbols (before G7/G8/G8b) | link every Android `.so` with `-Wl,--no-undefined`; run skill `scripts/check_so_symbols.py --root <bionic-root> <signed.apk>` on the `arm64-v8a` libraries unpacked from the finished package: every non-weak undefined symbol (functions, objects, TLS) resolves in its DT_NEEDED closure/root (A44) | built |
+| GH | Host input rehearsal (before G8/G9, touch/motion games) | skill `templates/android-input/*.java` (or the project's equivalent): interleaved sensor/button states, gameplay-entry and rotation recalibration, tap between polls, no-input baseline; test the overlay hit map at 16:9, 20:9 and with a cutout inset (A45-A49, T37) | functionally tested (host) |
 | GP | Play bundle (17) | `kit/android-play/scripts/verify_bundle.sh`, then G7 from the `.aab` | built / executed |
 | GU | Converted Unity data (15 s4c) | `kit/unity-swap/checks/`: no emptied object, every streamed reference readable, sprites unchanged, every level drawn and looked at | functionally tested |
 
@@ -67,6 +69,14 @@
 - A one-engine speed claim: the emulator that could not run the workload gets "no number" (T21).
 - "0 errors, all textures converted" passed while 5,749 meshes in the same file were gone (T29, U12); "17,338 shaders compile" passed with a container the
   player could not use (T31, U8). Check the consumers, and compare with a file from the original tool chain.
+- A `-shared` `.so` linked and passed the host in-app dlopen while an object defining the hidden TLS x87/register bank (`fptop`, `st*`, `fpu_cw`,
+  `fpu_sw`) was missing; glibc accepted it, bionic's `dlopen` did not (A44). Run GS on the packaged libs, not the build tree.
+- A "working" menu pad that worked for one arrow or one button: a sensor callback shared the same key array (A45), window vs local coordinates missed
+  under a cutout (A46), or tilt kept driving menus (A47). Test every interleaving/coordinate case on the host, then read the first device log.
+- Tilt tested in one grip/rotation only: a baseline captured at launch in the launcher pose became constant LEFT+DOWN in the race (A47). Test starting
+  gameplay from a different pose and after a rotation change.
+- A crash line at the end of the log treated as a gameplay crash when it was only the `atexit`/static-destructor teardown after the game exited (W31).
+  Ask whether it happened while playing or when leaving, and keep teardown faults separate.
 
 ## Oracles that found the deep bugs
 - Bisect game configuration (disable towns/industries/trees) to find which subsystem diverges.
@@ -97,3 +107,17 @@ distribution per output file, then accept a lifted run only inside that band; fl
 sample. Check that the reference actually used the intended config first (R17: DF ignored `./prefs/` and silently
 used defaults). For interactive games without a replay format, the gate is scripted input + captured frames at
 checkpoints (title, menus, game screen) plus "no fatal signal", labelled executed, not functionally tested.
+
+
+## Pre-device gates for interactive Android builds (run 9, Hamsterball)
+Four phone rounds (dlopen failure, dead pad buttons, sticky LEFT in menus, constant down-left drift in races) all belonged to two checks that can run
+on the build host in seconds:
+```sh
+# 1. Packaged symbols against real bionic, after the signed APK exists
+python3 scripts/check_so_symbols.py --root "$ANDROID_BIONIC_ROOT" build/android/game.apk
+# 2. Input state machine, no Android imports
+javac -d /tmp/input-test templates/android-input/*.java && java -cp /tmp/input-test InputContractTest
+```
+Then add the project's own glue tests: overlay hit rectangles in the view's local coordinates at the phone aspect ratios/cutout insets, and a no-input
+baseline for tilt. A host pass is labelled functionally tested (host); it does not replace G9, it makes the first device build test only the touch
+hardware, panel and feel. Details: 07 s12f, 08 s3c, 06 A44-A49/T37.

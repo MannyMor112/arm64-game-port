@@ -7,9 +7,9 @@
 **An agent skill that ports closed-source x86-64 Linux games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.13-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.14-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Games ported](https://img.shields.io/badge/games%20ported-8-success)](runs/)
+[![Games ported](https://img.shields.io/badge/games%20ported-9-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 [**Website**](https://mannymor112.github.io/arm64-game-port/) ·
@@ -36,7 +36,7 @@ agent a **tested, gated procedure** to translate the game once, ahead of time, i
 - **Differential gates:** help output, logs, configs, savegames, replays and rendered frames are compared with the
   shipped x86 binary before the agent may move on.
 - **Android delivery:** bionic shims, an emulated-Android CI rig, SDL video, GLES 3D and touch controls in an APK.
-- **Accumulated experience:** 19 hard rules, 8 gated phases and 200+ catalogued bug classes with detection and fix
+- **Accumulated experience:** 20 hard rules, 8 gated phases and 200+ catalogued bug classes with detection and fix
   scripts, all taken from real runs.
 
 ## Results
@@ -54,6 +54,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 6 | Serious Sam II (2005 Demo 2) | First Windows PE32/i386 game: 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack | **device-run**: Greendale plays in 3D on the S23 (Adreno 740, S3TC) with sound and fullscreen FPS touch controls ([download](#download-the-ported-games)) |
 | 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/colonists-recomp-build8.apk)) |
 | 8 | Project Digimon Rumble Arena Remake v1.17 | First Windows Unity game: Unity's Android player swapped in, 178 Direct3D 11 shaders and 19 GB of data converted | **device-run**: menus and fights on the S23 with touch controls; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk)) |
+| 9 | Hamsterball 3.6.B | Reloc-stripped static-CRT PE32, Direct3D 8 → GLES 3, DirectSound 8, tilt + on-screen menu pad | **device-run** on an ARM64 phone: menus, 3D race and menu pad (v1.2); v1.3 tilt recalibration built, final confirm pending. [Run record](runs/hamsterball/PROJECT_STATE.md) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -188,7 +189,7 @@ flowchart LR
 | 6. Display + input | SDLActivity or frame sharing, GLES via EGL, touch layouts | Frames and usable input on device |
 | 7. Perf + polish | Profile, remove redundant work, compare with emulation honestly | Measured numbers with method |
 
-Full procedure and the 19 hard rules: [`SKILL.md`](SKILL.md).
+Full procedure and the 20 hard rules: [`SKILL.md`](SKILL.md).
 
 ### Verification labels
 

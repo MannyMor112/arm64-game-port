@@ -26,5 +26,7 @@ for c in "$P"/src/*.c "$P"/src/w32/*.c "$P"/src/gen/*.c; do
     o="$B/$(basename "${c%.c}").o"
     $CC -c "$c" -o "$o"
 done
-$CC -fuse-ld=lld -o "$B/game" "$B"/*.o -lm -llog
+# --no-undefined: a -shared link (in-app .so build) otherwise lets a missing object, such as
+# src/globals32.ll's hidden TLS/x87 bank, pass the host link and fail only at bionic dlopen.
+$CC -fuse-ld=lld -Wl,--no-undefined -o "$B/game" "$B"/*.o -lm -llog
 echo "built $B/game"

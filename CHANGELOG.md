@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14 (2026-12-25) - Hamsterball 3.6.B (run 9) folded in: pre-device symbol/input gates, D3D8 and reloc-stripped PE32
+- New gate **GS**: link Android `.so`s with `-Wl,--no-undefined` and run `scripts/check_so_symbols.py --root ROOT TARGET...` on the
+  packaged `arm64-v8a` libraries (undefined/TLS symbols that glibc tolerates fail bionic `dlopen`, A44). Kit copy in `kit/android/`.
+- New gate **GH** + `templates/android-input/`: host-testable `KeyState` (separate motion/held key banks), `TiltInput` (gameplay-entry
+  and rotation recalibration, hysteresis, menu mute) and `InputContractTest` (16/16 host assertions PASS). `kit/windows/android/build_bionic.sh`
+  now links with `-Wl,--no-undefined`.
+- 12 bug classes: A44-A49 (hidden TLS bank omitted from Android `.so`; sensor callback overwriting held keys; overlay window-vs-local
+  hit test; launch-pose calibration drift; short tap between polls; missing input transition logs), T37 (input state machines tested only
+  by hand), W25-W31 (reloc-stripped PE32 discovery, static-CRT setjmp/longjmp, CPUID ID bit, case-insensitive paths, D3D8 fixed-function
+  T&L, DirectSound8 buffers/BASS `.mo3`, shutdown-only teardown crash).
+- `references/04` false-pass traps and pre-device interactive checklist; `07` s12f packaged-symbol gate; `08` s3c touch+motion rules;
+  `13` s4 D3D8/static-CRT summary; `14` s14.6 Hamsterball runtime recipes; `runs/hamsterball/`.
+- `SKILL.md`, `README.md`, website and `llms.txt`: v0.14, 20 hard rules, nine games, Hamsterball result row.
+
 ## 0.13 (2026-12-23) - Alien Arena (run 5) folded in: raw X11/GLX, desktop GL, Google Play package
 - 11 s10: raw X11/GLX and desktop GL 1.x/2.x are no longer "unproven": device-run on the S23. gl4es now has 11 patches in the kit (only patch 4 was published before).
 - New [references/17-google-play-release.md](references/17-google-play-release.md) and `kit/android-play/`. The bundle is built and gated, not uploaded.

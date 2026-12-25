@@ -263,6 +263,25 @@ What the owner's runs found, in order, and what to do from the first device buil
 - Owner feedback loop that worked: one step per message, the build tag + sha256 in the message, the owner sends the
   Log -> Share text or a screenshot, the agent logs it in the DEVLOG with `device-run` before changing anything.
 
+## 12f. First-device-build static gate: undefined and TLS symbols (run 9, Hamsterball; companion gate GS)
+- **Symptom (v1.0 build 1, owner's ARM64 phone):** `dlopen failed: cannot locate symbol "fptop" referenced by libgame.so` before the game ran.
+  Cause: the Android build compiled `src/*.c` and `src/w32/*.c` but not `src/globals32.ll`, the hidden `thread_local` x87/register bank
+  (`fptop`, `st0..st7`, `fpu_cw`, `fpu_sw`). The host Linux runner compiled it, and the shared `libgame.so` link succeeded because `-shared`
+  allows undefined symbols by default. bionic resolves every non-weak undefined symbol at `dlopen`; glibc did not (A44).
+- **Rule:** link every Android `.so` with `-Wl,--no-undefined` (the kit does), and run the skill's packaged-symbol gate on the signed APK/AAB
+  **before** handing it to the phone:
+  ```sh
+  python3 scripts/check_so_symbols.py --root "$ANDROID_BIONIC_ROOT" build/android/game.apk
+  ```
+  It extracts `lib/arm64-v8a/*.so` from the package, walks DT_NEEDED against the real bionic root (including `apex/*/lib64` and `lib64/bionic`),
+  and fails on any non-weak undefined function/object/TLS symbol that no loaded library defines (and on a missing NEEDED library). Weak undefined
+  hooks are ignored. Useful flags: `--extra-dir DIR` for bundled libs, `--allow SYMBOL` for known gaps.
+- **Why the packaged libs:** stripping/packaging can change what shipped, and the build tree may contain a different link. `check_bionic_closure.py`
+  only answers "is every NEEDED library present"; this gate also checks symbols inside the libraries. The emulated bionic rig (G7) catches the
+  same class if it actually dlopens the `.so`, but the static gate is faster and catches it even when G7 runs an exec'd PIE or a C harness.
+- Hamsterball verification: `check_so_symbols.py` on the signed APK = 2 app libs, 213 needed libs, 64,553 defined symbols, PASS; on a deliberately
+  incomplete aarch64 `.so` built with `__thread int fptop` = `UNRESOLVED libbad.so: fptop (TLS GLOBAL)`, exit 1.
+
 ## 13. Reporting rules that kept the project honest
 - Never write "works" without the label: built / qemu-emulated / device-run / benchmarked.
 - Device logs come only from the owner; a qemu pass is not a device pass (here both happened to agree).

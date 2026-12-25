@@ -104,6 +104,36 @@ waiting on a frame condition (hash or pixel probe) before the next click.
 - Tutorials: change the wording to touch, and accept the same action done by touch. A bigger UI can cover tutorial boxes: move them aside.
 - Test the recogniser alone with thousands of untidy gestures (T27, `kit/unity-mono/tests/touch/`), then a few in the game against its logged camera values.
 
+### 3c. Touch + motion controls in a game with its own menu/race modes (run 9, Hamsterball; device-run menus and touch pad on v1.2, v1.3 tilt fix built)
+The game had a menu pad and a tilt-driven 3D race. Four device rounds went to issues that are all reproducible on the build host:
+- **Keep one state bank per input source.** A sensor callback runs at 80+ Hz; touch, scripted and physical keys arrive at human rates. If both write
+  the same `key[256]` array, a resting tilt sets LEFT and the next sensor callback clears the pad arrow before the game's 20-50 ms poll (only LEFT
+  appeared to work; A45). Use separate `motion[]` and `held[]` banks, write each bank only from its own source, and OR them in the game's input
+  poll. Clear `held[]` on pause/focus loss; clear/re-register sensors on resume. Template: `templates/android-input/KeyState.java`.
+- **Hit-test in the view's own coordinates.** Do not compare `Activity.dispatchTouchEvent`'s window coordinates against rects drawn by an overlay
+  `View`: a landscape display cutout/window inset offsets them, so touches miss or hit the wrong button (A46). Make the overlay a normal clickable
+  `View` that handles `onTouchEvent` in local coordinates (same space as `onDraw`), or use child button views. Log the layout size/density and every
+  touch `down/up (x,y)` with the hit key.
+- **Mute motion in menus; latch releases longer than one poll.** Menus are pad-only; set tilt output to zero while the pad is visible and show/hide
+  the pad by game mode. A tap shorter than the game's poll interval is lost: hold releases for 100-160 ms, cancel a pending release on re-press, and
+  clear all held keys in `onPause` (A48). Keep the overlay from swallowing touches it does not use.
+- **Calibrate only the pose the player actually uses.** Averaging the first ~150 ms after launch captured the launcher/rotating pose; in the race the
+  offset saturated LEFT+DOWN (A47). Enter gameplay -> average ~16 samples (~200 ms) of the actual hold pose while outputting zero; discard the baseline
+  on every display-rotation change and on resume; output zero until calibrated. Apply hysteresis (e.g. 0.080 g engage / 0.045 g release) and a
+  deadband above the game's native deadband, then scale output so it clears the game's threshold. Log `tilt zeroed dx0=... dy0=...` and rotation
+  resets. Template/test: `templates/android-input/TiltInput.java`.
+- **Run the input contract on the host before the phone (GH, T37).** `templates/android-input/InputContractTest.java` is pure Java (no Android
+  imports):
+  ```sh
+  javac -d /tmp/input-test templates/android-input/*.java && java -cp /tmp/input-test InputContractTest
+  ```
+  It exercises sensor-during-held-button, gameplay entry from a different pose, rotation reset, hysteresis, and menu muting. Add your glue's own
+  cases, and a layout test for the pad rectangles at 16:9, 20:9 and with a cutout inset. Label it functionally tested (host).
+- **Ship transition logs from the first interactive build (A49).** Log state changes, not sensor frames: `pad layout WxH density=...`,
+  `pad shown/hidden`, touch down/up with x/y/action/hit, key down/up with DIK, calibration zero, rotation reset. One owner log then separates
+  touch delivery, hit testing, key overwrite, sensor calibration and game polling.
+- Do not test tilt only in one pose or from one launch path: start in menus, enter a race, rotate/resume and repeat with a rest-only run.
+
 ### FIFO drained on the main thread (exec'd model)
 - App writes 16-byte little-endian records `{kind, x, y, arg}` to `filesDir/input.fifo`; kind 1 motion, 2 button down,
   3 button up, 4 wheel. Touch mapping: 1 finger = left button; 2+ fingers = right button held at the centroid (drag
@@ -126,3 +156,5 @@ waiting on a frame condition (hash or pixel probe) before the next click.
   lifted pc and x86 return addresses every 5 s.
 - Async-safe fatal handler (raw `svc` writes: signal, si_code, address, pc, lr, sp, tpidr, x0-x30) on a sigaltstack.
 - Without these, a device-only "freeze" was undiagnosable; with them the next log showed it was a crash.
+- Input transitions (A49): log layout size/density, mode/pad show/hide, touch down/up with local x/y and hit target, key down/up with DIK, tilt
+  calibration zero and rotation/resume resets. Enough to tell a dead button from a missed hit, overwritten key, stale baseline or unpolled game.

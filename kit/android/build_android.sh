@@ -36,3 +36,4 @@ echo "exports: [$EXPORTS]"
 if readelf -d "$SO" | grep -E '\(NEEDED\)' | grep -q '\.so\.[0-9]'; then echo "GATE FAIL: versioned DT_NEEDED" >&2; exit 1; fi
 echo "Built $SO ($(stat -c %s "$SO") bytes)"; readelf -d "$SO" | grep NEEDED
 python3 android/check_bionic_closure.py "$BIONIC_ROOT" --extra-dir "$AOUT/lib" libalienarena.so
+python3 android/check_so_symbols.py --root "$BIONIC_ROOT" --extra-dir "$AOUT/lib" "$SO"

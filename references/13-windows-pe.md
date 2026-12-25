@@ -251,3 +251,13 @@ Status: **device-run on Galaxy S23 (Adreno 740, builds 13–16)** — Greendale 
 GLES 3.2 with hardware S3TC, plays with sound (FIFO → `AudioTrack`) and fullscreen landscape FPS touch controls
 (reported playable by owner on build 16; steady-state outdoor combat measured 12.5–16.9 FPS on build 15 prior to the
 build 16 VBO orphaning and `find_lifted` cache, 30 FPS in cave).
+
+### A second PE32 / i386 game: reloc-stripped static CRT, Direct3D 8 (run 9, Hamsterball 3.6.B)
+A 1.4 MB PE32/i386 exe with no relocations, a statically linked MSVC CRT and Direct3D 8 was lifted to a host runner that reached the 3D race;
+the owner then ran the in-app SDLActivity `.so` on an ARM64 phone (menus and race). The runtime-side recipes are in
+[14](14-windows-i386-runtime.md) s14.6; compare with Serious Sam 2 (D3D9, many DLLs) before choosing shims:
+- Full-byte code-VA scans plus MSVC EH/switch/setjmp seeds for discovery (W25); host static-CRT setjmp/longjmp needs guest registers restored (W26).
+- Preserve EFLAGS.ID across CPUID (W27) and resolve Windows paths case-insensitively (W28).
+- Direct3D 8 is a separate COM/fixed-function surface, not the D3D9 shim (W29); DirectSound8 needs real secondary buffers (W30).
+- Android: the omitted `globals32.o` TLS/x87 bank passed the host link and failed bionic `dlopen` (A44) — `-Wl,--no-undefined` + `check_so_symbols.py`.
+- Device build 1 must log input transitions and use host-tested input state machines; four device rounds were spent on pad/touch/tilt bugs (A45-A49, T37, 08 s3c).

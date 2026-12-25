@@ -276,7 +276,7 @@ footer a{color:var(--muted)}
 <div class="hero">
   <div class="wrap hero-grid">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.13 · MIT</div>
+      <div class="eyebrow"><span class="dot"></span>Agent skill · v0.14 · MIT</div>
       <h1>Port closed x86-64 games to <span class="grad">ARM64 &amp; Android</span>. No source needed.</h1>
       <p class="lede">A skill for AI coding agents that statically recompiles shipped x86-64 Linux game binaries into native AArch64 code: lifted to LLVM IR, repaired by a pass chain and checked against the original binary at every step. It is not an emulator.</p>
       <div class="cta">
@@ -373,6 +373,7 @@ footer a{color:var(--muted)}
           <tr><td class="mono">6</td><td><span class="g">Serious Sam II</span><span class="v">2005 Demo 2 · first Windows game</span></td><td class="r">Windows PE32, 14 DLLs, Direct3D 9 → GLES 3, DirectSound → AudioTrack</td><td><span class="pill p-device">device-run</span><br><span class="v">Greendale plays in 3D on the S23 with sound and touch</span></td></tr>
           <tr><td class="mono">7</td><td><span class="g">The Colonists</span><span class="v">1.9.25 · first Unity game</span></td><td class="r">6.73 M instruction engine, native ARM64 Mono, Vulkan, touch camera</td><td><span class="pill p-device">device-run</span><br><span class="v">Campaign tutorial on the S23 with phone controls; frame rate not measured yet</span></td></tr>
           <tr><td class="mono">8</td><td><span class="g">Project Digimon Rumble Arena Remake</span><span class="v">1.17 · first Windows Unity game</span></td><td class="r">Unity's Android player swapped in; Direct3D 11 shaders and 19 GB of data converted</td><td><span class="pill p-device">device-run</span><br><span class="v">Menus and fights on the S23 with touch controls; frame rate not measured yet</span></td></tr>
+          <tr><td class="mono">9</td><td><span class="g">Hamsterball</span><span class="v">3.6.B · Windows PE32 / Direct3D 8</span></td><td class="r">Reloc-stripped static-CRT PE32, Direct3D 8 → GLES 3, DirectSound 8, tilt + menu pad</td><td><span class="pill p-device">device-run</span><br><span class="v">Menus, 3D race and menu pad on an ARM64 phone; v1.3 tilt recalibration built, final confirm pending</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -556,8 +557,8 @@ footer a{color:var(--muted)}
           <g><rect x="8" y="178" width="100" height="44" rx="12" fill="var(--surface)" stroke="var(--accent)"/><text x="58" y="205" fill="var(--text)">PR</text></g>
         </g>
         <g font-family="Inter, sans-serif" text-anchor="middle">
-          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.13</text>
-          <text x="200" y="222" font-size="14" fill="var(--muted)">5 runs folded in</text>
+          <text x="200" y="192" font-size="44" font-weight="800" fill="var(--text)">v0.14</text>
+          <text x="200" y="222" font-size="14" fill="var(--muted)">9 runs folded in</text>
         </g>
       </svg>
     </div>
@@ -573,7 +574,7 @@ footer a{color:var(--muted)}
       <p><code>SKILL.md</code> stays short: rules, phases and an index. The detail lives in references the agent opens when a phase needs them.</p>
     </div>
     <div class="docs">
-      <a class="doc" href="https://github.com/MannyMor112/arm64-game-port/blob/main/SKILL.md"><code>SKILL.md</code><span>19 hard rules, the phase table, the index</span></a>
+      <a class="doc" href="https://github.com/MannyMor112/arm64-game-port/blob/main/SKILL.md"><code>SKILL.md</code><span>20 hard rules, the phase table, the index</span></a>
       <a class="doc" href="https://github.com/MannyMor112/arm64-game-port/tree/main/kit"><code>kit/</code><span>Full reference pipeline: passes, runtime, Android shell</span></a>
       <a class="doc" href="https://github.com/MannyMor112/arm64-game-port/blob/main/references/06-bug-classes.md"><code>06-bug-classes.md</code><span>Every defect class with detection and fix</span></a>
       <a class="doc" href="https://github.com/MannyMor112/arm64-game-port/blob/main/references/04-verification-gates.md"><code>04-verification-gates.md</code><span>The gate ladder, exact commands, false-pass traps</span></a>

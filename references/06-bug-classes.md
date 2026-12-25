@@ -347,6 +347,12 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   goes with it. Fix: default the game's own option to off, and make the option cover the whole effect; "on" keeps the original look. Pass defaults only when the saved config lacks them.
   Functionally tested on Linux; not yet device-run.
 - **A43. Game is silent because stdout is not a terminal** (run 5): `isatty` false turns its console off. Report a TTY while the runtime log is active.
+- **A44. Android `.so` links with an undefined runtime object, bionic refuses `dlopen`** (run 9, Hamsterball v1.0 build 1): the shared link succeeded and host tests passed, but the Android build omitted the object defining the hidden `thread_local` x87/register bank (`fptop`, `st0..st7`, `fpu_cw`, `fpu_sw`). bionic reported `dlopen failed: cannot locate symbol "fptop" referenced by libgame.so`. `-shared` allows undefined symbols unless told otherwise, and `-Bsymbolic` hides the problem on glibc. Detect: link every Android `.so` with `-Wl,--no-undefined`, and run `scripts/check_so_symbols.py --root <bionic-root> <signed.apk>` (checks the packaged, stripped libs, including TLS symbols, against their DT_NEEDED closure). Do this before the first device install (G1/GS).
+- **A45. Sensor callback overwrites the same key-state array as the menu pad** (run 9, Hamsterball v1.1): the ~83 Hz `nativeTilt` callback rewrote `w32_key_override[UP/DOWN/LEFT/RIGHT]`; resting tilt held LEFT, and every pad arrow press was cleared by the next sensor event before the game's 20-50 ms poll. Only LEFT appeared to work. Fix: separate `motion[256]` and `held[256]` banks (touch/tap/physical/scripted keys in `held`), merged with OR in the DirectInput poll; clear each bank only by its own source and clear held keys on pause/focus loss. Template/test: `templates/android-input/KeyState.java`, `InputContractTest.java`. (A46-A49 are the remaining v1.1-v1.3 device rounds.)
+- **A46. Overlay hit-test uses window coordinates against view-local rects** (run 9, Hamsterball v1.1): `Activity.dispatchTouchEvent` compared `ev.getX()/getY()` with rects drawn by a non-clickable overlay `View`; with a landscape display cutout/window inset, touches missed or mapped to another button ("OK does nothing, only left works"). Fix: make the overlay a normal clickable `View` that handles `onTouchEvent` in its own local coordinates (the same coordinate space as `onDraw`), or use child button views; never duplicate rect math in `Activity` with raw/window coords. Log layout size/density and every down/up with x, y and hit result.
+- **A47. Motion baseline captured once at launch, never at mode entry or rotation** (run 9, Hamsterball v1.2): calibration averaged the first ~150 ms after app start while the phone was in the launcher/rotating pose; when the race began in the landscape playing grip, the stale zero made resting tilt saturate LEFT+DOWN permanently. Fix: calibrate only during gameplay, reset and average ~16 samples (~200 ms) of the actual hold pose when gameplay starts, discard calibration on any display-rotation change and on resume, output zero during calibration, and mute motion output while menus are shown (menus use the pad only). Log the zero offsets. Template/test: `templates/android-input/TiltInput.java`.
+- **A48. Touch releases shorter than a game poll / not cleared on pause** (run 9, Hamsterball v1.0): a quick tap could fall between two 20-50 ms input polls and be lost; a release scheduled on a background callback must not outlive the Activity. Fix: latch releases for at least 100-160 ms (longer than one worst-case frame), cancel a pending release on re-press, and clear all held keys and sensor registration in `onPause` (re-register and recalibrate in `onResume`). Keep a key-down state until at least one poll reads it.
+- **A49. Input is not observable in the device log** (run 9, Hamsterball v1.0-v1.2): without per-event lines, "button dead" could be touch not delivered, hit rect wrong, key overwritten by sensor, or game not polling. Ship compact transition logs from the first interactive build: `pad layout WxH density=...`, `pad shown/hidden`, touch down/up with x/y/action/hit key, key down/up with DIK, calibration zero `dx0/dy0`, rotation reset. Do not log per-frame sensor samples; transitions are enough to separate the four failure layers from one owner log.
 
 ## T. Toolchain / process incidents (prevent, do not just fix)
 - **T1.** Function-global SSA name mapping in a fixer corrupted 1,246 + 43,035 sites (rule: function-scoped).
@@ -427,6 +433,7 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   deleted. Links took minutes instead of 5 s. Check `file $(readlink -f $(which clang-14))` at session start; never depend on another project's `tools/`.
 - **T35. A/B test of an option that a preset resets** (run 5): the command line set it, a config file set it back. Check the final value in the game's log before you conclude.
 - **T36. Release text names another build** (run 5): the in-app source offer still said build 5 in bundle 6. Derive the number; grep the previous number before building.
+- **T37. Input state machines tested only by hand on the phone** (run 9, Hamsterball, four device rounds for tilt/menu UX): v1.0 failed `dlopen`, v1.1 had sensor clearing held buttons / cutout coord mismatch / tilt in menus, v1.2 had stale launch-pose calibration. All of these are deterministic state-machine cases reproducible in milliseconds on the host. Before an interactive build, run `templates/android-input/InputContractTest.java` (or its equivalent for your input glue) with synthetic sensor/touch sequences: sensor callback during held button, gameplay entry in a different pose, rotation change, tap between polls, and a no-input race baseline. Render the pad and test its hit map in a host layout test / Robolectric-free coordinate test at 16:9, 20:9 and with a cutout inset. Label the result functionally tested (host); phone rounds then test only what a host cannot (panel behaviour, touch hardware, feel).
 
 ## W. Windows PE / i386 runtime classes (run 6b, Far Cry 3; companion to [14](14-windows-i386-runtime.md))
 - **W1. Entry-block prologue clobber**: a guest loop named the function's first instruction as its header; at -O0
@@ -534,6 +541,48 @@ Lesson: these families are why OpenTTD moved to decoder-level IR.
   tables, static initializers, inline switch tables) -> add `v - pref_base` as a start. FC3.dll 137,619 -> 220,029
   starts; farcry3.exe 33 -> 40. Re-lift after changing discovery: a mid-function or table-base start only adds
   unused lifted code, but missing indirect targets fail at runtime.
+
+Run 9 (Hamsterball 3.6.B, PE32/i386, 1.4 MB, static MSVC CRT, relocations stripped, Direct3D 8): host
+ARM64 reaches menus and the 3D Warm-Up Race; owner's ARM64 phone device-run (launches, renders the race, menus
+and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](14-windows-i386-runtime.md) s14.6.
+- **W25. Reloc-stripped PE32 discovery needs byte scans and MSVC EH/switch seeds** (run 9): with no `.reloc`,
+  function-pointer tables/callbacks and some switch targets were not found; a missed callback reached the
+  unlifted stub (returned 0, looked like an empty fread). Fix: scan every byte of every section for code-VA
+  dwords, add the continuation after the MSVC `_setjmp` call site (`call <setjmp-thunk>`) as a lifted start,
+  scan `jmp [reg*4+table]` switch tables, and recognize MSVC EH prologues (`push imm; push imm`) that static CRT
+  callbacks hide behind. Iterate discovery to a fixpoint; Hamsterball converged at 5,926 functions, 0 unresolved.
+- **W26. Static-CRT setjmp/longjmp must stay in guest state** (run 9): replacing `_setjmp` with a host `_setjmp`
+  but returning into lifted code without restoring guest `ebp/ebx/edi/esi/esp/eax` breaks the continuation. Fix:
+  key a host `setjmp` slot by guest frame pointer in each call-continuation start, and make the longjmp shim
+  restore the guest register frame before jumping back to the saved continuation. Also emit guest return
+  addresses as image VAs (`base + RVA`): static CRT prologues/SEH read their own return address.
+- **W27. CPUID must preserve the EFLAGS ID bit** (run 9): lazy flag emulation cleared EFLAGS.ID across CPUID,
+  selecting the MMX IDCT path in the static CRT's audio codec and overflowing the guest stack at `0x4b758c`
+  (symptom: stack overflow after an otherwise successful OGG load). Keep an `id_flag` across flag pack/unpack and
+  test CPUID with ID set/clear. Also implement SSE/SSE2/MMX/3DNow and 8/16/32-bit mul/div helpers before audio
+  codecs run.
+- **W28. Windows paths are case-insensitive, Android/Linux are case-sensitive** (run 9): the game requested
+  `DATA\HS.CFG` while the extracted file is `Data/HS.CFG`, and backslashes differ. Resolve each path component
+  case-insensitively (`ci_resolve()`) in the guest-to-host path shim; verify every shipped asset filename is
+  reachable through the shim, not just that the file exists on disk.
+- **W29. D3D8 fixed-function T&L is not the D3D9 shim** (run 9): D3D8 struct sizes, caps layout (`D3DCAPS8`
+  `0xd4`), method vtables (239 slots, parse from the header) and fixed-function pipeline differ. Implement a
+  dedicated D3D8 COM object + GLES3 backend: CPU fixed-function T&L/lighting, FVF stride table (`0x144` 2D
+  XYZRHW|DIFFUSE|TEX1; `0x152` XYZ|NORMAL|DIFFUSE|TEX1; `0x112` XYZ|NORMAL|TEX1), A8R8G8B8/X8R8G8B8 BGRA->RGBA
+  uploads, D3D8 texture-stage defaults (MODULATE, TEXTURE*DIFFUSE, WRAP, POINT, no mips), and `glCullFace` from
+  `D3DRS_CULLMODE` with `glFrontFace(GL_CCW)`. Validate with a textured triangle and a 2D screen-space quad
+  before the game's first 3D scene.
+- **W30. DirectSound8 secondary buffers and BASS `.mo3`** (run 9): implement DirectSound as real COM device and
+  secondary-buffer objects (Create/Duplicate/Lock/Unlock/Play/Stop/volume/pan/frequency/status/cursor; vtable slots
+  checked from the SDK header), share PCM on duplicate buffers, and mix them in the Android SDL2 callback
+  (44.1 kHz stereo S16). Verify with a host trace (Hamsterball: 61 primaries, 341 duplicates, `Play` reached at
+  race start). A success-returning BASS stub leaves `.mo3` music silent: record it as a gap or decode/bundle a
+  real MO3 path; do not report music as working without an audio-level check.
+- **W31. Shutdown-only exit crash can be mistaken for gameplay input failure** (run 9): after v1.1 input fixes the
+  log ended `signal 11 ... guest pc 0x427a44` in an `atexit` destructor (`0x4279f0`, deref `[esi+0x230]` with
+  null) during process teardown; the game had reached all menus and the race. Record exit/teardown faults
+  separately, install the fatal handler and use the `_exit(rc)` rule (A6/A13) when destructors are not needed,
+  and ask the owner whether the crash happened while playing or when leaving.
 
 ## U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to [15](15-unity-games.md))
 Device: Galaxy S23. Builds 1-5 found these; build 6 is device-run without them. Tools: [`kit/unity-swap/`](../kit/unity-swap/README.md).

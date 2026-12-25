@@ -165,7 +165,7 @@ All scripts below import `cdconf.py` (`B`, `BIN`, `ANALYSIS`, `IRDIR`, `TEXT_LO/
   linker64), `wz_apk/` (LauncherActivity with unpack/config seed/exit-info, WZActivity, TouchLayer, LogActivity).
 
 ## Skill-level generic scripts (v0.7, `deliverables/pipeline-skill/scripts/`)
-`check_bionic_closure.py`, `check_jni.py`, `wav_level.py`, `bench_engines.sh`, `deliver_private_release.sh`;
+`check_bionic_closure.py`, `check_jni.py`, `check_so_symbols.py`, `wav_level.py`, `bench_engines.sh`, `deliver_private_release.sh`;
 see `scripts/README.md`. Prefer these over copying a project's version.
 
 ## Unity Mono overlay (v0.11, run 7)
