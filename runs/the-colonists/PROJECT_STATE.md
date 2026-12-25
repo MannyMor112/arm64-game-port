@@ -1,6 +1,6 @@
 # PROJECT_STATE: The Colonists 1.9.25 -> ARM64 Linux -> Android (run 7)
 
-First Unity (Mono) and first Vulkan game. **device-run** on a Galaxy S23. Updated 2026-12-23. Commercial game: no files, IR or APKs in this repository; build 8 APK is published as a self-contained unofficial fan build on the [Recompiled Games site](https://mannymor112.github.io/recomp-games/#the-colonists).
+First Unity (Mono) and first Vulkan game. **device-run** on a Galaxy S23. Updated 2026-12-23. Commercial game: no files, IR or APKs in this repository; it is a paid game, so the build 8 APK is not available for download; status on the [Recompiled Games site](https://mannymor112.github.io/recomp-games/#the-colonists).
 
 ## Target
 | File | Facts |
