@@ -200,7 +200,7 @@ static int gles_init(int w, int h) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) { w32_log("GLES: SDL_Init failed: %s", SDL_GetError()); return 0; }
-    g_sdl_window = SDL_CreateWindow("TMNT2", 0, 0, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
+    g_sdl_window = SDL_CreateWindow("game", 0, 0, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
     if (!g_sdl_window) { w32_log("GLES: SDL_CreateWindow failed: %s", SDL_GetError()); return 0; }
     g_sdl_ctx = SDL_GL_CreateContext(g_sdl_window);
     if (!g_sdl_ctx) { w32_log("GLES: SDL_GL_CreateContext failed: %s", SDL_GetError()); return 0; }
@@ -752,6 +752,17 @@ static float state_float(unsigned index) {
     memcpy(&f, &v, 4);
     return f;
 }
+/* Pictures without a 3D world (menus, loading screens, movies) are 4:3 art that the game stretches over the whole target. On a wider
+ * screen they are shown in their own shape with black sides (only when the port asks for it). A frame counts as "world" when enough draws wrote depth to the back buffer. */
+static unsigned world_draws; volatile int w32_flat;
+__attribute__((weak)) int w32_flat_43;      /* a port whose menus are not widened defines it as 1 */
+float w32_flat_width(void) { float r = cur_w ? cur_h * (4 / 3.f) / cur_w : 1; return w32_flat && r < 1 ? r : 1; }     /* part of the picture's width in use */
+static void flat_update(void) {
+    static int off = -1; if (off < 0) off = !w32_flat_43 || getenv("W32_STRETCH_MENUS");
+    static int run = 99; run = world_draws < 8 ? run + 1 : 0; world_draws = 0;
+    int f = !off && run > 6;                                    /* a level start has a few empty frames in between */
+    if (f != w32_flat) { static int n; w32_flat = f; if (n++ < 40) w32_log("GLES: frame %u: %s", gl.present_count, f ? "flat picture, 4:3" : "3D world, full width"); }
+}
 static void gles_apply_state(void) {
     const uint32_t *s = g_render_states;
     const uint32_t *v = g_viewport;
@@ -1092,6 +1103,7 @@ static void gles_present(void) {
     gles_make_current();
     gl.present_count++;
     { extern volatile int w32_trace_req; if (w32_trace_req == 1) { trace_wanted = (int)gl.present_count; w32_trace_req = 2; } else if (w32_trace_req) w32_trace_req = 0; }
+    flat_update();
     if (gl.present_count <= 1) w32_log("GLES: present #1 tid=%lu", gles_tid());
     if (!gl.active) return;
     static int64_t frame_start;
@@ -1106,6 +1118,7 @@ static void gles_present(void) {
             /* row 0 of our target is the top line, row 0 of the window is the bottom one; keep the aspect ratio */
             int vw = dw, vh = dw * cur_h / cur_w;
             if (vh > dh) { vh = dh; vw = dh * cur_w / cur_h; }
+            vw = (int)(vw * w32_flat_width() + .5f);
             int x0 = (dw - vw) / 2, y0 = (dh - vh) / 2;
             glColorMask(1, 1, 1, 1);
             glClearColor(0, 0, 0, 1);

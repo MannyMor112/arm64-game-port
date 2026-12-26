@@ -49,6 +49,10 @@ int32_t w32_import_call(int idx) {
                 w32_imports_flat[idx].name ? w32_imports_flat[idx].name : "?", a[0], a[1], a[2], a[3], a[4]); }
     int32_t r = f(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
     eax = (uint32_t)r;
+    if ((uint32_t)r >> 16 == 0x8876u) {        /* a Direct3D error: name the call, a few times each */
+        static uint8_t cnt[8192]; int k = idx & 8191;
+        if (cnt[k] < 4) { cnt[k]++; w32_log("D3D error %#x from stub #%d (%s) args=%x,%x,%x,%x,%x,%x,%x ret=%x", (uint32_t)r, idx, w32_imports_flat[idx].name ? w32_imports_flat[idx].name : "?", a[0], a[1], a[2], a[3], a[4], a[5], a[6], *(uint32_t *)(uintptr_t)esp); }
+    }
     /* stdcall: the callee pops its own arguments; cdecl: caller pops (the lifted caller already does) */
     static int cdecl_mode = -1;
     if (cdecl_mode < 0) cdecl_mode = getenv("W32_CDECL") ? 1 : 0;
@@ -125,6 +129,7 @@ void w32_guest_longjmp(uint32_t frame, uint32_t val) {
     edi = f[2];
     esi = f[3];
     esp = f[4] + 4;
+    { extern __thread volatile uint32_t __fs_base; if (__fs_base) *(uint32_t *)(uintptr_t)__fs_base = f[6]; }   /* SEH chain as it was at setjmp */
     uint32_t rv = val < 1 ? 1 : val;
     eax = rv;
     _longjmp(sl->env, (int)rv);

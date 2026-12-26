@@ -1,0 +1,3 @@
+exe game.exe 0x400000
+engine engine.dll 0x420000
+crt msvcr71.dll 0x1c70000

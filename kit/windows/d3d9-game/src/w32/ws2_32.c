@@ -22,7 +22,7 @@ int32_t WSAStartup(int32_t ver, int32_t data) {
         uint8_t *p = (uint8_t *)(uintptr_t)data;
         /* 32-bit guest WSADATA is 400 bytes (0x190); do NOT use host sizeof (64-bit pointer pads it to 408) */
         memset(p, 0, 400);
-        *(uint16_t *)(uintptr_t)(data + 0) = 0x0202;
+        *(uint16_t *)(uintptr_t)(data + 0) = (ver & 0xff) > 2 ? 0x0202 : (uint16_t)ver;   /* the version asked for: old games refuse any other */
         *(uint16_t *)(uintptr_t)(data + 2) = 0x0202;
         snprintf((char *)(p + 4), 257, "FC3 arm64 winsock");
         snprintf((char *)(p + 261), 129, "Running");

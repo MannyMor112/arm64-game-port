@@ -17,16 +17,17 @@ import java.io.File;
 public final class DownloadUi {
     private final Activity a; private final File dir; private final Runnable changed;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private GameData data;
+    private Source data;
     private boolean asked, was, open;
 
     public DownloadUi(Activity a, File dir, Runnable changed) {
         this.a = a; this.dir = dir; this.changed = changed;
-        try { data = GameData.parse(a.getAssets().open("gamedata.txt")); } catch (Exception e) { data = null; }
+        try { data = DownloadService.source(a); } catch (Exception e) { data = null; }
     }
-    public boolean available() { return data != null && !data.items.isEmpty(); }
+    public boolean available() { return data != null && !data.files().isEmpty(); }
+    public Source source() { return data; }
     public boolean running() { return DownloadService.running; }
-    public boolean complete() { return available() && data.missing(dir).isEmpty(); }
+    public boolean complete() { return available() && Source.complete(data, dir); }
     /* text for the status line, or null if there is nothing to say */
     public String status() {
         if (DownloadService.running) return DownloadService.line() + "\nYou can leave the app; the download goes on.";
@@ -63,11 +64,13 @@ public final class DownloadUi {
 
     private void token() {
         if (!data.needsToken() || (TokenStore.get(a) != null && !DownloadService.tokenRefused)) { go(); return; }
+        if (data instanceof GogData) { GogLogin.show(a, (GogData) data, ok -> { if (ok) { DownloadService.tokenRefused = false; go(); } else changed.run(); }); return; }
+        GameData zip = (GameData) data;
         EditText e = new EditText(a);
         e.setHint("github_pat_..."); e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         if (Build.VERSION.SDK_INT >= 26) e.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        AlertDialog d = new AlertDialog.Builder(a).setTitle("Access token needed").setMessage(data.tokenHelp).setView(e)
+        AlertDialog d = new AlertDialog.Builder(a).setTitle("Access token needed").setMessage(zip.tokenHelp).setView(e)
             .setPositiveButton("Download", (x, w) -> {
                 String t = e.getText().toString().trim();
                 if (t.isEmpty()) return;
@@ -77,7 +80,7 @@ public final class DownloadUi {
         d.show();
         /* opens the browser and leaves the dialog in place for the paste */
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(data.tokenUrl))); } catch (Exception ex) { d.setMessage(data.tokenUrl); }
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(zip.tokenUrl))); } catch (Exception ex) { d.setMessage(zip.tokenUrl); }
         });
     }
     private void go() { DownloadService.error = null; DownloadService.start(a, dir); was = true; }

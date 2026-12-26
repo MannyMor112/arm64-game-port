@@ -724,7 +724,7 @@ int32_t GetSystemPowerStatus(int32_t out) {
     }
     return 1;
 }
-int32_t SleepEx(int32_t ms, int32_t alert) { (void)alert; if (ms > 0) usleep((useconds_t)ms * 1000); return 0; }
+int32_t w32_old_SleepEx(int32_t ms, int32_t alert) { (void)alert; if (ms > 0) usleep((useconds_t)ms * 1000); return 0; }
 int32_t ExpandEnvironmentStringsA(int32_t src, int32_t dst, int32_t n) {
     char b[1024]; w32_a2u((uint32_t)src, b, sizeof b);
     size_t l = strlen(b) + 1;

@@ -81,3 +81,9 @@
 - **T38. GitHub release asset over 2 GiB rejected with HTTP 422** (run 10, build 4): a stored 2.15 GB game-data zip failed to upload; GitHub's
   release-asset limit is 2 GiB (2,147,483,648 bytes). A deflated zip of the same files was 1.71 GB and uploaded. Deflate changes the member
   method and offsets, so regenerate `gamedata.txt` from the exact zip that is uploaded and rebuild the APK before publishing it.
+- **T39. "2 skipped" in a differential test was the bug** (run 11): `bts [mem], reg` with a random 32-bit register faults in both engines, so the form was counted as skipped on every
+  sample and never compared (W46). A form with no compared sample is untested: constrain its inputs, or fail the run. An image whose test crashes is untested too.
+- **T40. A probe that could not have worked** (run 11): the control script was sent `keydown`, which it does not know and ignored, and "no breakpoint hit" was read as a result. Give every negative test a positive control in
+  the same run (here: a key known to respond), and make the tool reject unknown commands.
+- **T41. All levels without a GPU** (run 11): the APK's library under Android's linker, with drawing off, loads a level in 80 s instead of 200 s with software GL. Load every level in its own process, walk, shoot, and
+  report crashes, unlifted targets, heap and CPU per frame (`multi-image/run_bionic.sh`). It finds missing code; it says nothing about the picture.
