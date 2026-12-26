@@ -1,0 +1,14 @@
+# multi-image - one exe plus many engine DLLs (run 11: 26 images, 96,000 functions)
+
+Copy the `.sh` and `.py` files into the project's `scripts/` (`lifted_bionic.sh`, `build_bionic.sh`, `run_bionic.sh` into `android/`), replacing the single-image ones.
+
+1. `scripts/images.txt`, one line per image: short id, file in `game/bin32/`, load base. Give **every** image a base between 0x400000 and 0x12000000. The preferred bases of engine DLLs (0x30000000 and up)
+   lie in the Java heap of an Android app (W57). Leave 64 KB between images. `check_tables.py` must report 0 for each.
+2. `lift_images.sh [ids]` (then the guest patches, `ID+RVA` addresses), `cc_images.sh [ids]`, `link_host.sh` (`SKIP="id .."` leaves images out).
+3. `play.sh NAME SECONDS [ENV..]` runs in the background with its own control folder. With `W32_FAKE_MAPS=10000-300000,12c00000-4c387000,6f8c0000-72000000 W32_WIDE=1560x720` the
+   host has the free memory and the picture of a Galaxy S23.
+4. `build_helper.sh`: a program the game starts itself, as a second native program (W54). In the APK it must be named `lib*.so` and need `extractNativeLibs="true"`.
+5. `lifted_bionic.sh`, `build_bionic.sh`, then `run_bionic.sh SECONDS`: the libraries of the APK under Android's own linker, without a GPU. `build/bion/host` is `inapp_dlopen_host.c`
+   built for bionic (`kit/android/`). It gives load times and CPU per frame without the graphics driver.
+
+`peek.py` reads guest memory of a running host game, `xdis.py` disassembles a DLL at its preferred base. If the game has a script console, bind a key to "reload a file" and send it questions: that found W58 in minutes.

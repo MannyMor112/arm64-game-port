@@ -167,3 +167,13 @@ Three things changed at once, so **which one was the cause is not known**. Treat
 **Order for the next port.** Start with this renderer, not with that of build 1 or 2. Put each phone-only change behind a switch the owner can reach (`W32_SAFE`,
 the "Renderer" button), and change one group per build when the phone is the only place to measure. Get a log of the good build too: without it the
 improvement has no number.
+
+## 14.10 Run 11 (Far Cry, 2004): one exe and 25 engine DLLs
+State: functionally tested on ARM64 Linux with software GL; the APK's library executed under Android's linker without a GPU. **Not device-run yet.** Scripts: `kit/windows/d3d9-game/multi-image/`.
+1. **Lift every DLL on its own** with a prefix per image, the CRT DLLs included (W55). Imports bind to lifted exports first; attach in dependency order.
+2. **Choose the load bases for the phone, not for Windows** (W57), before the first full compile: changing them later means lifting and compiling everything again.
+3. **Boot with the engine's null renderer first**, if it has one. It separates runtime faults from graphics faults.
+4. **Programs the game starts** become a second native program (W54). Android only allows starting files from the native library folder: name it `lib*.so`, set `extractNativeLibs`.
+5. **Use the engine's script console** as a debugger: positions, bindings, loading a level by name, giving ammunition. Many "lifter bugs" are answered there (W58).
+6. **Wide picture:** patch the camera ratio in every DLL that inlines the camera class (W63).
+7. **Before the first phone build:** build a folder with exactly the files of the download list plus what the app writes, start from that, and load every level under the Android linker (T40).

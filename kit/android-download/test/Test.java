@@ -12,7 +12,7 @@ public class Test {
         g.firstWait = 50; File dir = new File(a[1]);
         String r = "none"; try { g.download(dir, "expired", new L()); } catch (GameData.AccessException e) { r = "access"; }
         check(r.equals("access"), "refused token is reported as such");
-        r = "none"; try { g.download(dir, null, new L()); } catch (GameData.AccessException e) { r = "access"; }
+        r = "none"; try { g.download(dir, (String) null, new L()); } catch (GameData.AccessException e) { r = "access"; }
         check(r.equals("access"), "missing token is reported as such");
         L l = new L(); l.stopAt = 300000; r = ""; try { g.download(dir, "good", l); } catch (IOException e) { r = e.getMessage(); }
         check(r.equals("Paused") && !g.missing(dir).isEmpty(), "pause keeps the partial file");

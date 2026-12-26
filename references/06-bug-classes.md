@@ -184,6 +184,25 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W43: Host frame rate without a display is not a frame rate
 - W44: A Win32 shim shadows a GL function
 - W45: Buffer updates on a phone GPU
+- W46: `bts [mem], reg` treated as modulo 32
+- W47: Switch tables without relocations
+- W48: `pushfw`/`popfw` lifted as 32-bit
+- W49: A missing import breaks its caller, not itself
+- W50: Computed jump into a run of string moves
+- W51: Function discovery stopped by a round limit
+- W52: Capability questions answered carelessly
+- W53: `GetFullPathName` without normalising
+- W54: The game starts a helper program
+- W55: The CRT is a DLL
+- W56: Input devices that are created but never report
+- W57: DLL images on top of the Java heap
+- W58: Key names from the keyboard layout
+- W59: A layout stub that answers "failure" politely
+- W60: Sound effects through the Audio Compression Manager
+- W61: Files only the installer creates
+- W62: Settings ignored without a message
+- W63: Vertical field of view from height/width
+- W64: The heap grew into the guest stack
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -241,6 +260,9 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T35: A/B test of an option that a preset resets
 - T36: Release text names another build
 - T37: Input state machines tested only by hand on the phone
+- T38: "2 skipped" in a differential test was the bug
+- T39: A probe that could not have worked
+- T40: All levels without a GPU
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion

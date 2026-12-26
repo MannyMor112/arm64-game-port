@@ -73,7 +73,7 @@ SSE_HELPERS = {
     "unpcklps": ("cdi_unpcklps", 2), "unpckhps": ("cdi_unpckhps", 2),
     "shufps": ("cdi_shufps", 2), "unpcklpd": ("cdi_unpcklpd", 2), "unpckhpd": ("cdi_unpckhpd", 2),
     "andpd": ("cdi_andps", 2), "orpd": ("cdi_orps", 2), "xorpd": ("cdi_xorps", 2),
-    "cmpeqps": ("cdi_cmpeqps", 2), "cmpeqss": ("cdi_cmpeqss", 2), "rsqrtss": ("cdi_rsqrtss", 2),
+    "cmpeqps": ("cdi_cmpeqps", 2), "cmpeqss": ("cdi_cmpeqss", 2), "rsqrtss": ("cdi_rsqrtss", 2), "rcpss": ("cdi_rcpss", 2),
     "paddq": ("cdi_paddd", 2), "paddusw": ("cdi_paddd", 2), "paddw": ("cdi_paddd", 2), "paddb": ("cdi_paddd", 2),
     "psubw": ("cdi_psubd", 2), "psubb": ("cdi_psubd", 2), "paddsw": ("cdi_paddd", 2),
     "psrlw": ("cdi_psrlw", 2), "psrld": ("cdi_psrld", 2), "psrlq": ("cdi_psrlq", 2), "psrad": ("cdi_psrad", 2),
@@ -109,7 +109,7 @@ MMX_UNARY = {"pswapd", "pfrcp", "pfrsqrt", "pi2fd", "pf2id"}
 PACKED_INT = set("""packssdw packsswb packuswb paddb paddd paddq paddsb paddsw paddusb paddusw paddw pavgb pavgw pcmpeqb pcmpeqd pcmpeqw pcmpgtb pcmpgtd pcmpgtw pmaddwd pmaxsw pmaxub pminsw pminub pmulhuw pmulhw pmullw pmuludq psadbw pslld pslldq psllq psllw psrad psraw psrld psrldq psrlq psrlw psubb psubd psubq psubsb psubsw psubusb psubusw psubw punpckhbw punpckhdq punpckhqdq punpckhwd punpcklbw punpckldq punpcklqdq punpcklwd""".split())
 
 SSE_MOVE = {"movaps", "movups", "movdqa", "movdqu", "movapd", "movupd", "movss", "movsd", "movd", "movq",
-            "movlps", "movhps", "movlpd", "movhpd", "movntps", "movntdq", "movntpd"}
+            "movlps", "movhps", "movlpd", "movhpd", "movntps", "movntdq", "movntpd", "movntq"}
 
 
 class PE:
@@ -271,6 +271,25 @@ def discover(pe, md):
         i = blob.find(bytes.fromhex("8b5c24048b2b8b7318"))
         if i >= 0:
             pe.longjmp_rva = lo + i
+    # imported from a CRT DLL that is lifted too: call [iat], or a call to a `jmp [iat]` thunk, starts a continuation
+    for imp in pe.imports:
+        if imp["name"] != "_setjmp3":
+            continue
+        va = (pe.base + imp["iat"]).to_bytes(4, "little"); thunks = set()
+        if not hasattr(pe, "sj_cont"):
+            pe.sj_cont = set()
+        for lo, hi in pe.code_ranges:
+            blob = bytes(pe.code_bytes(lo, hi - lo))
+            thunks |= {lo + m.start() for m in re.finditer(re.escape(b"\xff\x25" + va), blob)}
+            pe.sj_cont |= {lo + m.end() for m in re.finditer(re.escape(b"\xff\x15" + va), blob)}
+        for lo, hi in pe.code_ranges:
+            blob = bytes(pe.code_bytes(lo, hi - lo))
+            for m in re.finditer(b"\xe8", blob):
+                q = lo + m.start()
+                if q + 5 <= hi and q + 5 + int.from_bytes(blob[m.start() + 1:m.start() + 5], "little", signed=True) in thunks:
+                    pe.sj_cont.add(q + 5)
+        starts |= pe.sj_cont
+        print("imported _setjmp3 continuations", sorted(map(hex, pe.sj_cont)))
     print("setjmp/longjmp", pe.setjmp_rva and hex(pe.setjmp_rva), pe.longjmp_rva and hex(pe.longjmp_rva))
     # linear sweep: E8 rel32 targets (call) and E9 rel32 (jmp) inside code sections
     for lo, hi in pe.code_ranges:
@@ -390,16 +409,32 @@ def discover(pe, md):
             if not (pe.base <= disp < pe.base + pe.image_size):
                 continue
             trva = disp - pe.base
-            for k in range(128):
+            for k in range(4096):   # stops at the first dword that is not a code address; big parsers have 300-case switches
                 if trva + 4 * k + 4 > len(pe.mem):
                     break
                 v = int.from_bytes(pe.mem[trva + 4 * k:trva + 4 * k + 4], "little")
-                if not (pe.base <= v < pe.base + pe.image_size):
-                    break
                 t = v - pe.base
-                if not pe.is_code(t):
+                if not (pe.base <= v < pe.base + pe.image_size) or not pe.is_code(t):
+                    if k:
+                        break
+                    continue            # memcpy's alignment switch (index 1..3) has bytes of the previous instruction as entry 0
+                starts.add(t)
+            for k in range(1, 9):       # memmove's backward copy: neg ecx; jmp [ecx*4 + table], so the entries are below the base
+                t = int.from_bytes(pe.mem[trva - 4 * k:trva - 4 * k + 4], "little") - pe.base
+                if trva - 4 * k < 0 or not (0 <= t < pe.image_size) or not pe.is_code(t):
                     break
                 starts.add(t)
+    # computed jump into a run of one-byte string moves (AMD memcpy: neg ecx; add ecx, END; jmp ecx): every byte is an entry
+    for lo, hi in pe.code_ranges:
+        blob = bytes(pe.code_bytes(lo, hi - lo))
+        for r in range(8):
+            for m in re.finditer(re.escape(bytes([0x81, 0xC0 + r])) + b"(....)" + re.escape(bytes([0xFF, 0xE0 + r])), blob, re.S):
+                t = int.from_bytes(m[1], "little") - pe.base
+                if pe.is_code(t):
+                    starts.add(t); k = t - 1
+                    while pe.is_code(k) and blob[k - lo] in (0xA4, 0xA5) and t - k <= 64:
+                        starts.add(k); k -= 1
+                    print(f"computed jump at {lo + m.end() - 2:#x}: {t - k} entries below {t:#x}")
     return starts
 
 
@@ -489,6 +524,11 @@ class Fn:
             self.lines.append("  ret i32 0")
             self.pending_label = None
         lines = self.lines if self.lines else [f"L_{self.start:x}:", "  ret i32 0"]
+        if getattr(self, "is_longjmp", False):         # reached through a pointer or another image: unwind the host stack too
+            return (f"define hidden i32 @f_{self.pfx}{self.start:x}() {{\n  %s = load i32, i32* @esp\n"
+                    "  %a = add i32 %s, 4\n  %b = add i32 %s, 8\n  %a6 = zext i32 %a to i64\n  %b6 = zext i32 %b to i64\n"
+                    "  %ap = inttoptr i64 %a6 to i32*\n  %bp = inttoptr i64 %b6 to i32*\n  %f = load i32, i32* %ap, align 1\n"
+                    "  %v = load i32, i32* %bp, align 1\n  call void @w32_guest_longjmp(i32 %f, i32 %v)\n  unreachable\n}\n")
         # a guest loop back-edge to the first instruction must not re-enter the LLVM entry block
         # (its AArch64 prologue saves x30; re-running it clobbers the return address)
         first = f"L_{self.start:x}"
@@ -564,6 +604,8 @@ class Emitter:
         if reg in R8:
             base, sh = R8[reg]
             return self.read_reg8(fn, base, sh)
+        if re.fullmatch(r"[cdt]r\d+", reg):
+            return "0"
         raise SystemExit(f"bad reg {reg}")
 
     def read_reg8(self, fn, base, sh):
@@ -609,6 +651,8 @@ class Emitter:
             fn.emit(f"{res} = or i32 {om}, {nm}")
             self.store_r(fn, base, res)
             return res
+        if re.fullmatch(r"[cdt]r\d+", reg):
+            return val
         raise SystemExit(f"bad reg {reg}")
 
     def operand_addr_ssa(self, fn, op):
@@ -932,6 +976,7 @@ class Emitter:
         end = self.expand_end(start, end)
         fn = Fn(self, start, end, self.opts.prefix)
         fn.sj_cont = start in getattr(pe, "sj_cont", ())
+        fn.is_longjmp = start == getattr(pe, "longjmp_rva", None)
         # pre-scan: every in-function branch target is a block start, so a label always exists where a branch lands
         targets = set()
         a = start
@@ -1673,23 +1718,29 @@ class Emitter:
 
         # ---- misc ----
         if m in ("pushfd", "pushf", "popfd", "popf"):
+            w = 4 if m.endswith("d") else 2         # 66 9C / 66 9D move SP by 2 and leave EFLAGS bits 16-31 alone
+            sp = self.load_r(fn, "esp")
+            ns = fn.t("sp")
             if m.startswith("push"):
-                sp = self.load_r(fn, "esp")
-                ns = fn.t("sp")
-                fn.emit(f"{ns} = sub i32 {sp}, 4")
+                fn.emit(f"{ns} = sub i32 {sp}, {w}")
                 self.store_r(fn, "esp", ns)
-                p = self.ptr(fn, ns, "i32")
                 ef = fn.t("ef")
                 fn.emit(f"{ef} = call i32 @w32_pack_flags()")
-                fn.emit(f"store i32 {ef}, i32* {p}, align 1")
+                p = self.ptr(fn, ns, f"i{8 * w}")
+                if w == 2:
+                    e16 = fn.t("ef"); fn.emit(f"{e16} = trunc i32 {ef} to i16"); ef = e16
+                fn.emit(f"store i{8 * w} {ef}, i{8 * w}* {p}, align 1")
             else:
-                sp = self.load_r(fn, "esp")
-                p = self.ptr(fn, sp, "i32")
+                p = self.ptr(fn, sp, f"i{8 * w}")
                 v = fn.t("v")
-                fn.emit(f"{v} = load i32, i32* {p}, align 1")
+                fn.emit(f"{v} = load i{8 * w}, i{8 * w}* {p}, align 1")
+                if w == 2:
+                    lo = fn.t("v"); fn.emit(f"{lo} = zext i16 {v} to i32")
+                    old = fn.t("v"); fn.emit(f"{old} = call i32 @w32_pack_flags()")
+                    hi = fn.t("v"); fn.emit(f"{hi} = and i32 {old}, -65536")
+                    v = fn.t("v"); fn.emit(f"{v} = or i32 {lo}, {hi}")
                 fn.emit(f"call void @w32_unpack_flags(i32 {v})")
-                ns = fn.t("sp")
-                fn.emit(f"{ns} = add i32 {sp}, 4")
+                fn.emit(f"{ns} = add i32 {sp}, {w}")
                 self.store_r(fn, "esp", ns)
             return "fall"
         if m == "into":
@@ -1803,6 +1854,24 @@ class Emitter:
             return "fall"
         if m in ("bt", "bts", "btr", "btc"):
             k = {"bt": 0, "bts": 1, "btr": 2, "btc": 3}[m]
+            if op(0).type == X.X86_OP_MEM and op(1).type == X.X86_OP_REG and self.op_bits(op(0)) == 32:
+                # bit string: the register is a signed bit offset, not taken modulo 32 (strtok/strspn build a 256-bit set so)
+                b = self.read_op(fn, op(1), 32)
+                base = self.operand_addr_ssa(fn, op(0))
+                q, o4, ad = fn.t("q"), fn.t("o4"), fn.t("ad")
+                fn.emit(f"{q} = ashr i32 {b}, 5")
+                fn.emit(f"{o4} = shl i32 {q}, 2")
+                fn.emit(f"{ad} = add i32 {base}, {o4}")
+                p = self.ptr(fn, ad, "i32")
+                a, r, sh, cf = fn.t("a"), fn.t("r"), fn.t("sh"), fn.t("cf")
+                fn.emit(f"{sh} = and i32 {b}, 31")
+                fn.emit(f"{a} = load i32, i32* {p}, align 1")
+                fn.emit(f"{r} = call i32 @w32_bitop(i32 {a}, i32 {sh}, i32 {k})")
+                if k:
+                    fn.emit(f"store i32 {r}, i32* {p}, align 1")
+                fn.emit(f"{cf} = call i1 @w32_bit(i32 {a}, i32 {sh})")
+                fn.emit(f"store i1 {cf}, i1* @cf")
+                return "fall"
             a = self.read_op(fn, op(0), 32)
             b = self.read_op(fn, op(1), 8)
             r = fn.t("r")
@@ -2164,7 +2233,7 @@ class Emitter:
             dst, src = ops[0], ops[1]
             if m in ("movss", "movsd"):
                 bits = 32 if m == "movss" else 64
-            elif m in ("movd", "movq"):
+            elif m in ("movd", "movq", "movntq"):
                 bits = 32 if m == "movd" else 64
             elif m in ("movlps", "movlpd", "movhps", "movhpd"):
                 bits = 64
@@ -2219,13 +2288,13 @@ class Emitter:
             fn.emit(f"{r} = call i32 @cdi_f2i(i128 {v}, i32 {int(ci[2] == 'd')}, i32 {int(bool(ci[1]))})")
             self.write_op(fn, ops[0], 32, r)
             return True
-        if m in ("shufps", "pshufd", "pshuflw", "pshufhw") and len(ops) >= 3 and ops[2].type == X.X86_OP_IMM:
+        if m in ("shufps", "shufpd", "pshufd", "pshuflw", "pshufhw") and len(ops) >= 3 and ops[2].type == X.X86_OP_IMM:
             imm = ops[2].imm & 0xff
             r = fn.t("x")
-            if m == "shufps":
+            if m in ("shufps", "shufpd"):
                 a = self.read_op(fn, ops[0], 128)
                 b = self.read_op(fn, ops[1], 128)
-                fn.emit(f"{r} = call i128 @cdi_shufps_imm(i128 {a}, i128 {b}, i32 {imm})")
+                fn.emit(f"{r} = call i128 @cdi_{m}_imm(i128 {a}, i128 {b}, i32 {imm})")
             else:
                 src = self.read_op(fn, ops[1], 128)
                 fn.emit(f"{r} = call i128 @cdi_{m}_imm(i128 {src}, i32 {imm})")
@@ -2340,6 +2409,7 @@ def sse_decls():
     for name, n in sorted(set(SSE_HELPERS.values())):
         out.append(f"declare i128 @{name}(" + ", ".join(["i128"] * n) + ")")
     out.append("declare i128 @cdi_shufps_imm(i128, i128, i32)")
+    out.append("declare i128 @cdi_shufpd_imm(i128, i128, i32)")
     for nm in ("pshufd", "pshuflw", "pshufhw"):
         out.append(f"declare i128 @cdi_{nm}_imm(i128, i32)")
     out.append("declare i128 @cdi_pshufw_imm(i64, i32)")
@@ -2506,7 +2576,7 @@ def main():
         # fixpoint: a target the emitter turned into a call (branch out of range, short jcc target, ...) must
         # itself be lifted, otherwise it is a stub that silently skips code and its epilogue pops (W12)
         new = {t for t in all_refs if t not in bounds and pe.is_code(t)}
-        if not new or rounds >= 8:
+        if not new or rounds >= 40:
             print(f"fixpoint: {len(new)} unresolved targets after {rounds} extra round(s)")
             break
         rounds += 1

@@ -93,8 +93,8 @@ the human's own runs. Never write "works" without a label.
    source, view-local hit tests, calibration only on gameplay entry/rotation, host input contract test (GH) and
    transition logs from build 1 (A45-A49, T37; 07 s12f, 08 s3c).
 21. **The app downloads its own game files.** Every port that needs data ships [kit/android-download/](kit/android-download/README.md): offered on first start,
-   goes on in the background, resumes, checks every file. Commercial data only from the owner's private release with a token typed in on the
-   phone; never a token in the APK, never a public link. Keep the import from a folder or zip as the second way.
+   goes on in the background, resumes, checks every file. Commercial data from the shop that sold it when the owner's own sign-in can fetch it
+   (GOG: `GogData`), else from the owner's private release with a token typed in on the phone; never a token in the APK, never a public link. Keep the import from a folder or zip as the second way.
 22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
    Offer the original shape as an option.
    Before publishing any build, check that the game may be redistributed. A commercial game is listed without a download, abandonware included:

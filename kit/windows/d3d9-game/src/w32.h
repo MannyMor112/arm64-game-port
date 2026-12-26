@@ -65,6 +65,8 @@ uint32_t w32_gsize(uint32_t a);       /* ~0 if not a live block */
 void w32_heap_stats(unsigned *live_mb, unsigned *arena_mb);
 int32_t w32_call_guest(int32_t vma, int32_t a, int32_t b);
 int32_t w32_call_guest3(int32_t vma, int32_t a, int32_t b, int32_t c);
+int32_t w32_call_guest4(int32_t vma, int32_t a, int32_t b, int32_t c, int32_t d);
+void w32_attach_deps(int idx);
 int32_t w32_call_image_entry(uint32_t base, uint32_t reason);
 int w32_run(const char *exe, int watchdog_seconds);
 extern int w32_verbose;

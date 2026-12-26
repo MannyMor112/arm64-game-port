@@ -261,7 +261,9 @@ int32_t CoCreateInstance(int32_t clsid, int32_t outer, int32_t ctx, int32_t iid,
     } else {
         char cs[40], is[40];
         guid_fmt(clsid, cs); guid_fmt(iid, is);
-        w32_log("CoCreateInstance(unknown clsid %s iid %s) -> mk_com", cs, is);
+        /* as on a PC without that class: a made-up object has methods with the wrong argument counts and corrupts the caller's stack */
+        w32_log("CoCreateInstance(unknown clsid %s iid %s) -> class not registered", cs, is);
+        if (!getenv("W32_FAKE_COM")) { if (out) *(uint32_t *)(uintptr_t)out = 0; return (int32_t)0x80040154; }
         o = mk_com(32);
     }
     if (out) *(uint32_t *)(uintptr_t)out = o;

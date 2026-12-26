@@ -29,7 +29,8 @@ static int32_t wndproc_call(uint32_t msg, uint32_t w, uint32_t l) {
     uint32_t a[4] = {g_wnd, msg, w, l};
     return w32_call_guest_n(g_wndproc, 4, a);
 }
-int32_t RegisterClassA(int32_t cls) { if (cls) g_wndproc = ((uint32_t *)(uintptr_t)cls)[1]; return 1; }
+static uint32_t reg_wndproc;     /* taken over by the next main window; a sound library may register its own hidden one */
+int32_t RegisterClassA(int32_t cls) { if (cls) reg_wndproc = ((uint32_t *)(uintptr_t)cls)[1]; if (!g_wnd) g_wndproc = reg_wndproc; return 1; }
 int32_t RegisterClassExA(int32_t cls) { (void)cls; return 1; }
 int32_t UnregisterClassA(int32_t a, int32_t b) { (void)a; (void)b; return 1; }
 int32_t LoadCursorA(int32_t inst, int32_t name) { (void)inst; return name; }
@@ -41,6 +42,7 @@ int32_t CreateWindowExA(int32_t ex, int32_t cls, int32_t title, int32_t style, i
     (void)ex; (void)cls; (void)style; (void)x; (void)y; (void)parent; (void)menu; (void)inst; (void)param;
     char t[256];
     w32_a2u((uint32_t)title, t, sizeof t);
+    if (g_wnd) { w32_log("CreateWindowExA(\"%s\"): second window, not shown", t); return w32_ht_add((void *)(uintptr_t)1, 10); }
     if (w == (int32_t)0x80000000) w = 640;
     if (h == (int32_t)0x80000000 || h <= 0) h = 480;
     fake_w = w;
@@ -66,7 +68,7 @@ int32_t CreateWindowExW(int32_t ex, int32_t cls, int32_t title, int32_t style, i
     fake_h = h;
     return w32_ht_add(NULL, 10);
 }
-int32_t DestroyWindow(int32_t h) { (void)h; return 1; }
+int32_t DestroyWindow(int32_t h) { if (h && (uint32_t)h == g_wnd) { g_wnd = 0; g_wndproc = reg_wndproc; } return 1; }
 int32_t ShowWindow(int32_t h, int32_t cmd) { (void)h; (void)cmd; return 1; }
 int32_t UpdateWindow(int32_t h) { (void)h; return 1; }
 int32_t SetWindowPos(int32_t h, int32_t after, int32_t x, int32_t y, int32_t cx, int32_t cy, int32_t flags) {
@@ -94,8 +96,8 @@ int32_t ReleaseDC(int32_t h, int32_t dc) { (void)h; (void)dc; return 1; }
 int32_t SetWindowLongA(int32_t h, int32_t idx, int32_t v) { (void)h; if (idx != -16) return 0; int32_t o = (int32_t)g_style; g_style = (uint32_t)v; return o; }
 int32_t GetWindowLongA(int32_t h, int32_t idx) { (void)h; return idx == -16 ? (int32_t)g_style : 0; }
 int32_t SetWindowTextA(int32_t h, int32_t s) { (void)h; (void)s; return 1; }
-int32_t GetFocus(void) { return 1; }
-int32_t SetFocus(int32_t h) { (void)h; return 1; }
+int32_t GetFocus(void) { return g_wnd ? (int32_t)g_wnd : 1; }     /* games compare it with their own handle and stop reading input */
+int32_t SetFocus(int32_t h) { (void)h; return GetFocus(); }
 int32_t SetForegroundWindow(int32_t h) { (void)h; return 1; }
 int32_t SetActiveWindow(int32_t h) { (void)h; return 1; }
 int32_t SetCapture(int32_t h) { (void)h; return 0; }
@@ -115,9 +117,6 @@ int32_t GetSystemMetrics(int32_t idx) {
     default: return 0;
     }
 }
-int32_t GetKeyState(int32_t vk) { (void)vk; return 0; }
-int32_t GetAsyncKeyState(int32_t vk) { (void)vk; return 0; }
-int32_t MapVirtualKeyA(int32_t c, int32_t t) { (void)c; (void)t; return 0; }
 int32_t TranslateMessage(int32_t msg) { (void)msg; return 1; }
 int32_t DispatchMessageA(int32_t msg) { uint32_t *m = (uint32_t *)(uintptr_t)msg; return wndproc_call(m[1], m[2], m[3]); }
 int32_t PostQuitMessage(int32_t code) { (void)code; quit_posted = 1; return 0; }
@@ -187,14 +186,7 @@ int32_t SystemParametersInfoA(int32_t act, int32_t p, int32_t pv, int32_t winini
 }
 int32_t GetKeyboardLayout(int32_t tid) { (void)tid; return 0x04090409; }
 int32_t ActivateKeyboardLayout(int32_t l, int32_t f) { (void)l; (void)f; return 1; }
-int32_t GetKeyboardState(int32_t buf) { if (buf) memset((void *)(uintptr_t)buf, 0, 256); return 1; }
-int32_t ToUnicodeEx(int32_t vk, int32_t sc, int32_t state, int32_t buf, int32_t n, int32_t flags, int32_t lay) {
-    (void)vk; (void)sc; (void)state; (void)n; (void)flags; (void)lay;
-    if (buf) *(uint16_t *)(uintptr_t)buf = 0;
-    return 0;
-}
-int32_t MapVirtualKeyExA(int32_t c, int32_t t, int32_t lay) { (void)c; (void)t; (void)lay; return 0; }
-int32_t GetForegroundWindow(void) { return 1; }
+int32_t GetForegroundWindow(void) { return g_wnd ? (int32_t)g_wnd : 1; }
 int32_t IsIconic(int32_t h) { (void)h; return 0; }
 int32_t IsWindowVisible(int32_t h) { (void)h; return 1; }
 int32_t BringWindowToTop(int32_t h) { (void)h; return 1; }

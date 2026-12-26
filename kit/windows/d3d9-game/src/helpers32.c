@@ -202,12 +202,12 @@ static uint32_t id_flag;
 uint32_t w32_pack_flags(void) {
     return ((cf & 1) << 0) | 2u | ((pf & 1) << 2) | ((af & 1) << 4) | ((zf & 1) << 6) |
            ((sf & 1) << 7) | (1u << 9) | ((df & 1) << 10) | ((of & 1) << 11) |
-           (id_flag & (1u << 21));
+           (id_flag & 0x247000u);
 }
 void w32_unpack_flags(uint32_t v) {
     cf = v & 1; pf = (v >> 2) & 1; af = (v >> 4) & 1; zf = (v >> 6) & 1;
     sf = (v >> 7) & 1; df = (v >> 10) & 1; of = (v >> 11) & 1;
-    id_flag = v & (1u << 21);
+    id_flag = v & 0x247000u;
 }
 uint32_t w32_lahf(void) {
     return ((sf & 1) << 7) | ((zf & 1) << 6) | ((af & 1) << 4) | ((pf & 1) << 2) | 2 | (cf & 1);
@@ -231,7 +231,12 @@ void w32_cpuid(uint32_t leaf, uint32_t sub) {
     default: eax = ebx = ecx = edx = 0;
     }
 }
-static uint64_t rdtsc_now(void) { uint64_t t; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t; }
+/* a 2.4 GHz time stamp counter: the ARM counter runs at 19-25 MHz and games time and rate the CPU with rdtsc */
+static uint64_t rdtsc_now(void) {
+    static uint64_t mul; uint64_t t;
+    if (!mul) { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); mul = 2400000000ull / (f ? f : 25000000); if (!mul) mul = 1; }
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t * mul;
+}
 uint32_t w32_rdtsc_lo(void) { return (uint32_t)rdtsc_now(); }
 uint32_t w32_rdtsc_hi(void) { return (uint32_t)(rdtsc_now() >> 32); }
 
@@ -682,6 +687,7 @@ i128 cdi_shufps_imm(i128 a, i128 b, int32_t imm) {
     r[0] = x[imm & 3]; r[1] = x[(imm >> 2) & 3]; r[2] = y[(imm >> 4) & 3]; r[3] = y[(imm >> 6) & 3];
     return fromi4(r);
 }
+i128 cdi_shufpd_imm(i128 a, i128 b, int32_t imm) { d2 x = asd2(a), y = asd2(b), r = {x[imm & 1], y[(imm >> 1) & 1]}; return fromd2(r); }
 i128 cdi_pshufd_imm(i128 src, int32_t imm) {
     i4 x = asi4(src), r; for (int i = 0; i < 4; i++) r[i] = x[(imm >> (2 * i)) & 3]; return fromi4(r);
 }
@@ -757,6 +763,7 @@ static i128 cmpss(i128 a, i128 b, int pred) {
     x[0] = r ? -1.0f : 0.0f; return fromf4(x);
 }
 i128 cdi_cmpeqss(i128 a, i128 b) { return cmpss(a, b, 0); }
+i128 cdi_rcpss(i128 a, i128 b) { f4 x = asf4(a), y = asf4(b); x[0] = 1.0f / y[0]; return fromf4(x); }
 i128 cdi_rsqrtss(i128 a, i128 b) { f4 x = asf4(a), y = asf4(b); x[0] = 1.0f / sqrtf(y[0]); return fromf4(x); }
 i128 cdi_psrlw(i128 a, i128 b) { i4 x = asi4(a), n = asi4(b); for (int i = 0; i < 4; i++) { x[i] = (uint32_t)x[i] >> (n[i] & 15); x[i] &= 0xFFFF | (x[i] & 0xFFFF0000); } return fromi4(x); }
 i128 cdi_psrld(i128 a, i128 b) { i4 x = asi4(a), n = asi4(b); for (int i = 0; i < 4; i++) x[i] = (uint32_t)x[i] >> (n[i] & 31); return fromi4(x); }

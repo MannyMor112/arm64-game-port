@@ -4,21 +4,38 @@ change are rewritten, so only their objects are rebuilt. Fails if a patch matche
   hook RVA     the lifted function becomes f_exe_<rva>_orig; a C function f_exe_<rva> takes over for all callers
   nojump VA    the conditional jump at VA never jumps
   jump VA      the conditional jump at VA always jumps
+  after VA FN  calls the C function void FN(void) after the instruction at VA; it sees and may change the register bank
+An address may be ID+RVA with ID from scripts/images.txt (images that are lifted for another base); then only files in a folder ID are searched.
 Text after # is a comment."""
 import re, sys
 P = [l.split('#')[0].split() for l in open(sys.argv[1])]
 P = [p for p in P if p]
 hits = {tuple(p): 0 for p in P}
+bases = {}
+if any('+' in p[1] for p in P): bases = {x[0]: int(x[2], 16) for x in map(str.split, open('scripts/images.txt'))}
 for f in sys.argv[2:]:
+    img = f.split('/')[-2] if '/' in f else ''
+    if bases and not any(p[1].startswith(img + '+') or '+' not in p[1] for p in P): continue
     s = old = open(f).read()
     for p in P:
-        kind, a = p[0], int(p[1], 16)
+        kind = p[0]
+        if '+' in p[1]:
+            i, r = p[1].split('+')
+            if i != img: continue
+            a = bases[i] + int(r, 16)
+        else: a = int(p[1], 16)
         if kind == 'hook':
             n = f'f_exe_{a:x}'
             if f'@{n}_orig()' in s: hits[tuple(p)] += 1; continue
             d = f'define hidden i32 @{n}() {{'
             if d in s:
                 s = s.replace(d, f'declare hidden i32 @{n}()\n\ndefine hidden i32 @{n}_orig() {{'); hits[tuple(p)] += 1
+        elif kind == 'after':
+            i = s.find(f'store volatile i64 {a}, i64* @_asm_program_counter')
+            if i < 0: continue
+            j = s.index('store volatile i64', i + 5); call = f'call void @{p[2]}()\n  '; hits[tuple(p)] += 1
+            if s[j - len(call):j] != call: s = s[:j] + call + s[j:]
+            if f'declare void @{p[2]}()' not in s: s += f'\ndeclare void @{p[2]}()\n'
         else:
             i = s.find(f'store volatile i64 {a}, i64* @_asm_program_counter')
             if i < 0: continue

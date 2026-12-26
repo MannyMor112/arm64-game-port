@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased - Far Cry (run 11), games with many engine DLLs
+- New `kit/windows/d3d9-game/multi-image/`: lift, link, control and Android scripts for one exe with many DLLs; helper programs as a second native program.
+- Runtime: US keyboard layout (`keys.c`), MS-ADPCM through ACM (`msacm.c`), second heap region, `W32_FAKE_MAPS`, a busy image address is fatal. `guest_patch.py`: `after ADDR FN`, `ID+RVA` addresses.
+- Lifter: `bts/btr/btc [mem], reg` bit strings, 16-bit `pushf`/`popf`, switch tables without relocations, no silent round limit; `check_tables.py`.
+- `kit/android-download/`: GOG route. The owner signs in on GOG's page and the app fetches the owner's copy; no upload (rule 21). Tested against a local server only.
+- Bug classes W46-W64, T38-T40; 14 s14.10; `runs/far-cry-1/`.
+
 ## 0.16 (2026-12-25) - TMNT 2: Battle Nexus (run 10), device-run on Galaxy S23
 - **Device result:** build 3 runs well on the S23 (owner). 14 s14.9 lists what changed after the slow build 2; the single cause is not known.
 - **Correction:** 14 s14.8 told you to request a fixed 60 Hz display. Do not.

@@ -329,11 +329,11 @@ int32_t d9_GetAdapterIdentifier(int32_t o, int32_t adapter, int32_t flags, int32
         uint8_t *p = (uint8_t *)(uintptr_t)out;
         memset(p, 0, 1100);
         strcpy((char *)p, "fc3-d3d9");
-        strcpy((char *)p + 512, "w32 GLES display");
+        strcpy((char *)p + 512, "ATI Radeon X800 Pro");
         strcpy((char *)p + 1024, "display0");
         *(uint32_t *)(uintptr_t)(out + 0x420) = 0x00040000u;
         *(uint32_t *)(uintptr_t)(out + 0x428) = 0x1002;
-        *(uint32_t *)(uintptr_t)(out + 0x42C) = 0x3F;
+        *(uint32_t *)(uintptr_t)(out + 0x42C) = 0x4A49;     /* Radeon X800 Pro: games of 2004-2006 pick shader model 2.x for it */
     }
     return 0;
 }
@@ -1041,6 +1041,7 @@ int32_t d9d_DrawRectPatch(int32_t o, int32_t h, int32_t segs, int32_t info) { (v
 int32_t d9d_DrawTriPatch(int32_t o, int32_t h, int32_t segs, int32_t info) { (void)o;(void)h;(void)segs;(void)info; return 0; }
 int32_t d9d_DeletePatch(int32_t o, int32_t h) { (void)o;(void)h; return 0; }
 int32_t d9d_CreateQuery(int32_t o, int32_t type, int32_t out) {
+    if (!out) return type == 8 || type == 9 ? 0 : (int32_t)0x8876086Au;   /* NULL asks whether the type is supported */
     (void)o; if (!out) return (int32_t)0x8876086Cu;
     uint32_t q = mk_object(vt_query, 8, K_QUERY);
     obj_of(q)->extra = (uint32_t)type;

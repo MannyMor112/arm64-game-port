@@ -18,11 +18,8 @@ import java.util.zip.InflaterInputStream;
 /* Fetches a game's files from one zip on a web server, file by file with HTTP ranges: no second copy of the whole zip on the phone,
  * resumes where it stopped, checks the SHA-256 of every file. The list comes from make_manifest.py (assets/gamedata.txt).
  * Plain Java without Android classes, so test/run.sh runs exactly this code on a computer. */
-public final class GameData {
+public final class GameData implements Source {
     public static final class Item { public String name; public int method; public long offset, packed, size; public String sha; }
-    /* the server refused the access token, or there is none */
-    public static final class AccessException extends IOException { AccessException(String s) { super(s); } }
-    public interface Listener { void progress(String what, long done, long total); boolean cancelled(); }
 
     public String title = "", url = "", auth = "none", tokenUrl = "", tokenHelp = "";
     public final List<Item> items = new ArrayList<>();
@@ -58,19 +55,25 @@ public final class GameData {
         return g;
     }
 
-    public boolean needsToken() { return auth.equals("github"); }
+    @Override public boolean needsToken() { return auth.equals("github"); }
+    @Override public java.util.Map<String, Long> files() {
+        java.util.Map<String, Long> m = new java.util.LinkedHashMap<>();
+        for (Item i : items) m.put(i.name, i.size);
+        return m;
+    }
     public List<Item> missing(File dir) {
         List<Item> m = new ArrayList<>();
         for (Item i : items) { File f = new File(dir, i.name); if (!f.isFile() || f.length() != i.size) m.add(i); }
         return m;
     }
-    public long packedLeft(File dir) {
+    @Override public long packedLeft(File dir) {
         long n = 0;
         for (Item i : missing(dir)) n += Math.max(0, i.packed - part(dir, i).length());
         return n;
     }
     private static File part(File dir, Item i) { return new File(dir, i.name + ".download"); }
 
+    @Override public void download(File dir, Secret secret, Listener l) throws IOException { download(dir, secret.get(), l); }
     public void download(File dir, String token, Listener l) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
         List<Item> todo = missing(dir);
