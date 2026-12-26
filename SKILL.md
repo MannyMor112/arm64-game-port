@@ -3,7 +3,7 @@ name: arm64-game-port
 description: Port a closed-source x86/x86-64 Linux or Windows (PE32) game binary to native ARM64 Linux and Android without its source code, by static recompilation instead of emulation. Lifts x86/x86-64 machine code to LLVM IR, repairs it with a pass chain, compiles it for AArch64 with a small runtime and an x86 interpreter fallback, checks every phase against the original binary with differential gates, and packages an Android APK (bionic, SDL/Win32, OpenGL ES / D3D8/9→GLES, touch controls). Use when asked to port, lift, recompile, translate or run an x86/x86-64 Linux or Windows executable or game on ARM64 (aarch64) Linux or an Android phone, or to compare such a port against qemu or Box64 emulation. Proven on OpenTTD, Chocolate Doom, Dwarf Fortress, Warzone 2100, Alien Arena, Serious Sam 2 (Windows PE32 / Direct3D 9), The Colonists (Unity Mono / Vulkan), Project Digimon Rumble Arena Remake (Windows Unity / Direct3D 11) Hamsterball 3.6.B (Windows PE32 / Direct3D 8 / static CRT) and TMNT 2: Battle Nexus (Windows PE32 / Direct3D 9 fixed function), the last five device-run on an ARM64 phone.
 ---
 
-# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.16)
+# Static x86/x86-64 -> ARM64 recompilation & Unity Android porting (skill v0.17)
 
 This skill is meant to be **run on a game, then improved, then run again**. Each run produces a project log and a
 retrospective; the retrospective is folded back into these files (see [IMPROVING.md](IMPROVING.md)).
@@ -19,7 +19,7 @@ for Direct3D 9 shader translation. Windows PE32 + Direct3D 9 gameplay is now **d
 Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT attach and allocator lifted on ARM64);
 run 9 (Hamsterball 3.6.B, PE32/i386, reloc-stripped static CRT, Direct3D 8) is **device-run** (menus + race, menu pad)
 on the owner's ARM64 phone, with the v1.3 tilt recalibration fix built (14 s14.6, 08 s3c);
-run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3; 14 s14.7-14.9). Start a new
+run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3/4, public download; flicker gone; 14 s14.7-14.9). Start a new
 Direct3D 9 game from [kit/windows/d3d9-game/](kit/windows/d3d9-game/README.md).
 
 ## What it has proven
@@ -94,11 +94,12 @@ the human's own runs. Never write "works" without a label.
    transition logs from build 1 (A45-A49, T37; 07 s12f, 08 s3c).
 21. **The app downloads its own game files.** Every port that needs data ships [kit/android-download/](kit/android-download/README.md): offered on first start,
    goes on in the background, resumes, checks every file. Commercial data from the shop that sold it when the owner's own sign-in can fetch it
-   (GOG: `GogData`), else from the owner's private release with a token typed in on the phone; never a token in the APK, never a public link. Keep the import from a folder or zip as the second way.
+   (GOG: `GogData`); else a public release asset (`auth none`) when the owner asks for a public download; else the owner's private release with a
+   token typed in on the phone. Never a token in the APK. Keep the import from a folder or zip as the second way.
 22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
    Offer the original shape as an option.
-   Before publishing any build, check that the game may be redistributed. A commercial game is listed without a download, abandonware included:
-   the APK holds code derived from its exe even when the data is separate.
+   Before publishing a commercial game, ask the owner whether it goes public. If it does, publish the APK and data as a public release with `auth none`,
+   credit the rights holders and offer a takedown; otherwise list it without a download. An APK holds code derived from the exe even when the data is separate.
 
 ## The procedure (phases, each ends in a gate)
 Load only the references of the phase you are in. Run `port.py doctor` at the start of every session that builds: a dead or emulated compiler

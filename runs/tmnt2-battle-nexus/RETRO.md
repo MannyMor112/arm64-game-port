@@ -1,7 +1,7 @@
 # RETRO: TMNT 2 Battle Nexus (2026-12-24 to 2026-12-25)
 
 ## Outcome
-Playable on ARM64 Linux (functionally tested: two stages, co-op combat, save and load). Device-run on the owner's S23: build 3 "works really well".
+Playable on ARM64 Linux (functionally tested: two stages, co-op combat, save and load). Device-run on the owner's S23: build 3 "works really well", flicker gone; build 4 publishes the app and 1.7 GB game data as a public download.
 Main time sinks: finding wrong instructions by playing before the differential test existed; millisecond-timed input on a loaded machine; one build with an emulated clang.
 
 ## For the skill
@@ -15,6 +15,7 @@ Main time sinks: finding wrong instructions by playing before the differential t
 | Test every instruction form before the first run | gate | 04, `insn_diff.py` |
 | x87 as long double, TLS lookups in a `.so` | new classes W37, W38 | `cpu_inline.c`, `tag_alias.py`, `lifted_cc.sh` |
 | Frame-timed control of a host run | tool | `devctl.c`, `ctl.py` |
+| GitHub release asset over 2 GiB rejected (HTTP 422) | new class T38 | `14` s14.9, `kit/android-download/` |
 
 ## What the skill got wrong or did not say
 - The rule "accept a code pointer only after padding or ret" (W25) loses functions. Rejections must be listed and explained.
@@ -34,4 +35,11 @@ An extension filter excluded DLLs packaged as ASI plugins; both audit scripts no
 - Host fps with a software renderer and no flush measured skipped frames (W43). Compare CPU per frame, and flush.
 - Several phone-only changes shipped at once without a switch or timings in the log, so the slow one could not be named.
 - Build 3 fixed the speed (owner). Three changes shipped together, so the cause stays unknown; no log of the good build was asked for (14 s14.9).
-- Not published: commercial game. The public pages list it without a download; the APK stays in the private release.
+
+## Build 4: log numbers and public release
+- The supplied log held two runs from older builds (header has no app version): build 1 at 1440x1080 reached 59.9-60.0 fps steady in stages and menus after
+  startup (44.6-60.0 across 15 samples, 4.9-12.8 ms CPU, 0.6-1.2 ms present); build 2 at 2340x1080 was 51.7 then 24.5 fps (38.1 ms CPU). Build 3/4 fps is still not logged.
+- The owner asked for a public download and reported the flicker is gone. Build 4 keeps build 3's game code and replaces the private-token manifest with
+  public release `tmnt2-build4` (`auth none`): APK 13.4 MB, data zip 1.71 GB. Rule 21 now allows a public release when the owner asks.
+- A stored 2.15 GB zip failed to upload with HTTP 422: GitHub release assets are capped at 2 GiB. A deflated 1.71 GB zip uploaded; because deflate
+  changes the member method and offsets, the manifest was regenerated from that zip and the APK rebuilt (T38).

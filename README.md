@@ -7,7 +7,7 @@
 **An agent skill that ports closed-source x86-64 Linux and Windows games to ARM64 Linux and Android by static recompilation.**<br>
 Lifted to LLVM IR, repaired by a pass chain, compiled for AArch64 and checked against the original binary at every step. Not an emulator.
 
-[![Skill version](https://img.shields.io/badge/skill-v0.16-0d9488)](CHANGELOG.md)
+[![Skill version](https://img.shields.io/badge/skill-v0.17-0d9488)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Games ported](https://img.shields.io/badge/games%20ported-10-success)](runs/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
@@ -55,7 +55,7 @@ Every rule in the skill comes from porting a real game. Each result carries a
 | 7 | The Colonists 1.9.25 | First Unity (Mono) game: 6.7 M instruction engine, native ARM64 Mono, Vulkan | **device-run**: campaign tutorial on the S23 with touch controls made for phones; frame rate not measured yet (paid game: no download) |
 | 8 | Project Digimon Rumble Arena Remake v1.17 | First Windows Unity game: Unity's Android player swapped in, 178 Direct3D 11 shaders and 19 GB of data converted | **device-run**: menus and fights on the S23 with touch controls; frame rate not measured yet ([download](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk)) |
 | 9 | Hamsterball 3.6.B | Reloc-stripped static-CRT PE32, Direct3D 8 → GLES 3, DirectSound 8, tilt + on-screen menu pad | **device-run** on an ARM64 phone: menus, 3D race and menu pad (v1.2); v1.3 tilt recalibration built, final confirm pending. [Run record](runs/hamsterball/PROJECT_STATE.md) |
-| 10 | TMNT 2: Battle Nexus (Windows, 2004) | 27,178 lifted functions, no `.reloc`, Direct3D 9 fixed function → GLES 3, CRI movies, real widescreen, four pads | **device-run**: build 3 on the S23, owner: "works really well"; full-screen picture; frame rate of build 3 not logged (commercial game: no download). [Run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) |
+| 10 | TMNT 2: Battle Nexus (Windows, 2004) | 27,178 lifted functions, no `.reloc`, Direct3D 9 fixed function → GLES 3, CRI movies, real widescreen, four pads | **device-run**: build 3/4 on the S23, owner: "works really well", flicker gone; full-screen picture; build 3/4 frame rate not logged (build 1 log: 59.9–60 FPS steady at 1440×1080; build 2: 24.5–51.7 FPS at 2340×1080) ([download](https://github.com/MannyMor112/recomp-games/releases/download/tmnt2-build4/tmnt2-recomp-build4.apk)). [Run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) |
 
 Evidence: [`runs/`](runs/) and [`references/10-case-studies.md`](references/10-case-studies.md).
 
@@ -70,13 +70,12 @@ Playable ARM64 Android builds (Android 10+) are hosted on the separate
 | Alien Arena 7.71.3 | build 6 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/alien-arena-recomp-build6.apk) (951 MB)<br>[source archive](https://github.com/MannyMor112/recomp-games/releases/download/games-v1/aa-source-build6.tar.gz) | **device-run** on a Galaxy S23; self-contained with the full data set |
 | The Colonists 1.9.25 | build 8 | Not available: paid game | **device-run** on a Galaxy S23; unofficial fan port |
 | Project Digimon Rumble Arena Remake v1.17 | build 6 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/digimon-v1.17-build1/project-digimon-v1.17-android-build6.apk) (55 MB); the app downloads 3.2 GB of game data on first start | **device-run** on a Galaxy S23; fan-made game, unofficial build ([setup](https://mannymor112.github.io/recomp-games/#digimon-rumble-arena)) |
-| TMNT 2: Battle Nexus (2004) | build 3 | Not available: commercial game | **device-run** on a Galaxy S23; unofficial fan port |
+| TMNT 2: Battle Nexus (2004) | build 4 | [APK](https://github.com/MannyMor112/recomp-games/releases/download/tmnt2-build4/tmnt2-recomp-build4.apk) (13.4 MB); the app downloads 1.7 GB of game data on first start | **device-run** on a Galaxy S23; unofficial fan port, flicker gone, frame rate of build 3/4 not logged |
 
 **The Colonists is a paid game**, so its Android build is not available for download.
 See its [status and store links](https://mannymor112.github.io/recomp-games/#the-colonists); the [run record](runs/the-colonists/PROJECT_STATE.md) and the reusable code ([`kit/unity-mono/`](kit/unity-mono/README.md)) are here.
 
-**TMNT 2: Battle Nexus is a commercial Konami game**, so neither its Android build nor its data is published.
-See its [status](https://mannymor112.github.io/recomp-games/#tmnt-2); the [run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) and the reusable code ([`kit/windows/d3d9-game/`](kit/windows/d3d9-game/README.md)) are here.
+**TMNT 2: Battle Nexus** is published by Konami and belongs to its rights holders. This unofficial fan port publishes the Android build and game data for free on the owner's request. See its [status](https://mannymor112.github.io/recomp-games/#tmnt-2); the [run record](runs/tmnt2-battle-nexus/PROJECT_STATE.md) and the reusable code ([`kit/windows/d3d9-game/`](kit/windows/d3d9-game/README.md)) are here.
 
 Install notes, controls and SHA-256 checksums are on the
 [download page](https://mannymor112.github.io/recomp-games/); files live in the separate

@@ -251,10 +251,14 @@ code + `find_lifted` cache, async PBO RGBA presentation); `SS2_PERF=1` telemetry
 through an extra assembly instead of a patched DLL. The converters published in v0.10 had U1, U8, U10 and U12: replace old copies.
 
 ## I. TMNT 2: Battle Nexus (Windows 2004, i386 PE32, RenderWare 3 on Direct3D 9 fixed function -> ARM64 Linux -> APK, device-run)
-- Input: a 4.8 MB exe without relocations, 27,178 lifted functions, CRI movies, DirectSound, DirectInput. Commercial game: no public download.
+- Input: a 4.8 MB exe without relocations, 27,178 lifted functions, CRI movies, DirectSound, DirectInput. Public download in `recomp-games` release `tmnt2-build4` (13.4 MB app + 1.71 GB data).
 - Found before the phone: 842 instruction forms compared with Unicorn (`insn_diff.py`); a virtual function missed after a tail jump (W34); x87 as `double` and cheap TLS (W37, W38)
   took a fight from 80% to 25% of the time in game code.
-- Build 1: ran first time on the S23, 45-57 fps, some flicker, 4:3. Build 2: real widescreen and in-app download, but slow. Build 3: "works really well" (owner).
+- Build 1: ran first time on the S23 at 1440x1080; log 44.6-60.0 fps, steady 59.9-60.0 in stages and menus after startup, 4.9-12.8 ms CPU, 0.6-1.2 ms present; some flicker.
+  Build 2: real widescreen and in-app download; its log at 2340x1080 shows 51.7 fps then 24.5 fps (38.1 ms CPU), slow. Build 3: "works really well" and the flicker is gone
+  (owner). Build 4: same game code, public data download without a token.
 - Lost time: one round trip to a log that showed the oldest run first (W42), a host frame rate that counted skipped frames (W43), and GL extensions that were never detected (W44).
+- Publishing: a stored 2.15 GB zip exceeded GitHub's 2 GiB release-asset limit (HTTP 422); a deflated 1.71 GB zip uploaded, and the manifest had to be regenerated from that
+  zip because compression changed offsets and method (T38).
 - Lesson beyond the bug classes: the first phone build should already have the full-screen picture and the in-app download. Both were the owner's first requests.
-- Not tested: stages after 0-2, bosses, three or four players in a stage. Frame rate of build 3 not logged; whether the flicker is gone was not asked separately.
+- Not tested: stages after 0-2, bosses, three or four players in a stage. Frame rate of build 3/4 not logged; flicker reported gone (owner).

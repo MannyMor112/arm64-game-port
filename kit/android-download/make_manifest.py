@@ -2,7 +2,8 @@
 """make_manifest.py GAME.zip URL TITLE [--github OWNER/REPO] > assets/gamedata.txt
 
 List for the in-app downloader (GameData.java): where each file sits inside the zip on the server, its size and SHA-256.
-URL without --github: a plain address that answers HTTP ranges, only for files that may be public.
+URL without --github: a plain address that answers HTTP ranges, only for files the owner has chosen to publish publicly.
+Run this on the exact zip that is uploaded: a deflated zip has different member methods and offsets (T38, 2 GiB release-asset limit).
 --github OWNER/REPO: the zip is an asset of a private release; URL is its API address
 (https://api.github.com/repos/OWNER/REPO/releases/assets/<id>) and the owner enters a read-only token on the phone."""
 import hashlib, struct, sys, urllib.parse, zipfile

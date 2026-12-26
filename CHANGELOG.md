@@ -5,7 +5,19 @@
 - Runtime: US keyboard layout (`keys.c`), MS-ADPCM through ACM (`msacm.c`), second heap region, `W32_FAKE_MAPS`, a busy image address is fatal. `guest_patch.py`: `after ADDR FN`, `ID+RVA` addresses.
 - Lifter: `bts/btr/btc [mem], reg` bit strings, 16-bit `pushf`/`popf`, switch tables without relocations, no silent round limit; `check_tables.py`.
 - `kit/android-download/`: GOG route. The owner signs in on GOG's page and the app fetches the owner's copy; no upload (rule 21). Tested against a local server only.
-- Bug classes W46-W64, T38-T40; 14 s14.10; `runs/far-cry-1/`.
+- Bug classes W46-W64, T39-T41; 14 s14.10; `runs/far-cry-1/`.
+
+## 0.17 (2026-12-25) - TMNT 2 public build 4, phone-log frame rates, flicker gone
+- **Public release:** TMNT 2: Battle Nexus build 4 (13.4 MB APK) and its 1.71 GB game data are on the public `recomp-games` release `tmnt2-build4`.
+  The manifest now uses the public asset with `auth none`: no token is needed on the phone. Build 3's private release stays intact.
+- **Publishing rule (rules 21-22):** a commercial game can be published when the owner asks; use a public release asset, credit the rights
+  holders and offer a takedown. Otherwise the private release with the owner's token remains the default.
+- **GitHub release assets are capped at 2 GiB (T38):** the stored 2.15 GB zip failed with HTTP 422; the deflated 1.71 GB zip uploaded.
+  Compression changes offsets and method, so `make_manifest.py` must be run on the exact zip that is uploaded.
+- **Phone log:** the supplied log is builds 1 and 2 (its header has no app version). Build 1 at 1440×1080 ran at 44.6-60.0 fps, steady
+  59.9-60.0 in stages and menus after startup (4.9-12.8 ms CPU, 0.6-1.2 ms present); build 2 at 2340×1080 was 51.7 then 24.5 fps
+  (38.1 ms CPU). Owner reports build 3 works very well and the flicker is gone; build 3/4 frame rate is not logged yet.
+- Case study I, results, README, website and `llms.txt`: TMNT 2 public download and the new measurements.
 
 ## 0.16 (2026-12-25) - TMNT 2: Battle Nexus (run 10), device-run on Galaxy S23
 - **Device result:** build 3 runs well on the S23 (owner). 14 s14.9 lists what changed after the slow build 2; the single cause is not known.

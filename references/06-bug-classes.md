@@ -260,9 +260,10 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T35: A/B test of an option that a preset resets
 - T36: Release text names another build
 - T37: Input state machines tested only by hand on the phone
-- T38: "2 skipped" in a differential test was the bug
-- T39: A probe that could not have worked
-- T40: All levels without a GPU
+- T38: GitHub release asset over 2 GiB rejected with HTTP 422
+- T39: "2 skipped" in a differential test was the bug
+- T40: A probe that could not have worked
+- T41: All levels without a GPU
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion

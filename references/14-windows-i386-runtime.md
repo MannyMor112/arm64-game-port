@@ -117,7 +117,8 @@ Companion to the W25-W31 bug classes and 08 s3c. Target: 1.4 MB `Hamsterball.exe
 
 ## 14.7 Run 10 (TMNT 2: Battle Nexus): RenderWare on D3D9 fixed function, CRI movies, four pads
 4.8 MB PE32 exe, no relocations, static CRT, 27,178 lifted functions, 152 imports. Reached on ARM64 Linux: movies with sound, menus, two stages, two-player
-combat, save and load (functionally tested). Build 1 ran on a Galaxy S23 at 45-57 fps with some flicker (owner report and log). A coherent copy of lifter, runtime and scripts is in
+combat, save and load (functionally tested). Build 1 ran on a Galaxy S23 at 1440x1080; its log shows 44.6-60.0 fps, steady 59.9-60.0 in stages and menus after
+startup (4.9-12.8 ms CPU, 0.6-1.2 ms present), with some flicker. Build 3/4: owner reports "works really well" and the flicker is gone (no fps log). A coherent copy of lifter, runtime and scripts is in
 `kit/windows/d3d9-game/`; start from it for the next i386 game with D3D9, DirectSound and DirectInput 8.
 
 1. **Test instructions before the first run.** `tests/insn_diff.py EXE` wraps every distinct instruction form of the exe, lifts it and compares it with Unicorn
@@ -158,11 +159,17 @@ fixed 60 Hz with `Surface.setFrameRate`: build 2 did, was slow on the phone, and
 **Flicker that a host recording does not show** (W40). `rec NAME N` in `devctl.c` stores N frames, `scripts/flicker.py` finds pixels that change back and forth.
 
 ## 14.9 Run 10, build 2 to build 3: a slow phone build that was fast on the host
-Build 1 ran at 45-57 fps on the S23. Build 2 looked right but the owner reported a dramatic frame rate drop. Build 3: "works really well" (owner's words, no log, so no fps number).
+Build 1's log at 1440x1080 shows 44.6-60.0 fps, steady 59.9-60.0 in stages and menus after startup (4.9-12.8 ms CPU, 0.6-1.2 ms present), with some flicker.
+Build 2 looked right but the owner reported a dramatic frame rate drop; its log at 2340x1080 shows 51.7 fps then 24.5 fps (38.1 ms CPU).
+Build 3: "works really well" and the flicker is gone (owner's words; no fps log of build 3/4).
 Three things changed at once, so **which one was the cause is not known**. Treat all three as suspects in another port:
 1. about 100 buffer map/unmap calls per frame, replaced by persistent mapping with frame fences (W45);
 2. a fixed 60 Hz display request, removed;
 3. no CPU clock hints, now an `APerformanceHint` session.
+
+**Publishing (build 4).** When the owner asks to publish a commercial game, put the app and the data in a public release and set `auth none`; build 3's
+private-token manifest was replaced. GitHub release assets are capped at 2 GiB: the stored 2.15 GB zip failed with HTTP 422; the deflated 1.71 GB
+zip uploaded, and `make_manifest.py` had to be run again on that zip because compression changes offsets and method (T38).
 
 **Order for the next port.** Start with this renderer, not with that of build 1 or 2. Put each phone-only change behind a switch the owner can reach (`W32_SAFE`,
 the "Renderer" button), and change one group per build when the phone is the only place to measure. Get a log of the good build too: without it the
