@@ -151,7 +151,7 @@ return address at `esp`, and a hook that does not call the original pops the ret
 3. the game's own 640x480 screen for sprites: x from -320k, width 640k, so units stay square and the 4:3 layout is centred;
 4. `Rt2dDeviceSetMetric`: the same screen for text. Without it letters are stretched;
 5. the caller of `Rt2dDeviceGetStep` that fits 2D animations to the screen (title, map, legends). Without it they are stretched, and shifted once 4 is done.
-Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars.
+Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars here; the owner of run 11 wanted them to fill the screen: W70.
 
 **Frame rate.** A game's own limiter plus the presenter's gives 48-57 fps although the CPU needs 9 ms (W39). Remove one. Do not ask the display for a
 fixed 60 Hz with `Surface.setFrameRate`: build 2 did, was slow on the phone, and build 3 runs without it (s14.9; cause not isolated).

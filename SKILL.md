@@ -96,7 +96,7 @@ the human's own runs. Never write "works" without a label.
    goes on in the background, resumes, checks every file. Commercial data from the shop that sold it when the owner's own sign-in can fetch it
    (GOG: `GogData`); else a public release asset (`auth none`) when the owner asks for a public download; else the owner's private release with a
    token typed in on the phone. Never a token in the APK. Keep the import from a folder or zip as the second way.
-22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
+22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch; menus too, no bars (W70).
    Offer the original shape as an option.
    Before publishing a commercial game, ask the owner whether it goes public. If it does, publish the APK and data as a public release with `auth none`,
    credit the rights holders and offer a takedown; otherwise list it without a download. An APK holds code derived from the exe even when the data is separate.

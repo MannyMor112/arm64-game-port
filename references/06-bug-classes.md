@@ -205,6 +205,11 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W64: The heap grew into the guest stack
 - W65: The free low addresses changed with the Android version
 - W66: Menus, loading screens and movies stretched on a wide phone
+- W67: The sea is missing: occlusion queries answered 0
+- W68: Bump formats refused, `texbem` not translated
+- W69: `mov a0.x` in vs_1_1 rounds down, `mova` in vs_2_0 to the nearest
+- W70: Fill the screen with 4:3 menus without stretching
+- W71: "My saves are gone" after a restart
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source

@@ -324,6 +324,13 @@ static int gles_upload(Obj *t, int face, unsigned level) {
                                (GLsizei)(((w + 3) / 4) * ((h + 3) / 4) * (uint32_t)blocks), src);
         return 1;
     }
+    if (t->fmt == 60 || t->fmt == 63) {                                 /* V8U8, Q8W8V8U8: signed; missing blue reads as 1 */
+        GLenum ifmt = t->fmt == 60 ? GL_RG8_SNORM : GL_RGBA8_SNORM, fmt = t->fmt == 60 ? GL_RG : GL_RGBA, par = t->kind == K_CUBE ? GL_TEXTURE_CUBE_MAP : target;
+        if (is3d) glTexImage3D(target, (GLint)level, (GLint)ifmt, (GLsizei)w, (GLsizei)h, (GLsizei)d, 0, fmt, GL_BYTE, src);
+        else glTexImage2D(target, (GLint)level, (GLint)ifmt, (GLsizei)w, (GLsizei)h, 0, fmt, GL_BYTE, src);
+        if (t->fmt == 60) glTexParameteri(par, GL_TEXTURE_SWIZZLE_B, GL_ONE);
+        return 1;
+    }
     uint8_t *out = gles_scratch((size_t)npix * 4);
     if (!out) return 0;
     int bpp = fmt_bpp(t->fmt);
@@ -756,17 +763,28 @@ static float state_float(unsigned index) {
  * screen they are shown in their own shape with black sides (only when the port asks for it). A frame counts as "world" when enough draws wrote depth to the back buffer. */
 static unsigned world_draws; volatile int w32_flat;
 __attribute__((weak)) int w32_flat_43;      /* a port whose menus are not widened defines it as 1 */
+typedef struct { float x, y, w, h, clip0, clip1; } W32FlatView;    /* viewport and horizontal cut, 0..1 of the screen */
+int w32_flat_views(const float r[4], int textured, W32FlatView *v, float aspect) __attribute__((weak));
+int w32_flat_frame(float aspect) __attribute__((weak));     /* end of a frame: may say at once that a menu is open */
 float w32_flat_width(void) { float r = cur_w ? cur_h * (4 / 3.f) / cur_w : 1; return w32_flat && r < 1 ? r : 1; }     /* part of the picture's width in use */
+/* a 3D view inside a flat picture (character preview in a menu) moves with the widgets around it and keeps its shape */
+static int flat_shift(void) {
+    if (!w32_flat || !w32_flat_views || (gl.target_surf && gl.target_surf != g_backbuffer) || (int)g_viewport[2] * 10 >= cur_w * 9 || cur_w * 3 <= cur_h * 4) return 0;
+    float a = (float)g_viewport[0] / cur_w, w = (float)g_viewport[2] / cur_w, c = a + w / 2, r[4] = {a, (float)g_viewport[1] / cur_h, a + w, (float)(g_viewport[1] + g_viewport[3]) / cur_h};
+    W32FlatView v[8]; if (!w32_flat_views(r, 0, v, (float)cur_w / cur_h)) return 0;
+    return (int)lrintf((v[0].x + c * v[0].w - c) * cur_w);
+}
 static void flat_update(void) {
     static int off = -1; if (off < 0) off = !w32_flat_43 || getenv("W32_STRETCH_MENUS");
     static int run = 99; run = world_draws < 8 ? run + 1 : 0; world_draws = 0;
-    int f = !off && run > 6;                                    /* a level start has a few empty frames in between */
+    int hint = w32_flat_frame ? w32_flat_frame((float)cur_w / cur_h) : 0;
+    int f = !off && (run > 6 || (hint && run > 0));                                    /* a level start has a few empty frames in between */
     if (f != w32_flat) { static int n; w32_flat = f; if (n++ < 40) w32_log("GLES: frame %u: %s", gl.present_count, f ? "flat picture, 4:3" : "3D world, full width"); }
 }
 static void gles_apply_state(void) {
     const uint32_t *s = g_render_states;
     const uint32_t *v = g_viewport;
-    glViewport((GLint)v[0], (GLint)v[1], (GLsizei)v[2], (GLsizei)v[3]);
+    int shift = flat_shift(); glViewport((GLint)v[0] + shift, (GLint)v[1], (GLsizei)v[2], (GLsizei)v[3]);
     float zmin, zmax;
     memcpy(&zmin, &v[4], 4); memcpy(&zmax, &v[5], 4);
     glDepthRangef(zmin, zmax);
@@ -803,7 +821,7 @@ static void gles_apply_state(void) {
         glEnable(GL_SCISSOR_TEST);
         int x0 = (int)g_scissor[0], y0 = (int)g_scissor[1];
         int w = (int)g_scissor[2] - x0, h = (int)g_scissor[3] - y0;
-        glScissor(x0, y0, w > 0 ? w : 0, h > 0 ? h : 0);
+        glScissor(x0 + shift, y0, w > 0 ? w : 0, h > 0 ? h : 0);
     } else glDisable(GL_SCISSOR_TEST);
     if (s[52]) {
         glEnable(GL_STENCIL_TEST);
@@ -950,7 +968,7 @@ static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t 
     }
     if (flags & 2) { glDepthMask(GL_TRUE); glClearDepthf(z); mask |= GL_DEPTH_BUFFER_BIT; }
     if (flags & 4) { glStencilMask(0xff); glClearStencil((GLint)(stencil & 255)); mask |= GL_STENCIL_BUFFER_BIT; }
-    glEnable(GL_SCISSOR_TEST);
+    int shift = flat_shift(); glEnable(GL_SCISSOR_TEST);
     for (uint32_t i = 0; i < (nrects ? nrects : 1); i++) {
         int x0 = vx0, y0 = vy0, x1 = vx1, y1 = vy1;
         if (nrects) {
@@ -958,7 +976,7 @@ static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t 
             if (x0 < r[0]) x0 = r[0]; if (y0 < r[1]) y0 = r[1]; if (x1 > r[2]) x1 = r[2]; if (y1 > r[3]) y1 = r[3];
         }
         if (x1 <= x0 || y1 <= y0) continue;
-        glScissor(x0, y0, x1 - x0, y1 - y0);
+        glScissor(x0 + shift, y0, x1 - x0, y1 - y0);
         glClear(mask);
     }
 }
@@ -1118,7 +1136,7 @@ static void gles_present(void) {
             /* row 0 of our target is the top line, row 0 of the window is the bottom one; keep the aspect ratio */
             int vw = dw, vh = dw * cur_h / cur_w;
             if (vh > dh) { vh = dh; vw = dh * cur_w / cur_h; }
-            vw = (int)(vw * w32_flat_width() + .5f);
+            if (!w32_flat_views) vw = (int)(vw * w32_flat_width() + .5f);
             int x0 = (dw - vw) / 2, y0 = (dh - vh) / 2;
             glColorMask(1, 1, 1, 1);
             glClearColor(0, 0, 0, 1);

@@ -12,4 +12,6 @@ Copy the `.sh` and `.py` files into the project's `scripts/` (`lifted_bionic.sh`
    built for bionic (`kit/android/`). It gives load times and CPU per frame without the graphics driver.
    `chain.sh NAME LEVEL..` loads several levels in one process through the script console and prints the memory after each.
 
+`flat_views.example.c`: 4:3 menus that fill a wide screen without stretching (W70), with the matching touch positions.
+
 `peek.py` reads guest memory of a running host game, `xdis.py` disassembles a DLL at its preferred base. If the game has a script console, bind a key to "reload a file" and send it questions: that found W58 in minutes.

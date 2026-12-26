@@ -266,7 +266,7 @@ int32_t d9_Release(int32_t o) {
     if (!o) return 0;
     Obj *h = counted((uint32_t)o);
     if (!h->refs) return 0;
-    if (--h->refs == 0 && h->kind >= K_TEX && h->kind <= K_IB) {
+    if (--h->refs == 0 && ((h->kind >= K_TEX && h->kind <= K_IB) || h->kind == K_QUERY)) {
         uint32_t self = h == obj_of((uint32_t)o) ? (uint32_t)o : obj_of((uint32_t)o)->owner_tex;
         if (n_dead == cap_dead) g_dead = realloc(g_dead, (size_t)(cap_dead = cap_dead ? cap_dead * 2 : 256) * 4);
         g_dead[n_dead++] = self;
@@ -274,6 +274,7 @@ int32_t d9_Release(int32_t o) {
     return (int32_t)h->refs;
 }
 static void gles_forget(Obj *h);
+static void occ_free(Obj *h); static void occ_issue(Obj *h, int begin); static uint32_t occ_result(Obj *h);
 static int is_bound(uint32_t o) {
     if (o == g_backbuffer || o == g_autods || o == g_cur_rt || o == g_cur_ds || o == S.indices) return 1;
     for (int i = 0; i < 16; i++) if (S.textures[i] == o || S.stream_buf[i] == o) return 1;
@@ -290,7 +291,7 @@ static void reap_dead(void) {
         if (bound) { g_dead[keep++] = o; continue; }
         if (h->kind == K_TEX || h->kind == K_CUBE || h->kind == K_VOL)
             for (uint32_t s = h->owner_tex, nx; s; s = nx) { nx = obj_of(s)->gl_flags; obj_of(s)->magic = 0; w32_gfree(s); }
-        gles_forget(h);
+        if (h->kind == K_QUERY) occ_free(h); else gles_forget(h);
         w32_res_free(h->data); h->magic = 0; w32_gfree(o);
     }
     n_dead = keep;
@@ -368,7 +369,7 @@ int32_t d9_CheckDeviceType(int32_t o, int32_t adapter, int32_t devtype, int32_t 
 static int d3d_depth_fmt(uint32_t f) { return f == 75 || f == 77 || f == 80 || f == 71 || f == 82 || f == 83; }
 static int tex_fmt_ok(uint32_t f) {
     switch (f) {
-    case 21: case 22: case 23: case 24: case 25: case 26: case 28: case 30: case 32: case 50: case 51:
+    case 21: case 22: case 23: case 24: case 25: case 26: case 28: case 30: case 32: case 50: case 51: case 60: case 63:
     case 0x31545844u: case 0x32545844u: case 0x33545844u: case 0x34545844u: case 0x35545844u: case 0x32595559u: return 1;
     default: return 0;
     }
@@ -1200,10 +1201,14 @@ int32_t d9_shd_GetFunction(int32_t o, int32_t data, int32_t size_out) {
 int32_t d9_query_GetDevice(int32_t o, int32_t out) { (void)o; if (out) set_u32((uint32_t)out, g_device); return 0; }
 int32_t d9_query_GetType(int32_t o) { return o ? (int32_t)obj_of((uint32_t)o)->extra : 0; }
 int32_t d9_query_GetDataSize(int32_t o) { (void)o; return 4; }
-int32_t d9_query_Issue(int32_t o, int32_t flags) { (void)o;(void)flags; return 0; }
+int32_t d9_query_Issue(int32_t o, int32_t flags) {
+    if (o && obj_of((uint32_t)o)->extra == 9) occ_issue(obj_of((uint32_t)o), flags & 2);    /* 2 begin, 1 end */
+    return 0;
+}
 int32_t d9_query_GetData(int32_t o, int32_t data, int32_t size, int32_t flags) {
     (void)o;(void)flags; if (data && size > 0) memset((void *)(uintptr_t)data, 0, (size_t)size);
     if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 8) set_u32((uint32_t)data, 1);   /* event queries are always done */
+    if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 9) set_u32((uint32_t)data, occ_result(obj_of((uint32_t)o)));
     return 0;
 }
 int32_t d9_decl_GetDeclaration(int32_t o, int32_t data, int32_t count_out) {

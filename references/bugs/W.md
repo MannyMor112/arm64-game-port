@@ -240,3 +240,18 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   from 479 to 278 MB. Test with the layout of each phone log you have, and load several levels in one process (`multi-image/chain.sh`).
 - **W66. Menus, loading screens and movies stretched on a wide phone** (run 11): 4:3 art drawn over the whole target. Widening the camera (W63) does not touch it. The presenter can tell these frames apart, because almost no
   draw writes depth to the back buffer, and shows them 4:3 with black sides (`w32_flat_43 = 1`). Map touch positions through `w32_flat_width()`, and wait a few frames before switching, or a level start flashes.
+  Bars were not accepted by the owner either: see W70 for filling the screen.
+- **W67. The sea is missing: occlusion queries answered 0** (run 11): `GetData` of a D3DQUERYTYPE_OCCLUSION returned success and 0 pixels, so the engine never drew its ocean; sun glare was missing for the same reason. No error appears
+  anywhere. GLES has only `GL_ANY_SAMPLES_PASSED`: answer with the projected area of the quad drawn inside the query when anything passed (callers divide the count by that area), never wait for the GPU, return the newest finished
+  result and "visible" before the first one (`occ_*` in `d3d9_ffp.inc`). A stub that answers "nothing" is a wrong answer; log it once.
+- **W68. Bump formats refused, `texbem` not translated** (run 11): with the queries fixed the sea was drawn but skipped: ps_1_1 `texbem` failed in the translator and `CheckDeviceFormat` refused V8U8, so the ripple maps were not created.
+  Look at `fail=` in the `present` log line: 1302 failed draws had been there from the start, 0 afterwards. Search the shipped shader cache for the texture instructions in use before the first run
+  (`texbem`, `texbeml`, `texreg2*`, `texm3x2*`, `texm3x3*`, `bem`). V8U8 = `GL_RG8_SNORM` with blue read as 1; matrices from D3DTSS_BUMPENVMAT00..11 of the target stage.
+- **W69. `mov a0.x` in vs_1_1 rounds down, `mova` in vs_2_0 to the nearest** (run 11): one rule for both picks the wrong noise table entry for half of the wave positions.
+- **W70. Fill the screen with 4:3 menus without stretching** (run 11): the menu is a stack of 2D layers, so treat each draw by its rectangle. `w32_flat_views()` of the port returns one or more viewports per draw: background enlarged until it covers,
+  borders with logos cut into left end, repeated middle and right end, side ornaments at the real edges, button column left, panels in the middle. No vertex or texture changes, only viewport and scissor. Reverse the same mapping for
+  touch, and keep the gap between column and panels inert. Loading screens and movies: enlarge until the content fills the height, stretch the rest of the width.
+- **W71. "My saves are gone" after a restart** (run 11): the files were there and the engine listed them; the main menu opened on "new game", saves were one tab further, and the list stayed empty until a tiny level name was tapped, while
+  the pause menu lists them at once. On a phone, hidden means lost, and "new game" there overwrites them. Reproduce such a report with a kill and a fresh start as a normal player, not with the developer switch: the first fix ran only with it.
+  To change a script inside an archive without shipping or editing game files, answer the request for the missing loose file with a few lines that load the original and wrap one function (`w32_missing_file()` in `kernel32.c`).
+  If the engine prefers its archive, switch that preference only for this one request; left on, it cost 3,800 failed file lookups at start.

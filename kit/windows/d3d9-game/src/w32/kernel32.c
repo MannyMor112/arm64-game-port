@@ -1,3 +1,4 @@
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <dirent.h>
 /* kernel32.c - the kernel32 surface the MSVC CRT and the engine's startup path need.
@@ -291,6 +292,14 @@ static int hfd(int32_t h) {   /* the host descriptor of an open file handle, or 
 int32_t SetEvent(int32_t h);
 int32_t ResetEvent(int32_t h);
 
+/* A port may answer the request for a file that does not exist with a text of its own (a loose script that wraps one in the game's archive). */
+__attribute__((weak)) const char *w32_missing_file(const char *path) { (void)path; return 0; }
+static int missing_fd(const char *path) {
+    const char *t = w32_missing_file(path); if (!t) return -1;
+    int fd = (int)syscall(SYS_memfd_create, "w32", 1u); size_t n = strlen(t);
+    if (fd < 0 || write(fd, t, n) != (ssize_t)n) { w32_log("missing_fd: %s", strerror(errno)); if (fd >= 0) close(fd); return -1; }
+    lseek(fd, 0, SEEK_SET); return fd;
+}
 int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,
                     int32_t tmpl) {
     (void)share; (void)sa; (void)tmpl;
@@ -311,6 +320,7 @@ int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int
     struct stat st;
     if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && !(flags & 0x02000000)) { last_error = 5; return -1; }
     int fd = open(path, fl, 0644);
+    if (fd < 0 && errno == ENOENT && fl == O_RDONLY) { fd = missing_fd(path); if (fd < 0) errno = ENOENT; }
     if (fd < 0) w32_log("CreateFileA(%s) failed: %s", path, strerror(errno));
     if (fd < 0) { last_error = errno == EEXIST ? 80 : errno == EACCES ? 5 : 2; return -1; }
     int h = w32_ht_add((void *)(intptr_t)fd, rd ? HF_READ : HF_WRITE);
