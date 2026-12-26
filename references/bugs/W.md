@@ -218,7 +218,7 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
   the mouse in either form; the kit now serves both, for mouse and keyboard, from `w32_mouse_move`/`w32_mouse_button`.
 - **W57. DLL images on top of the Java heap** (run 11, found before the device by reading a phone's memory map): engine DLLs prefer 0x30000000 and up. In an Android app ART owns about 0x12c00000..0x4c387000 (Java heap)
   and 0x6f8c0000 upward (boot image) on the S23, and a fallback to `MAP_FIXED` would silently overwrite it. Lift every image for a base between 0x400000 and 0x12000000 (`--load-base`, `multi-image/images.txt`),
-  make a busy image address fatal, and log the low map at start. `W32_FAKE_MAPS` occupies the same ranges on the host. The runtime takes the largest gap as heap and the second largest as reserve (`find_arena2`).
+  make a busy image address fatal, and log the low map at start. `W32_FAKE_MAPS` occupies the same ranges on the host. The runtime takes the largest gap as heap and the others as reserve (`find_regions`, W65).
 - **W58. Key names from the keyboard layout** (run 11): the input DLL names keys with `MapVirtualKeyEx` + `ToAsciiEx`. Our stub returned 0, so every one-character name ("w", "f", "1") was unknown and its binding was
   dropped without a message, while "spacebar", "lctrl" and the numpad kept working. It looked like one dead action (USE). Fixed: `src/w32/keys.c`, a US layout, also behind `GetKeyState`.
   Before suspecting the lifter, compare a key that responds with one that does not, and ask the game for its own binding list.
@@ -234,3 +234,9 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
 - **W64. The heap grew into the guest stack** (run 11): the arena holds the main stack at its bottom and the heap grows down from its top. A new "first region full" check forgot the stack's 8 MB, so the largest level
   crashed in a different function each time, with vertices and indices in the stack dump. When a level crashes in changing places, compare the addresses of the newest heap blocks with the stack range first.
   Test the switch to a second region on purpose, with `W32_FAKE_MAPS` making the first one small, not only on the one level that happens to need it.
+- **W65. The free low addresses changed with the Android version** (run 11): the same phone model kept its Java heap in 0x12c00000..0x4c387000 before, and in 0x02000000..0x48200000 on Android 17. The second heap
+  region was gone and the game stopped with "guest heap exhausted" after a few minutes, although the APK's library had passed all levels under the older layout. Take **every** gap below 2 GiB as a heap region
+  (also above the boot images, minus the import stub window), and keep the copies of Direct3D resources above 2 GiB (`w32_res_alloc`): the guest only writes them through Lock pointers. That cut the guest heap of one level
+  from 479 to 278 MB. Test with the layout of each phone log you have, and load several levels in one process (`multi-image/chain.sh`).
+- **W66. Menus, loading screens and movies stretched on a wide phone** (run 11): 4:3 art drawn over the whole target. Widening the camera (W63) does not touch it. The presenter can tell these frames apart, because almost no
+  draw writes depth to the back buffer, and shows them 4:3 with black sides (`w32_flat_43 = 1`). Map touch positions through `w32_flat_width()`, and wait a few frames before switching, or a level start flashes.

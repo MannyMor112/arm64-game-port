@@ -642,6 +642,7 @@ static int gles_setup(const VtxSource *src) {
         gles_sampler(i);
     }
     gles_apply_state();
+    if ((!gl.target_surf || gl.target_surf == g_backbuffer) && g_render_states[7] && g_render_states[14]) world_draws++;
     if (k.rhw) glDepthRangef(0, 1);
     return 1;
 }

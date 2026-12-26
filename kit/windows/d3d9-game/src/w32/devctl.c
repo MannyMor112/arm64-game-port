@@ -61,7 +61,7 @@ static void *ctl(void *arg) {
                 w32_shot_req = 1;
                 for (int i = 0; i < 1000 && w32_shot_req; i++) usleep(5000);
             }
-            else if (w[0]) w32_log("devctl: unknown command '%s'", w);      /* a silent typo looks like a negative result (T39) */
+            else if (w[0]) w32_log("devctl: unknown command '%s'", w);      /* a silent typo looks like a negative result (T40) */
         }
         if (f) fclose(f);
         unlink(q);

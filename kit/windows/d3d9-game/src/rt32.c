@@ -93,26 +93,84 @@ static int range_is_free(const w32_iv *maps, int nmaps, uint64_t lo, uint64_t hi
     }
     return 1;
 }
-/* second heap region: the largest gap left below the first one, used when the first is full */
-static uint32_t arena2_base, arena2_size; static int on_arena2;
-static void find_arena2(void) {
-    static w32_iv m[8192]; int n = read_maps(m, 8192);
-    for (int i = 0; i < w32_image_count && n < 8192; i++, n++) { m[n].lo = w32_images[i].base & ~0xFFFFull; m[n].hi = w32_images[i].base + (uint64_t)w32_images[i].size + 0x10000; }
-    qsort(m, n, sizeof m[0], iv_cmp);
-    uint64_t cur = 0x100000, lo = 0, sz = 0;
-    for (int i = 0; i <= n; i++) {
-        uint64_t a = i < n && m[i].lo < 0x70000000ull ? m[i].lo : 0x70000000ull;
-        if (a > cur && a - cur > sz) { lo = cur; sz = a - cur; }
-        if (i < n && m[i].hi > cur) cur = m[i].hi;
-        if (cur >= 0x70000000ull) break;
-    }
-    lo = (lo + 0x1FFFFF) & ~0xFFFFFull; sz = sz > 0x300000 ? (sz - 0x200000) & ~0xFFFFFull : 0;
-    if (sz < 32u << 20) return;
-    void *p = mmap((void *)(uintptr_t)lo, sz, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (p == MAP_FAILED || (uintptr_t)p != lo) { if (p != MAP_FAILED) munmap(p, sz); return; }
-    arena2_base = (uint32_t)lo; arena2_size = (uint32_t)sz;
-    w32_log("second arena %#x..%#x (%u MB)", arena2_base, arena2_base + arena2_size, arena2_size >> 20);
+/* More heap regions, used one after another when the first is full: every free gap of 32 MB or more below 2 GiB. Which gaps exist
+ * differs between Android versions: one phone had 0x01f00000..0x12b00000 free, the same phone on Android 17 has ART on 0x02000000..0x48200000
+ * and only 0x75dbc000..0x80000000 left. The stub window (W32_STUB_BASE) and the pseudo module bases (0x7B......) are only numbers, but
+ * a block there could be mistaken for one of them. */
+#define MORE_MAX 4
+static struct { uint32_t lo, size; } more[MORE_MAX]; static int n_more, cur_more = -1;
+static uint32_t cur_floor;
+static void reserve_gap(uint64_t lo, uint64_t hi) {
+    lo = (lo + 0x1FFFFF) & ~0xFFFFFull; hi = hi > 0x100000 ? (hi - 0x80000) & ~0xFFFFFull : 0;
+    if (hi < lo + (32u << 20) || n_more == MORE_MAX) return;
+    void *p = mmap((void *)(uintptr_t)lo, hi - lo, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (p == MAP_FAILED || (uintptr_t)p != lo) { if (p != MAP_FAILED) munmap(p, hi - lo); return; }
+    more[n_more].lo = (uint32_t)lo; more[n_more++].size = (uint32_t)(hi - lo);
+    w32_log("heap region %d: %#llx..%#llx (%u MB)", n_more + 1, (unsigned long long)lo, (unsigned long long)hi, (unsigned)((hi - lo) >> 20));
 }
+/* Direct3D resource copies above 2 GiB: the guest only writes them through Lock pointers, so they do not have to use up its own
+ * address space. First fit in 16 KiB pages; freed pages go back to the system and read as zero again. */
+#define RES_PAGE 0x4000u
+static uint32_t res_base, res_pages, res_hint, res_live; static uint32_t *res_len; static uint8_t *res_used;
+static pthread_mutex_t res_lock = PTHREAD_MUTEX_INITIALIZER;
+static void find_regions(void) {
+    static w32_iv m[8192]; int n = read_maps(m, 8000);
+    for (int i = 0; i < w32_image_count && n < 8190; i++, n++) { m[n].lo = w32_images[i].base & ~0xFFFFull; m[n].hi = w32_images[i].base + (uint64_t)w32_images[i].size + 0x10000; }
+    m[n].lo = W32_STUB_BASE; m[n++].hi = W32_STUB_BASE + 0x200000u;
+    m[n].lo = 0x7B000000u; m[n++].hi = 0x7C000000u;
+    qsort(m, n, sizeof m[0], iv_cmp);
+    uint64_t cur = 0x100000, rlo = 0, rsz = 0;
+    for (int i = 0; i <= n && cur < 0x7FFF0000ull; i++) {
+        uint64_t a = i < n && m[i].lo < 0x7FFF0000ull ? m[i].lo : 0x7FFF0000ull;
+        if (a > cur && arena_size < 0x40000000u) reserve_gap(cur, a);
+        if (i < n && m[i].hi > cur) cur = m[i].hi;
+    }
+    cur = 0x80100000ull;
+    for (int i = 0; i <= n && cur < 0xF0000000ull; i++) {
+        uint64_t a = i < n && m[i].lo < 0xF0000000ull ? m[i].lo : 0xF0000000ull;
+        if (a > cur && a - cur > rsz) { rlo = cur; rsz = a - cur; }
+        if (i < n && m[i].hi > cur) cur = m[i].hi;
+    }
+    rlo = (rlo + 0x1FFFFF) & ~0xFFFFFull; rsz = rsz > 0x300000 ? (rsz - 0x200000) & ~0xFFFFFull : 0;
+    if (rsz > 0x40000000u) { rlo += (rsz - 0x40000000u) & ~0xFFFFFull; rsz = 0x40000000u; }      /* leave the rest: ART puts large objects below 4 GiB */
+    else rsz = rsz / 4 * 3 & ~0xFFFFFull;
+    if (rsz < 64u << 20 || getenv("W32_NO_HIGH")) return;
+    void *p = mmap((void *)(uintptr_t)rlo, rsz, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (p == MAP_FAILED || (uintptr_t)p != rlo) { if (p != MAP_FAILED) munmap(p, rsz); return; }
+    res_base = (uint32_t)rlo; res_pages = (uint32_t)(rsz / RES_PAGE);
+    res_len = calloc(res_pages, sizeof *res_len); res_used = calloc(res_pages, 1);
+    w32_log("graphics copies: %#x..%#llx (%u MB)", res_base, (unsigned long long)(rlo + rsz), (unsigned)(rsz >> 20));
+}
+uint32_t w32_res_alloc(uint32_t n) {        /* zeroed */
+    uint32_t need = (n + RES_PAGE - 1) / RES_PAGE, a = 0;
+    if (n >= RES_PAGE && res_pages && need <= res_pages) {
+        pthread_mutex_lock(&res_lock);
+        for (uint32_t i = res_hint, run = 0, first = 1; i < res_pages; i++) {
+            if (res_used[i]) { run = 0; continue; }
+            if (first) { res_hint = i; first = 0; }
+            if (++run < need) continue;
+            i -= need - 1; a = res_base + i * RES_PAGE;
+            if (mprotect((void *)(uintptr_t)a, (size_t)need * RES_PAGE, PROT_READ | PROT_WRITE)) { a = 0; break; }
+            memset(res_used + i, 1, need); res_len[i] = need; res_live += need; break;
+        }
+        pthread_mutex_unlock(&res_lock);
+        if (a) return a;
+    }
+    a = w32_galloc(n ? n : 4); memset((void *)(uintptr_t)a, 0, n ? n : 4);
+    return a;
+}
+void w32_res_free(uint32_t a) {
+    if (!res_pages || a < res_base || a - res_base >= res_pages * RES_PAGE) { w32_gfree(a); return; }
+    uint32_t i = (a - res_base) / RES_PAGE;
+    pthread_mutex_lock(&res_lock);
+    uint32_t k = res_len[i];
+    if (k) {
+        madvise((void *)(uintptr_t)a, (size_t)k * RES_PAGE, MADV_DONTNEED); mprotect((void *)(uintptr_t)a, (size_t)k * RES_PAGE, PROT_NONE);
+        memset(res_used + i, 0, k); res_len[i] = 0; res_live -= k; if (i < res_hint) res_hint = i;
+    }
+    pthread_mutex_unlock(&res_lock);
+}
+unsigned w32_res_mb(void) { return res_live / (0x100000u / RES_PAGE); }
 /* W32_FAKE_MAPS=lo-hi,lo-hi (hex): occupy ranges first, to run a host build in the memory layout of a phone */
 static void fake_maps(void) {
     const char *e = getenv("W32_FAKE_MAPS"); unsigned long long a, b; int k;
@@ -172,11 +230,13 @@ void *w32_map_arena(void) {
     heap_start_dyn = heap_top_dyn;
     w32_log("arena %#x..%#x (%u MB, %d host maps)", arena_base, arena_base + (uint32_t)arena_size,
             (unsigned)(arena_size >> 20), nmaps);
-    if (arena_size < 0x40000000u) find_arena2();
+    cur_floor = arena_base + 0x01000000u;      /* the main guest stack lies at the bottom of the first region (w32_estack_init, 8 MB) */
+    find_regions();
     return p;
 }
 
-int w32_in_arena(uint32_t a) { return (a >= arena_base && a < arena_base + (uint32_t)arena_size) || (a >= arena2_base && a - arena2_base < arena2_size); }
+static int in_more(uint32_t a) { for (int i = 0; i < n_more; i++) if (a - more[i].lo < more[i].size) return 1; return res_pages && a >= res_base && a - res_base < res_pages * RES_PAGE; }
+int w32_in_arena(uint32_t a) { return (a >= arena_base && a < arena_base + (uint32_t)arena_size) || in_more(a); }
 
 static pthread_mutex_t g_alloc_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t guest_alloc_common(uint32_t n, uint32_t align) {
@@ -186,16 +246,14 @@ static uint32_t guest_alloc_common(uint32_t n, uint32_t align) {
     uint32_t aligned = (n + 15) & ~15u;
     if (align > 16) aligned = (n + align - 1) & ~(align - 1);
     uint32_t base = (heap_top_dyn - aligned) & ~(align - 1);
-    /* the main guest stack lies at the bottom of the first region (w32_estack_init, 8 MB): the heap must stop above it */
-    uint32_t floor1 = arena_base + 0x01000000u;
-    if (!on_arena2 && (heap_top_dyn <= floor1 || heap_top_dyn - floor1 < aligned + align + 0x10000u)) {
-        if (arena2_size <= aligned + align + 0x20000u) w32_fatal("guest heap exhausted (%u bytes requested, %u MB arena)", n, (unsigned)(arena_size >> 20));
-        w32_log("heap: first region full, going on in the second");
-        on_arena2 = 1; heap_used_before = heap_start_dyn - heap_top_dyn;
-        heap_top_dyn = heap_start_dyn = arena2_base + arena2_size - 0x1000; heap_logged_mb = 0;
+    while (heap_top_dyn <= cur_floor || heap_top_dyn - cur_floor < aligned + align + 0x10000u) {
+        if (cur_more + 1 >= n_more) w32_fatal("guest heap exhausted (%u bytes requested, %u MB used in %d regions)", n, (heap_used_before + heap_start_dyn - heap_top_dyn) >> 20, n_more + 1);
+        heap_used_before += heap_start_dyn - heap_top_dyn; cur_more++;
+        w32_log("heap: region %d full, going on in the next one", cur_more + 1);
+        cur_floor = more[cur_more].lo;
+        heap_top_dyn = heap_start_dyn = more[cur_more].lo + more[cur_more].size - 0x1000; heap_logged_mb = 0;
         base = (heap_top_dyn - aligned) & ~(align - 1);
-    } else if (on_arena2 && heap_top_dyn - arena2_base < aligned + align + 0x10000u)
-        w32_fatal("guest heap exhausted in both regions (%u bytes requested)", n);
+    }
     uint32_t pbase = base & ~0xFFFu, pend = (base + aligned + 0xFFFu) & ~0xFFFu;
     if (mprotect((void *)(uintptr_t)pbase, pend - pbase, PROT_READ | PROT_WRITE) != 0)
         w32_fatal("heap mprotect at %#x failed (%s)", base, strerror(errno));
@@ -335,8 +393,10 @@ static void map_one(const w32_image *im) {
     char path[1024];
     snprintf(path, sizeof path, "%s/%s", gamedir, im->file);
     int fd = open(path, O_RDONLY);
-    static const char *const sub[] = {"bin", "bin32", "system"};
-    for (int i = 0; fd < 0 && i < 3; i++) { snprintf(path, sizeof path, "%s/%s/%s", gamedir, sub[i], im->file); fd = open(path, O_RDONLY); }
+    if (fd < 0) {
+        snprintf(path, sizeof path, "%s/bin32/%s", gamedir, im->file);
+        fd = open(path, O_RDONLY);
+    }
     if (fd < 0) w32_fatal("open %s: %s", path, strerror(errno));
     uint8_t *img = (uint8_t *)(uintptr_t)base;
     long total = 0;
@@ -562,6 +622,7 @@ int w32_run(const char *gamedir_in, int watchdog_seconds) {
         if (i == 1) w32_attach_deps(0);
     }
     if (watchdog_seconds > 0) alarm(watchdog_seconds);
+    { void w32_cgtest(void); w32_cgtest(); }
     int32_t r = f_entry();
     if (watchdog_seconds > 0) alarm(0);
     w32_log("entry returned %d", r);

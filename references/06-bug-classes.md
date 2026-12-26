@@ -203,6 +203,8 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W62: Settings ignored without a message
 - W63: Vertical field of view from height/width
 - W64: The heap grew into the guest stack
+- W65: The free low addresses changed with the Android version
+- W66: Menus, loading screens and movies stretched on a wide phone
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source

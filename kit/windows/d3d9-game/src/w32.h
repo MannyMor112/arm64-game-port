@@ -61,6 +61,9 @@ void w32_thread_setup(void);
 uint32_t w32_estack_init(uint32_t bytes);
 uint32_t w32_galloc(uint32_t n);      /* freeable guest memory, contents undefined */
 int w32_gfree(uint32_t a);
+uint32_t w32_res_alloc(uint32_t n);   /* zeroed storage of a Direct3D resource, above 2 GiB when there is room */
+void w32_res_free(uint32_t a);
+unsigned w32_res_mb(void);
 uint32_t w32_gsize(uint32_t a);       /* ~0 if not a live block */
 void w32_heap_stats(unsigned *live_mb, unsigned *arena_mb);
 int32_t w32_call_guest(int32_t vma, int32_t a, int32_t b);
