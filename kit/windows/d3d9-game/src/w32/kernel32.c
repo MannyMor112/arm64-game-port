@@ -1,3 +1,4 @@
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <dirent.h>
 /* kernel32.c - the kernel32 surface the MSVC CRT and the engine's startup path need.
@@ -291,6 +292,14 @@ static int hfd(int32_t h) {   /* the host descriptor of an open file handle, or 
 int32_t SetEvent(int32_t h);
 int32_t ResetEvent(int32_t h);
 
+/* A port may answer the request for a file that does not exist with a text of its own (a loose script that wraps one in the game's archive). */
+__attribute__((weak)) const char *w32_missing_file(const char *path) { (void)path; return 0; }
+static int missing_fd(const char *path) {
+    const char *t = w32_missing_file(path); if (!t) return -1;
+    int fd = (int)syscall(SYS_memfd_create, "w32", 1u); size_t n = strlen(t);
+    if (fd < 0 || write(fd, t, n) != (ssize_t)n) { w32_log("missing_fd: %s", strerror(errno)); if (fd >= 0) close(fd); return -1; }
+    lseek(fd, 0, SEEK_SET); return fd;
+}
 int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,
                     int32_t tmpl) {
     (void)share; (void)sa; (void)tmpl;
@@ -311,6 +320,7 @@ int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int
     struct stat st;
     if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && !(flags & 0x02000000)) { last_error = 5; return -1; }
     int fd = open(path, fl, 0644);
+    if (fd < 0 && errno == ENOENT && fl == O_RDONLY) { fd = missing_fd(path); if (fd < 0) errno = ENOENT; }
     if (fd < 0) w32_log("CreateFileA(%s) failed: %s", path, strerror(errno));
     if (fd < 0) { last_error = errno == EEXIST ? 80 : errno == EACCES ? 5 : 2; return -1; }
     int h = w32_ht_add((void *)(intptr_t)fd, rd ? HF_READ : HF_WRITE);
@@ -357,7 +367,7 @@ static int32_t file_io(int32_t h, int32_t buf, int32_t n, int32_t got, int32_t o
 int32_t ReadFile(int32_t h, int32_t buf, int32_t n, int32_t got, int32_t ov) { return file_io(h, buf, n, got, ov, 0); }
 int32_t WriteFile(int32_t h, int32_t buf, int32_t n, int32_t done, int32_t ov) {
     int k = w32_ht_kind((uint32_t)h);
-    if (k != HF_READ && k != HF_WRITE) { if (done) *(uint32_t *)(uintptr_t)(uint32_t)done = (uint32_t)n; return 1; }  /* std handles */
+    if (k != HF_READ && k != HF_WRITE) { if (getenv("W32_CONSOLE")) write(2, (void *)(uintptr_t)(uint32_t)buf, (uint32_t)n); if (done) *(uint32_t *)(uintptr_t)(uint32_t)done = (uint32_t)n; return 1; }  /* std handles */
     return file_io(h, buf, n, done, ov, 1);
 }
 int32_t GetOverlappedResult(int32_t h, int32_t ov, int32_t got, int32_t wait) {
@@ -404,7 +414,19 @@ int32_t SetEndOfFile(int32_t h) {
     off_t cur = lseek(fd, 0, SEEK_CUR);
     return ftruncate(fd, cur) == 0;
 }
-int32_t SetFileTime(int32_t h, int32_t a, int32_t b, int32_t c) { (void)h; (void)a; (void)b; (void)c; return 1; }
+/* Real times: a program may stamp a file it derived with the time of its source and compare the two later. As a stub that says "done", this made
+ * the engine throw its shader cache away at every level load. */
+#include <sys/stat.h>
+static struct timespec ft_to_ts(int32_t p) {
+    struct timespec t = {0, UTIME_OMIT}; uint64_t v; if (!p) return t;
+    memcpy(&v, (const void *)(uintptr_t)(uint32_t)p, 8); if (v < 116444736000000000ull) return t;
+    v -= 116444736000000000ull; t.tv_sec = (time_t)(v / 10000000); t.tv_nsec = (long)(v % 10000000) * 100; return t;
+}
+int32_t SetFileTime(int32_t h, int32_t ct, int32_t at, int32_t wt) {
+    (void)ct; int fd = (int)(intptr_t)w32_ht_get((uint32_t)h);
+    struct timespec t[2] = {ft_to_ts(at), ft_to_ts(wt)};
+    return fd >= 0 && !futimens(fd, t);
+}
 int32_t FlushFileBuffers(int32_t h) { int fd = hfd(h); if (fd >= 0) fsync(fd); return 1; }
 int32_t CloseHandle(int32_t h) {
     int kind = w32_ht_kind((uint32_t)h);
@@ -526,8 +548,9 @@ int32_t GetProcAddress(int32_t hmod, int32_t name) {
     char b[256];
     if ((uint32_t)name < 0x10000u) snprintf(b, sizeof b, "#%d", (int)(uint32_t)name);
     else w32_a2u((uint32_t)name, b, sizeof b);
-    uint32_t r = w32_find_export_global(NULL, b);   /* search all lifted images */
-    if (!r) {
+    uint32_t r = 0; int own = 0;        /* a lifted module answers only for its own exports */
+    for (int i = 0; i < w32_image_count; i++) if (w32_images[i].base == (uint32_t)hmod) { own = 1; r = w32_find_export_global(w32_images[i].file, b); }
+    if (!r && !own) {
         const char *dll = module_name_for_base((uint32_t)hmod);
         r = w32_find_shim_addr(dll, b);
         if (!r && dll) r = w32_find_shim_addr(NULL, b);
@@ -685,7 +708,9 @@ int32_t CompareStringW(int32_t loc, int32_t flags, int32_t a, int32_t na, int32_
 static char cmdline_buf[2048];
 const char *w32_cmdline(void) {
     if (!cmdline_buf[0]) {
-        const char *e = getenv("FC3_ARGS");
+        const char *e = getenv("W32_CMDLINE");      /* the whole command line, for a lifted helper program */
+        if (e && *e) { snprintf(cmdline_buf, sizeof cmdline_buf, "%s", e); return cmdline_buf; }
+        e = getenv("FC3_ARGS");
         snprintf(cmdline_buf, sizeof cmdline_buf, "\"FarCry3.exe\"%s%s", (e && *e) ? " " : "", e ? e : "");
     }
     return cmdline_buf;
@@ -729,8 +754,22 @@ int32_t GetFullPathNameA(int32_t name, int32_t n, int32_t buf, int32_t filepart)
     if (in[0] && in[1] == ':') snprintf(b, sizeof b, "%s", in);
     else if (in[0] == '\\' || in[0] == '/') snprintf(b, sizeof b, "C:%s", in);
     else snprintf(b, sizeof b, "C:\\TMNT2\\%s", in);
+    {   /* collapse \\. and \\.. and doubled separators, as Windows does: pak lookups compare the result as text */
+        char o[1024]; size_t k = 2; memcpy(o, b, 2); const char *q = b + 2;
+        while (*q) {
+            while (*q == '\\' || *q == '/') q++;
+            size_t l = strcspn(q, "\\/");
+            if (!l) { if (q > b + 2 && k > 2 && !*q) o[k++] = '\\'; break; }
+            if (l == 1 && q[0] == '.') { q += l; continue; }
+            if (l == 2 && q[0] == '.' && q[1] == '.') { while (k > 2 && o[k - 1] != '\\') k--; if (k > 2) k--; q += l; continue; }
+            o[k++] = '\\'; memcpy(o + k, q, l); k += l; q += l;
+        }
+        if (k == 2) o[k++] = '\\';
+        o[k] = 0; strcpy(b, o);
+    }
     if ((int)strlen(b) + 1 > n) return (int32_t)strlen(b) + 1;
     memcpy((void *)(uintptr_t)buf, b, strlen(b) + 1);
+    if (filepart) { char *z = strrchr(b, '\\'); *(uint32_t *)(uintptr_t)(uint32_t)filepart = z && z[1] ? (uint32_t)buf + (uint32_t)(z + 1 - b) : 0; }
     return (int32_t)strlen(b);
 }
 
@@ -809,6 +848,7 @@ int32_t RaiseException(int32_t code, int32_t flags, int32_t nargs, int32_t args)
                 break;
             }
     }
+    if ((uint32_t)code == 0x406D1388u) return 0;    /* SetThreadName: the handler only resumes */
     (void)flags; (void)nargs; (void)args;
     return 0;
 }

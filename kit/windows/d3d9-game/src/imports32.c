@@ -1,3 +1,4 @@
+#include <pthread.h>
 /* imports32.c - import dispatch trampolines and the indirect-target resolver. */
 #include <stdint.h>
 #include <stdio.h>
@@ -49,6 +50,10 @@ int32_t w32_import_call(int idx) {
                 w32_imports_flat[idx].name ? w32_imports_flat[idx].name : "?", a[0], a[1], a[2], a[3], a[4]); }
     int32_t r = f(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
     eax = (uint32_t)r;
+    if ((uint32_t)r >> 16 == 0x8876u) {        /* a Direct3D error: name the call, a few times each */
+        static uint8_t cnt[8192]; int k = idx & 8191;
+        if (cnt[k] < 4) { cnt[k]++; w32_log("D3D error %#x from stub #%d (%s) args=%x,%x,%x,%x,%x,%x,%x ret=%x", (uint32_t)r, idx, w32_imports_flat[idx].name ? w32_imports_flat[idx].name : "?", a[0], a[1], a[2], a[3], a[4], a[5], a[6], *(uint32_t *)(uintptr_t)esp); }
+    }
     /* stdcall: the callee pops its own arguments; cdecl: caller pops (the lifted caller already does) */
     static int cdecl_mode = -1;
     if (cdecl_mode < 0) cdecl_mode = getenv("W32_CDECL") ? 1 : 0;
@@ -81,7 +86,23 @@ uint32_t w32_find_export_global(const char *dllfile, const char *name) {
 
 /* GetProcAddress on a shimmed system DLL: resolve a shim by (module, export name) to its guest stub address. */
 extern uint32_t w32_find_shim_export(const char *dll, const char *name);
-uint32_t w32_find_shim_addr(const char *dll, const char *name) { return w32_find_shim_export(dll, name); }
+/* A lookup compares names with some thousand rows, and a program may ask for the same export again and again (a C runtime that looks up
+ * its thread functions on every call): answers are remembered, misses too. */
+uint32_t w32_find_shim_addr(const char *dll, const char *name) {
+    static struct { char *key; uint32_t addr; } memo[2048];
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (!name) return 0;
+    char k[320]; int n = snprintf(k, sizeof k, "%s|%s", dll ? dll : "", name);
+    if (n < 0 || n >= (int)sizeof k) return w32_find_shim_export(dll, name);
+    uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h ^ (uint8_t)k[i]) * 16777619u;
+    pthread_mutex_lock(&mu);
+    uint32_t i = h & 2047, r; int free_slot = -1;
+    for (int t = 0; t < 16; t++, i = (i + 1) & 2047) { if (!memo[i].key) { free_slot = (int)i; break; } if (!strcmp(memo[i].key, k)) { r = memo[i].addr; pthread_mutex_unlock(&mu); return r; } }
+    r = w32_find_shim_export(dll, name);
+    if (free_slot >= 0 && (memo[free_slot].key = strdup(k))) memo[free_slot].addr = r;
+    pthread_mutex_unlock(&mu);
+    return r;
+}
 
 /* guest target -> callable i32()*: import stub, lifted function, or the address itself */
 int32_t w32_unlifted_entry(void);
@@ -125,6 +146,7 @@ void w32_guest_longjmp(uint32_t frame, uint32_t val) {
     edi = f[2];
     esi = f[3];
     esp = f[4] + 4;
+    { extern __thread volatile uint32_t __fs_base; if (__fs_base) *(uint32_t *)(uintptr_t)__fs_base = f[6]; }   /* SEH chain as it was at setjmp */
     uint32_t rv = val < 1 ? 1 : val;
     eax = rv;
     _longjmp(sl->env, (int)rv);

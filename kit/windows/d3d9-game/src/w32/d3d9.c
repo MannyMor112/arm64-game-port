@@ -266,7 +266,7 @@ int32_t d9_Release(int32_t o) {
     if (!o) return 0;
     Obj *h = counted((uint32_t)o);
     if (!h->refs) return 0;
-    if (--h->refs == 0 && h->kind >= K_TEX && h->kind <= K_IB) {
+    if (--h->refs == 0 && ((h->kind >= K_TEX && h->kind <= K_IB) || h->kind == K_QUERY)) {
         uint32_t self = h == obj_of((uint32_t)o) ? (uint32_t)o : obj_of((uint32_t)o)->owner_tex;
         if (n_dead == cap_dead) g_dead = realloc(g_dead, (size_t)(cap_dead = cap_dead ? cap_dead * 2 : 256) * 4);
         g_dead[n_dead++] = self;
@@ -274,6 +274,7 @@ int32_t d9_Release(int32_t o) {
     return (int32_t)h->refs;
 }
 static void gles_forget(Obj *h);
+static void occ_free(Obj *h); static void occ_issue(Obj *h, int begin); static uint32_t occ_result(Obj *h);
 static int is_bound(uint32_t o) {
     if (o == g_backbuffer || o == g_autods || o == g_cur_rt || o == g_cur_ds || o == S.indices) return 1;
     for (int i = 0; i < 16; i++) if (S.textures[i] == o || S.stream_buf[i] == o) return 1;
@@ -290,8 +291,8 @@ static void reap_dead(void) {
         if (bound) { g_dead[keep++] = o; continue; }
         if (h->kind == K_TEX || h->kind == K_CUBE || h->kind == K_VOL)
             for (uint32_t s = h->owner_tex, nx; s; s = nx) { nx = obj_of(s)->gl_flags; obj_of(s)->magic = 0; w32_gfree(s); }
-        gles_forget(h);
-        w32_gfree(h->data); h->magic = 0; w32_gfree(o);
+        if (h->kind == K_QUERY) occ_free(h); else gles_forget(h);
+        w32_res_free(h->data); h->magic = 0; w32_gfree(o);
     }
     n_dead = keep;
 }
@@ -329,11 +330,11 @@ int32_t d9_GetAdapterIdentifier(int32_t o, int32_t adapter, int32_t flags, int32
         uint8_t *p = (uint8_t *)(uintptr_t)out;
         memset(p, 0, 1100);
         strcpy((char *)p, "fc3-d3d9");
-        strcpy((char *)p + 512, "w32 GLES display");
+        strcpy((char *)p + 512, "ATI Radeon X800 Pro");
         strcpy((char *)p + 1024, "display0");
         *(uint32_t *)(uintptr_t)(out + 0x420) = 0x00040000u;
         *(uint32_t *)(uintptr_t)(out + 0x428) = 0x1002;
-        *(uint32_t *)(uintptr_t)(out + 0x42C) = 0x3F;
+        *(uint32_t *)(uintptr_t)(out + 0x42C) = 0x4A49;     /* Radeon X800 Pro: games of 2004-2006 pick shader model 2.x for it */
     }
     return 0;
 }
@@ -368,7 +369,7 @@ int32_t d9_CheckDeviceType(int32_t o, int32_t adapter, int32_t devtype, int32_t 
 static int d3d_depth_fmt(uint32_t f) { return f == 75 || f == 77 || f == 80 || f == 71 || f == 82 || f == 83; }
 static int tex_fmt_ok(uint32_t f) {
     switch (f) {
-    case 21: case 22: case 23: case 24: case 25: case 26: case 28: case 30: case 32: case 50: case 51:
+    case 21: case 22: case 23: case 24: case 25: case 26: case 28: case 30: case 32: case 50: case 51: case 60: case 63:
     case 0x31545844u: case 0x32545844u: case 0x33545844u: case 0x34545844u: case 0x35545844u: case 0x32595559u: return 1;
     default: return 0;
     }
@@ -428,7 +429,7 @@ int32_t d9_CreateDevice(int32_t o, int32_t adapter, int32_t type, int32_t hwnd, 
     Obj *bb = obj_of(g_backbuffer);
     bb->w = bw; bb->h = bh; bb->depth = 1; bb->fmt = bfmt; bb->levels = 1;
     bb->size = fmt_level_size(bfmt, bw, bh, 1);
-    bb->data = w32_galloc(bb->size ? bb->size : 4);
+    bb->data = w32_res_alloc(bb->size ? bb->size : 4);
     bb->device = g_device;
     g_swapchain = mk_object(vt_swap, 10, K_SWAP);
     obj_of(g_swapchain)->device = g_device;
@@ -482,7 +483,7 @@ int32_t d9d_Reset(int32_t o, int32_t params) {
     w32_log("D3D9 Reset -> %dx%d", cur_w, cur_h);
     if (params) g_back_fmt = ((const uint32_t *)(uintptr_t)params)[2];
     if (g_backbuffer) { Obj *bb = obj_of(g_backbuffer); bb->w = (uint32_t)cur_w; bb->h = (uint32_t)cur_h;
-        bb->fmt = g_back_fmt; bb->size = fmt_level_size(g_back_fmt, bb->w, bb->h, 1); w32_gfree(bb->data); bb->data = w32_galloc(bb->size); }
+        bb->fmt = g_back_fmt; bb->size = fmt_level_size(g_back_fmt, bb->w, bb->h, 1); w32_res_free(bb->data); bb->data = w32_res_alloc(bb->size); }
     if (g_autods) { Obj *ds = obj_of(g_autods); ds->w = (uint32_t)cur_w; ds->h = (uint32_t)cur_h; }
     if (params && !((const uint32_t *)(uintptr_t)params)[8]) w32_set_display(cur_w, cur_h);
     gles_resize(cur_w, cur_h);
@@ -511,7 +512,7 @@ int32_t d9d_Present(int32_t o, int32_t a, int32_t b, int32_t c, int32_t d) {
         }
     }
     reap_dead();
-    if (n_present % 1000 == 0) { unsigned a, b; w32_heap_stats(&a, &b); w32_log("MEM: %u MB live, %u MB of the arena used", a, b); }
+    if (n_present % 1000 == 0) { unsigned a, b; w32_heap_stats(&a, &b); w32_log("MEM: %u MB live, %u MB of the arena used, %u MB graphics copies", a, b, w32_res_mb()); }
     return 0;
 }
 static void ref_out(int32_t out, uint32_t obj) { if (out) set_u32((uint32_t)out, obj); if (obj) d9_AddRef((int32_t)obj); }
@@ -541,8 +542,7 @@ int32_t d9d_CreateTexture(int32_t o, int32_t w, int32_t h, int32_t levels, int32
     th->device = g_device; th->w = (uint32_t)w; th->h = (uint32_t)h; th->depth = 1;
     th->levels = (uint32_t)levels; th->fmt = (uint32_t)fmt; th->usage = (uint32_t)usage; th->pool = (uint32_t)pool;
     th->size = calc_chain_size(th->fmt, th->w, th->h, th->levels);
-    th->data = w32_galloc(th->size);
-    memset((void *)(uintptr_t)th->data, 0, th->size);
+    th->data = w32_res_alloc(th->size);
     set_u32((uint32_t)out, t);
     n_tex++;
     if (n_tex <= 8) w32_log("D3D9 CreateTexture %dx%d lv=%d fmt=%u usage=%#x pool=%u -> %#x",
@@ -558,8 +558,7 @@ int32_t d9d_CreateVolumeTexture(int32_t o, int32_t w, int32_t h, int32_t d, int3
     th->device = g_device; th->w = (uint32_t)w; th->h = (uint32_t)h; th->depth = (uint32_t)d;
     th->levels = (uint32_t)levels; th->fmt = (uint32_t)fmt; th->usage = (uint32_t)usage; th->pool = (uint32_t)pool;
     th->size = calc_volume_size(th->fmt, th->w, th->h, th->depth, th->levels);
-    th->data = w32_galloc(th->size);
-    memset((void *)(uintptr_t)th->data, 0, th->size);
+    th->data = w32_res_alloc(th->size);
     { static int n_vol; if (n_vol++ < 16)
         w32_log("D3D9 CreateVolumeTexture %ux%ux%u lv=%u fmt=%d usage=%#x pool=%d -> %#x pc=%#llx", w, h, d, levels, fmt, (unsigned)usage, pool, t, (unsigned long long)_asm_program_counter); }
     set_u32((uint32_t)out, t);
@@ -578,8 +577,7 @@ int32_t d9d_CreateCubeTexture(int32_t o, int32_t edge, int32_t levels, int32_t u
     uint32_t face = calc_chain_size(th->fmt, th->w, th->h, th->levels);
     th->size = face * 6;
     th->extra = face;
-    th->data = w32_galloc(th->size);
-    memset((void *)(uintptr_t)th->data, 0, th->size);
+    th->data = w32_res_alloc(th->size);
     set_u32((uint32_t)out, t);
     return 0;
 }
@@ -590,8 +588,7 @@ int32_t d9d_CreateVertexBuffer(int32_t o, int32_t len, int32_t usage, int32_t fv
     Obj *bh = obj_of(b);
     bh->device = g_device; bh->size = (uint32_t)len; bh->usage = (uint32_t)usage; bh->pool = (uint32_t)pool;
     bh->extra = (uint32_t)fvf; bh->levels = 1;
-    bh->data = w32_galloc(len ? (uint32_t)len : 4);
-    memset((void *)(uintptr_t)bh->data, 0, len ? (size_t)len : 4);
+    bh->data = w32_res_alloc(len ? (uint32_t)len : 4);
     set_u32((uint32_t)out, b);
     n_vb++;
     if (n_vb <= 4) w32_log("D3D9 CreateVertexBuffer len=%d usage=%#x fvf=%#x pool=%d -> %#x", len, (unsigned)usage, (unsigned)fvf, pool, b);
@@ -604,8 +601,7 @@ int32_t d9d_CreateIndexBuffer(int32_t o, int32_t len, int32_t usage, int32_t fmt
     Obj *bh = obj_of(b);
     bh->device = g_device; bh->size = (uint32_t)len; bh->usage = (uint32_t)usage; bh->pool = (uint32_t)pool;
     bh->fmt = (uint32_t)fmt; bh->levels = 1;
-    bh->data = w32_galloc(len ? (uint32_t)len : 4);
-    memset((void *)(uintptr_t)bh->data, 0, len ? (size_t)len : 4);
+    bh->data = w32_res_alloc(len ? (uint32_t)len : 4);
     set_u32((uint32_t)out, b);
     n_ib++;
     if (n_ib <= 4) w32_log("D3D9 CreateIndexBuffer len=%d fmt=%d -> %#x", len, fmt, b);
@@ -624,8 +620,7 @@ int32_t d9d_CreateRenderTarget(int32_t o, int32_t w, int32_t h, int32_t fmt, int
     (void)o;(void)ms;(void)msq;(void)lockable;(void)shared;
     if (!out) return (int32_t)0x8876086Cu;
     uint32_t size = fmt_level_size((uint32_t)fmt, (uint32_t)w, (uint32_t)h, 1);
-    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_galloc(size), size);
-    memset((void *)(uintptr_t)obj_of(s)->data, 0, size);
+    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_res_alloc(size), size);
     obj_of(s)->usage = 1;
     set_u32((uint32_t)out, s);
     w32_log("D3D9 CreateRenderTarget %dx%d fmt=%u -> %#x", w, h, (unsigned)fmt, s);
@@ -636,8 +631,7 @@ int32_t d9d_CreateDepthStencilSurface(int32_t o, int32_t w, int32_t h, int32_t f
     (void)o;(void)ms;(void)msq;(void)discard;(void)shared;
     if (!out) return (int32_t)0x8876086Cu;
     uint32_t size = fmt_level_size((uint32_t)fmt, (uint32_t)w, (uint32_t)h, 1);
-    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_galloc(size), size);
-    memset((void *)(uintptr_t)obj_of(s)->data, 0, size);
+    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_res_alloc(size), size);
     obj_of(s)->usage = 2;
     set_u32((uint32_t)out, s);
     w32_log("D3D9 CreateDepthStencilSurface %dx%d fmt=%u -> %#x", w, h, (unsigned)fmt, s);
@@ -694,8 +688,7 @@ int32_t d9d_CreateOffscreenPlainSurface(int32_t o, int32_t w, int32_t h, int32_t
     (void)o;(void)pool;(void)shared;
     if (!out) return (int32_t)0x8876086Cu;
     uint32_t size = fmt_level_size((uint32_t)fmt, (uint32_t)w, (uint32_t)h, 1);
-    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_galloc(size), size);
-    memset((void *)(uintptr_t)obj_of(s)->data, 0, size);
+    uint32_t s = mk_surface((uint32_t)w, (uint32_t)h, (uint32_t)fmt, 0, w32_res_alloc(size), size);
     set_u32((uint32_t)out, s);
     return 0;
 }
@@ -1041,6 +1034,7 @@ int32_t d9d_DrawRectPatch(int32_t o, int32_t h, int32_t segs, int32_t info) { (v
 int32_t d9d_DrawTriPatch(int32_t o, int32_t h, int32_t segs, int32_t info) { (void)o;(void)h;(void)segs;(void)info; return 0; }
 int32_t d9d_DeletePatch(int32_t o, int32_t h) { (void)o;(void)h; return 0; }
 int32_t d9d_CreateQuery(int32_t o, int32_t type, int32_t out) {
+    if (!out) return type == 8 || type == 9 ? 0 : (int32_t)0x8876086Au;   /* NULL asks whether the type is supported */
     (void)o; if (!out) return (int32_t)0x8876086Cu;
     uint32_t q = mk_object(vt_query, 8, K_QUERY);
     obj_of(q)->extra = (uint32_t)type;
@@ -1207,10 +1201,14 @@ int32_t d9_shd_GetFunction(int32_t o, int32_t data, int32_t size_out) {
 int32_t d9_query_GetDevice(int32_t o, int32_t out) { (void)o; if (out) set_u32((uint32_t)out, g_device); return 0; }
 int32_t d9_query_GetType(int32_t o) { return o ? (int32_t)obj_of((uint32_t)o)->extra : 0; }
 int32_t d9_query_GetDataSize(int32_t o) { (void)o; return 4; }
-int32_t d9_query_Issue(int32_t o, int32_t flags) { (void)o;(void)flags; return 0; }
+int32_t d9_query_Issue(int32_t o, int32_t flags) {
+    if (o && obj_of((uint32_t)o)->extra == 9) occ_issue(obj_of((uint32_t)o), flags & 2);    /* 2 begin, 1 end */
+    return 0;
+}
 int32_t d9_query_GetData(int32_t o, int32_t data, int32_t size, int32_t flags) {
     (void)o;(void)flags; if (data && size > 0) memset((void *)(uintptr_t)data, 0, (size_t)size);
     if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 8) set_u32((uint32_t)data, 1);   /* event queries are always done */
+    if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 9) set_u32((uint32_t)data, occ_result(obj_of((uint32_t)o)));
     return 0;
 }
 int32_t d9_decl_GetDeclaration(int32_t o, int32_t data, int32_t count_out) {
@@ -1242,8 +1240,7 @@ uint32_t w32_d3d9_new_tex(uint32_t w, uint32_t h, uint32_t levels, uint32_t usag
     th->device = g_device; th->w = w; th->h = h; th->depth = 1; th->levels = levels;
     th->fmt = fmt; th->usage = usage; th->pool = pool;
     th->size = calc_chain_size(fmt, w, h, levels);
-    th->data = w32_galloc(th->size ? th->size : 4);
-    memset((void *)(uintptr_t)th->data, 0, th->size ? th->size : 4);
+    th->data = w32_res_alloc(th->size ? th->size : 4);
     n_tex++;
     if (n_tex <= 8) w32_log("D3D9 new_tex %ux%u lv=%u fmt=%u -> %#x", w, h, levels, fmt, t);
     return t;
@@ -1255,8 +1252,7 @@ uint32_t w32_d3d9_new_cube(uint32_t edge, uint32_t levels, uint32_t usage, uint3
     th->fmt = fmt; th->usage = usage; th->pool = pool;
     uint32_t face = calc_chain_size(fmt, edge, edge, levels);
     th->size = face * 6; th->extra = face;
-    th->data = w32_galloc(th->size ? th->size : 4);
-    memset((void *)(uintptr_t)th->data, 0, th->size ? th->size : 4);
+    th->data = w32_res_alloc(th->size ? th->size : 4);
     n_tex++;
     return t;
 }
@@ -1266,8 +1262,7 @@ uint32_t w32_d3d9_new_vol(uint32_t w, uint32_t h, uint32_t d, uint32_t levels, u
     th->device = g_device; th->w = w; th->h = h; th->depth = d; th->levels = levels;
     th->fmt = fmt; th->usage = usage; th->pool = pool;
     th->size = calc_volume_size(fmt, w, h, d, levels);
-    th->data = w32_galloc(th->size ? th->size : 4);
-    memset((void *)(uintptr_t)th->data, 0, th->size ? th->size : 4);
+    th->data = w32_res_alloc(th->size ? th->size : 4);
     { static int n_vol2; if (n_vol2++ < 16)
         w32_log("D3D9 new_vol %ux%ux%u lv=%u fmt=%d usage=%#x -> %#x", w, h, d, levels, fmt, usage, t); }
     n_tex++;

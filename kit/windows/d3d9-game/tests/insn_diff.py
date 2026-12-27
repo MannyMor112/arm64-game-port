@@ -20,8 +20,8 @@ pe = pefile.PE(a.pe); mem = pe.get_memory_mapped_image(); lo, hi = int(a.lo, 16)
 SKIP = re.compile(r"^(j|loop|call|ret|iret|push|pop|int|in$|ins|out|hlt|cli|sti|l[defgs]s|lss|lgdt|lidt|sgdt|sidt|sldt|str|"
                   r"ljmp|lcall|arpl|bound|leave|enter|nop|wait|fwait|pause|rdtsc|cpuid|sys|wrmsr|rdmsr|lock|prefetch|[lsm]fence|clflush|"
                   r"fn?init|fldcw|fn?stcw|fn?save|frstor|fldenv|fn?stenv|fxsave|fxrstor|fn?clex|emms|femms|ud|invd|wbinvd|lar|lsl|"
-                  r"ver|clts|smsw|lmsw|salc|xlat|aa|da|into|ldmxcsr|stmxcsr|mov[sn]t|maskmov|rcp|rsqrt|pf|pi2|pswapd|lldt|ltr|\.byte|"
-                  r"fnop|ffree|f(de|in)cstp|cmpxchg8b|rsm|v|xgetbv|getsec|cl[dic]|st[dic]$|xabort|endbr)")
+                  r"ver|clts|smsw|lmsw|salc|xlat|aa|da|into|ldmxcsr|stmxcsr|movst|maskmov|rcp|rsqrt|pf|pi2|pswapd|lldt|ltr|\.byte|"
+                  r"fnop|ffree|f(de|in)cstp|cmpxchg8b|rsm|v|xgetbv|getsec|cl[dic]|st[dic]$|xabort|endbr|bnd)")
 SIZES = {1: "byte", 2: "word", 4: "dword", 8: "qword", 10: "tbyte", 16: "xmmword"}
 R = {4: ["eax", "edx", "ebx"], 2: ["ax", "dx", "bx"], 1: ["al", "dl", "bl"]}
 forms = {}
@@ -70,6 +70,7 @@ def body(m, t, raw):
     if xm: p += [f"movups xmm{j}, xmmword ptr [{BASE+0x70+16*j:#x}]" for j in (1, 2)]
     p += [f"push dword ptr [{BASE+0x20:#x}]", "popfd"]
     p += [f"mov {r}, dword ptr [{BASE+4*j:#x}]" for j, r in enumerate(["eax", "ebx", "ecx", "edx", "esi", "edi"])]
+    if (bs := re.match(r"bt[src]? dword ptr \[.*\], (e\w\w)$", t)): p += [f"and {bs[1]}, 0xff"]    # a bit offset beyond the dword, but inside the buffer
     p += [t]
     p += [f"mov dword ptr [{OUTS+4*j:#x}], {r}" for j, r in enumerate(["eax", "ebx", "ecx", "edx", "esi", "edi"])]
     p += ["pushfd", f"pop dword ptr [{OUTS+0x20:#x}]"]

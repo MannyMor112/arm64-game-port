@@ -1,5 +1,6 @@
 /* devctl.c - drive a running host build from a shell: W32_CTL=<dir> polls <dir>/cmd every 5 ms.
  * pad N MASK [X Y] sets pad N (buttons in hex, stick in percent); ptap N MASK presses it for 5 frames.
+ * mouse DX DY [DZ] | mdown B | mup B | click B (0 left, 1 right).
  * Lines: down DIK | up DIK | tap DIK | f N (wait N frames) | wait MS | shot NAME (writes <dir>/NAME.ppm). DIK in hex. */
 #include <pthread.h>
 #include <stdio.h>
@@ -14,6 +15,8 @@ volatile int w32_shot_req, w32_trace_req;    /* trace: log every draw of the nex
 volatile int w32_rec;               /* frames still to record */
 volatile unsigned w32_frames;      /* presents so far */
 #if 1  /* does nothing unless W32_CTL is set, so it can stay in the Android library */
+void w32_mouse_move(int dx, int dy, int dz); void w32_mouse_button(int b, int down);
+__attribute__((weak)) void w32_menu_cursor(float x, float y);   /* the port's own: places the game's menu cursor */
 static void frames(int n) { unsigned t = w32_frames + (unsigned)n; for (int i = 0; i < 20000 && (int)(t - w32_frames) > 0; i++) usleep(1000); }
 static void *ctl(void *arg) {
     const char *dir = arg;
@@ -37,6 +40,13 @@ static void *ctl(void *arg) {
                 p->buttons = m; p->axis[0] = x / 100.f; p->axis[1] = y / 100.f;
                 if (w[1] == 't') { frames(5); p->buttons = 0; frames(5); }
             }
+            else if (!strcmp(w, "mouse")) { int x = 0, y = 0, z = 0; sscanf(line, "%*s %d %d %d", &x, &y, &z); w32_mouse_move(x, y, z); frames(2); }
+            else if (!strcmp(w, "mdown") || !strcmp(w, "mup")) { w32_mouse_button(atoi(a), w[1] == 'd'); frames(2); }
+            else if (!strcmp(w, "click")) { w32_mouse_button(atoi(a), 1); frames(4); w32_mouse_button(atoi(a), 0); frames(4); }
+            else if (!strcmp(w, "touch")) {   /* touch X Y (0..1000): cursor there, a frame later the click, as TouchView does */
+                float x = 0, y = 0; sscanf(line, "%*s %f %f", &x, &y);
+                if (w32_menu_cursor) { w32_menu_cursor(x / 1000, y / 1000); frames(4); w32_mouse_button(0, 1); frames(4); w32_mouse_button(0, 0); frames(4); }
+            }
             else if (!strcmp(w, "trace")) { w32_trace_req = 1; for (int i = 0; i < 1000 && w32_trace_req; i++) usleep(5000); }
             else if (!strcmp(w, "f")) frames(atoi(a));
             else if (!strcmp(w, "wait")) usleep(atoi(a) * 1000);
@@ -51,6 +61,7 @@ static void *ctl(void *arg) {
                 w32_shot_req = 1;
                 for (int i = 0; i < 1000 && w32_shot_req; i++) usleep(5000);
             }
+            else if (w[0]) w32_log("devctl: unknown command '%s'", w);      /* a silent typo looks like a negative result (T40) */
         }
         if (f) fclose(f);
         unlink(q);

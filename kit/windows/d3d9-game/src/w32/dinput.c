@@ -214,6 +214,20 @@ static void hb_apply_key_script(uint8_t *keys, uint32_t cb, uint64_t now) {
     }
 }
 
+/* ---- mouse: relative movement collected by w32_mouse_move until the game reads it; buttons are levels ---- */
+static int m_dx, m_dy, m_dz; static unsigned m_btn;
+void w32_mouse_move(int dx, int dy, int dz) {
+    __atomic_add_fetch(&m_dx, dx, __ATOMIC_RELAXED); __atomic_add_fetch(&m_dy, dy, __ATOMIC_RELAXED); __atomic_add_fetch(&m_dz, dz, __ATOMIC_RELAXED);
+}
+void w32_mouse_button(int b, int down) {
+    if (down) __atomic_or_fetch(&m_btn, 1u << (b & 7), __ATOMIC_RELAXED); else __atomic_and_fetch(&m_btn, ~(1u << (b & 7)), __ATOMIC_RELAXED);
+}
+static void mouse_state(uint8_t *st, uint32_t cb) {     /* DIMOUSESTATE (16 bytes) or DIMOUSESTATE2 (20) */
+    int32_t v[3] = {__atomic_exchange_n(&m_dx, 0, __ATOMIC_RELAXED), __atomic_exchange_n(&m_dy, 0, __ATOMIC_RELAXED), __atomic_exchange_n(&m_dz, 0, __ATOMIC_RELAXED)};
+    if (cb >= 12) memcpy(st, v, 12);
+    for (uint32_t b = 0; b < 8 && 12 + b < cb; b++) st[12 + b] = m_btn >> b & 1 ? 0x80 : 0;
+}
+
 int32_t did_GetDeviceState(int32_t o, int32_t cb, int32_t data) {
     static uint32_t calls;
     static int trace_left = -1;
@@ -221,6 +235,7 @@ int32_t did_GetDeviceState(int32_t o, int32_t cb, int32_t data) {
     int kind = o ? (int)*(uint32_t *)(uintptr_t)(o + 8) : 0;
     if (data && cb > 0) memset((void *)(uintptr_t)data, 0, (size_t)cb);
     if (kind >= 3 && data && cb > 0) pad_state(kind - 3, (uint32_t)data, (uint32_t)cb);
+    if (kind == 2 && data && cb > 0) mouse_state((uint8_t *)(uintptr_t)data, (uint32_t)cb);
     if (kind == 1 && data && cb > 0) {
         uint8_t *k = (uint8_t *)(uintptr_t)data;
         hb_apply_key_script(k, (uint32_t)cb, hb_now_ms());
@@ -234,9 +249,25 @@ int32_t did_GetDeviceState(int32_t o, int32_t cb, int32_t data) {
     }
     return 0;
 }
+/* buffered input: the difference to the last state read this way, as DIDEVICEOBJECTDATA records. A call with
+ * DIGDD_PEEK or a full buffer keeps what was not returned (levels are compared again, movement is put back). */
 int32_t did_GetDeviceData(int32_t o, int32_t cb, int32_t data, int32_t inout, int32_t flags) {
-    (void)o;(void)cb;(void)data;(void)flags;
-    if (inout) *(uint32_t *)(uintptr_t)inout = 0;
+    static uint8_t last_key[256]; static unsigned last_btn; static uint32_t seq;
+    int kind = o ? (int)P32(o + 8) : 0; uint32_t cap = inout ? P32(inout) : 0, n = 0, t = (uint32_t)hb_now_ms();
+    int peek = flags & 1;
+#define EV(ofs, val) do { if (data) { uint32_t r = (uint32_t)data + n * (uint32_t)cb; memset((void *)(uintptr_t)r, 0, (size_t)cb); \
+        P32(r) = (uint32_t)(ofs); P32(r + 4) = (uint32_t)(val); P32(r + 8) = t; P32(r + 12) = peek ? seq + n : seq++; } n++; } while (0)
+    if (kind == 2) {
+        int *ax[3] = {&m_dx, &m_dy, &m_dz};
+        for (int i = 0; i < 3 && n < cap; i++) { int v = peek ? *ax[i] : __atomic_exchange_n(ax[i], 0, __ATOMIC_RELAXED); if (v) EV(4 * i, v); }
+        unsigned now = m_btn, d = now ^ last_btn;
+        for (int b = 0; b < 8 && n < cap; b++) if (d >> b & 1) { EV(12 + b, now >> b & 1 ? 0x80 : 0); if (!peek) last_btn ^= 1u << b; }
+    } else if (kind == 1) {
+        uint8_t k[256] = {0}; hb_apply_key_script(k, 256, hb_now_ms());
+        for (int i = 0; i < 256 && n < cap; i++) if ((k[i] ^ last_key[i]) & 0x80) { EV(i, k[i] & 0x80); if (!peek) last_key[i] = k[i]; }
+    }
+#undef EV
+    if (inout) P32(inout) = n;
     return 0;
 }
 int32_t did_SetDataFormat(int32_t o, int32_t df) { (void)o;(void)df; return 0; }

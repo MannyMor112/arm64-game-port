@@ -200,7 +200,7 @@ static int gles_init(int w, int h) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) { w32_log("GLES: SDL_Init failed: %s", SDL_GetError()); return 0; }
-    g_sdl_window = SDL_CreateWindow("TMNT2", 0, 0, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
+    g_sdl_window = SDL_CreateWindow("game", 0, 0, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
     if (!g_sdl_window) { w32_log("GLES: SDL_CreateWindow failed: %s", SDL_GetError()); return 0; }
     g_sdl_ctx = SDL_GL_CreateContext(g_sdl_window);
     if (!g_sdl_ctx) { w32_log("GLES: SDL_GL_CreateContext failed: %s", SDL_GetError()); return 0; }
@@ -322,6 +322,13 @@ static int gles_upload(Obj *t, int face, unsigned level) {
                         t->fmt == 0x33545844u || t->fmt == 0x32545844u ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         glCompressedTexImage2D(target, (GLint)level, format, (GLsizei)w, (GLsizei)h, 0,
                                (GLsizei)(((w + 3) / 4) * ((h + 3) / 4) * (uint32_t)blocks), src);
+        return 1;
+    }
+    if (t->fmt == 60 || t->fmt == 63) {                                 /* V8U8, Q8W8V8U8: signed; missing blue reads as 1 */
+        GLenum ifmt = t->fmt == 60 ? GL_RG8_SNORM : GL_RGBA8_SNORM, fmt = t->fmt == 60 ? GL_RG : GL_RGBA, par = t->kind == K_CUBE ? GL_TEXTURE_CUBE_MAP : target;
+        if (is3d) glTexImage3D(target, (GLint)level, (GLint)ifmt, (GLsizei)w, (GLsizei)h, (GLsizei)d, 0, fmt, GL_BYTE, src);
+        else glTexImage2D(target, (GLint)level, (GLint)ifmt, (GLsizei)w, (GLsizei)h, 0, fmt, GL_BYTE, src);
+        if (t->fmt == 60) glTexParameteri(par, GL_TEXTURE_SWIZZLE_B, GL_ONE);
         return 1;
     }
     uint8_t *out = gles_scratch((size_t)npix * 4);
@@ -752,10 +759,35 @@ static float state_float(unsigned index) {
     memcpy(&f, &v, 4);
     return f;
 }
+/* Pictures without a 3D world (menus, loading screens, movies) are 4:3 art that the game stretches over the whole target. On a wider
+ * screen they are shown in their own shape with black sides (only when the port asks for it). A frame counts as "world" when enough draws wrote depth to the back buffer. */
+static unsigned world_draws; volatile int w32_flat;
+__attribute__((weak)) int w32_flat_43;      /* a port whose menus are not widened defines it as 1 */
+typedef struct { float x, y, w, h, clip0, clip1; } W32FlatView;    /* viewport and horizontal cut, 0..1 of the screen */
+int w32_flat_views(const float r[4], int textured, W32FlatView *v, float aspect) __attribute__((weak));
+int w32_flat_frame(float aspect) __attribute__((weak));     /* end of a frame: may say at once that a menu is open */
+int w32_skip_present(void) __attribute__((weak));           /* a port says yes for loading screens that are redrawn for every file: each shown frame waits for the display */
+float w32_flat_width(void) { float r = cur_w ? cur_h * (4 / 3.f) / cur_w : 1; return w32_flat && r < 1 ? r : 1; }     /* part of the picture's width in use */
+/* a 3D view inside a flat picture (character preview in a menu) moves and grows with the widgets around it and keeps its shape */
+static int flat_view(int q[4]) {                            /* q: x, y, w, h in pixels, in and out; relative to the same rectangle as the viewport */
+    if (!w32_flat || !w32_flat_views || (gl.target_surf && gl.target_surf != g_backbuffer) || (int)g_viewport[2] * 10 >= cur_w * 9 || cur_w * 3 <= cur_h * 4) return 0;
+    float a = (float)g_viewport[0] / cur_w, w = (float)g_viewport[2] / cur_w, c = a + w / 2, r[4] = {a, (float)g_viewport[1] / cur_h, a + w, (float)(g_viewport[1] + g_viewport[3]) / cur_h};
+    W32FlatView v[8]; if (w32_flat_views(r, 0, v, (float)cur_w / cur_h) < 1) return 0;
+    float z = v[0].h, x0 = (v[0].x + c * v[0].w) * cur_w - c * cur_w * z, y0 = v[0].y * cur_h;
+    q[0] = (int)lrintf(x0 + q[0] * z); q[1] = (int)lrintf(y0 + q[1] * z); q[2] = (int)lrintf(q[2] * z); q[3] = (int)lrintf(q[3] * z);
+    return 1;
+}
+static void flat_update(void) {
+    static int off = -1; if (off < 0) off = !w32_flat_43 || getenv("W32_STRETCH_MENUS");
+    static int run = 99; run = world_draws < 8 ? run + 1 : 0; world_draws = 0;
+    int hint = w32_flat_frame ? w32_flat_frame((float)cur_w / cur_h) : 0;
+    int f = !off && (run > 6 || (hint && run > 0));                                    /* a level start has a few empty frames in between */
+    if (f != w32_flat) { static int n; w32_flat = f; if (n++ < 40) w32_log("GLES: frame %u: %s", gl.present_count, f ? "flat picture, 4:3" : "3D world, full width"); }
+}
 static void gles_apply_state(void) {
     const uint32_t *s = g_render_states;
     const uint32_t *v = g_viewport;
-    glViewport((GLint)v[0], (GLint)v[1], (GLsizei)v[2], (GLsizei)v[3]);
+    int q[4] = {(int)v[0], (int)v[1], (int)v[2], (int)v[3]}; flat_view(q); glViewport(q[0], q[1], q[2], q[3]);
     float zmin, zmax;
     memcpy(&zmin, &v[4], 4); memcpy(&zmax, &v[5], 4);
     glDepthRangef(zmin, zmax);
@@ -792,7 +824,7 @@ static void gles_apply_state(void) {
         glEnable(GL_SCISSOR_TEST);
         int x0 = (int)g_scissor[0], y0 = (int)g_scissor[1];
         int w = (int)g_scissor[2] - x0, h = (int)g_scissor[3] - y0;
-        glScissor(x0, y0, w > 0 ? w : 0, h > 0 ? h : 0);
+        int c[4] = {x0, y0, w > 0 ? w : 0, h > 0 ? h : 0}; flat_view(c); glScissor(c[0], c[1], c[2], c[3]);
     } else glDisable(GL_SCISSOR_TEST);
     if (s[52]) {
         glEnable(GL_STENCIL_TEST);
@@ -947,7 +979,7 @@ static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t 
             if (x0 < r[0]) x0 = r[0]; if (y0 < r[1]) y0 = r[1]; if (x1 > r[2]) x1 = r[2]; if (y1 > r[3]) y1 = r[3];
         }
         if (x1 <= x0 || y1 <= y0) continue;
-        glScissor(x0, y0, x1 - x0, y1 - y0);
+        int q[4] = {x0, y0, x1 - x0, y1 - y0}; flat_view(q); glScissor(q[0], q[1], q[2], q[3]);
         glClear(mask);
     }
 }
@@ -1088,13 +1120,16 @@ static void gles_pace(void) {
     due.tv_nsec += period;
     if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
 }
+extern char w32_shot_path[600]; extern volatile int w32_shot_req;
 static void gles_present(void) {
     gles_make_current();
     gl.present_count++;
     { extern volatile int w32_trace_req; if (w32_trace_req == 1) { trace_wanted = (int)gl.present_count; w32_trace_req = 2; } else if (w32_trace_req) w32_trace_req = 0; }
+    flat_update();
     if (gl.present_count <= 1) w32_log("GLES: present #1 tid=%lu", gles_tid());
     if (!gl.active) return;
     static int64_t frame_start;
+    if (w32_skip_present && !w32_shot_req && w32_skip_present()) { frame_start = 0; return; }
 #ifdef __ANDROID__
     if (g_sdl_window) {
         int dw = cur_w, dh = cur_h;
@@ -1106,6 +1141,7 @@ static void gles_present(void) {
             /* row 0 of our target is the top line, row 0 of the window is the bottom one; keep the aspect ratio */
             int vw = dw, vh = dw * cur_h / cur_w;
             if (vh > dh) { vh = dh; vw = dh * cur_w / cur_h; }
+            if (!w32_flat_views) vw = (int)(vw * w32_flat_width() + .5f);
             int x0 = (dw - vw) / 2, y0 = (dh - vh) / 2;
             glColorMask(1, 1, 1, 1);
             glClearColor(0, 0, 0, 1);
@@ -1143,7 +1179,6 @@ static void gles_present(void) {
             }
         }
     }
-    extern char w32_shot_path[600]; extern volatile int w32_shot_req;
     int do_dump = w32_shot_req;
     for (int i = 0; i < gl.ndump; i++) if ((int)gl.present_count == gl.dump_list[i]) do_dump = 1;
     if (gl.present_count <= 3 || (gl.present_count % 3000) == 0 || do_dump)

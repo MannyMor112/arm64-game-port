@@ -68,6 +68,7 @@ typedef struct {
     unsigned colorouts; /* highest PS output color register + 1 */
     unsigned depth;     /* nesting level for indentation */
     bool failed;
+    char pad[8][340];       /* rows of texm3x2pad / texm3x3pad */
 } Ctx;
 
 static bool fail(Ctx *c, const char *format, ...) {
@@ -319,7 +320,7 @@ static bool store(Ctx *c, Text *t, uint32_t dst, const char *value) {
     case T_ADDR:
         if (!c->pixel) {
             indent(c, t);
-            put(t, "a0%s = ivec4(floor((%s) + 0.5))%s;\n", mask, v, mask);
+            put(t, "a0%s = ivec4(floor((%s) + %s))%s;\n", mask, v, c->sm1 ? "0.002" : "0.5", mask);      /* vs_1_1 mov rounds down (a hair of slack for index * 255), vs_2 mova to the nearest */
             return true;
         }
         if (n >= 8) return fail(c, "texture t%u", n);
@@ -412,7 +413,7 @@ static bool emit_body(Ctx *c, Text *t) {
         default:
             break;
         }
-        char s[4][320], value[1100];
+        char s[4][320], value[1300];
         uint32_t dst = 0;
         /* Flow control has no destination. */
         switch (op) {
@@ -546,8 +547,59 @@ static bool emit_body(Ctx *c, Text *t) {
             if (!store(c, t, dst, value)) return false;
             continue;
         }
-        if (op >= OP_TEXBEM && op <= OP_TEXDEPTH && op != OP_CND && op != OP_DEF && op != OP_EXPP && op != OP_LOGP)
-            return fail(c, "ps_1_x texture opcode %u", op);
+        if (op == OP_BEM) {                                             /* ps_1_4: s0.rg bent by s1.rg with the matrix of the target's stage */
+            if (!source(c, &p, end, s[0], sizeof(s[0])) || !source(c, &p, end, s[1], sizeof(s[1]))) return false;
+            snprintf(value, sizeof(value), "vec4((%s).xy + bemM[%u].xy * (%s).x + bemM[%u].zw * (%s).y, 0.0, 0.0)", s[0], reg_num(dst) & 7, s[1], reg_num(dst) & 7, s[1]);
+            if (!store(c, t, dst, value)) return false;
+            continue;
+        }
+        if (op >= OP_TEXBEM && op <= OP_TEXDEPTH && op != OP_CND && op != OP_DEF && op != OP_EXPP && op != OP_LOGP) {
+            /* ps_1_1..1_3 dependent reads: the coordinate set and the sampler are those of the target register */
+            unsigned n = reg_num(dst); char coord[1000];
+            if (!c->pixel || !c->sm1 || c->minor >= 4 || n >= 8) return fail(c, "texture opcode %u", op);
+            if (!source(c, &p, end, s[0], sizeof(s[0]))) return false;
+            uint32_t full = (dst & ~0x0ff00000u) | 0xf0000u;
+            switch (op) {
+            case OP_TEXBEM: case OP_TEXBEML: {
+                bool proj = c->key && ((c->key->projected >> n) & 1);
+                char q[24] = ""; if (proj) snprintf(q, sizeof(q), " / vT%u.w", n);
+                snprintf(coord, sizeof(coord), "vec4(vT%u.xy%s + bemM[%u].xy * (%s).x + bemM[%u].zw * (%s).y, 0.0, 1.0)", n, q, n, s[0], n, s[0]);
+                break;
+            }
+            case OP_TEXREG2AR: snprintf(coord, sizeof(coord), "(%s).wxxx", s[0]); break;
+            case OP_TEXREG2GB: snprintf(coord, sizeof(coord), "(%s).yzzz", s[0]); break;
+            case OP_TEXREG2RGB: snprintf(coord, sizeof(coord), "(%s).xyzz", s[0]); break;
+            case OP_TEXDP3TEX: snprintf(coord, sizeof(coord), "vec4(dot(vT%u.xyz, (%s).xyz), 0.0, 0.0, 1.0)", n, s[0]); break;
+            case OP_TEXDP3:
+                snprintf(value, sizeof(value), "vec4(dot(vT%u.xyz, (%s).xyz))", n, s[0]);
+                if (!store(c, t, full, value)) return false;
+                continue;
+            case OP_TEXM3x2PAD: case OP_TEXM3x3PAD:                     /* one row; the last instruction of the group reads it */
+                snprintf(c->pad[n], sizeof(c->pad[n]), "dot(vT%u.xyz, (%s).xyz)", n, s[0]);
+                continue;
+            case OP_TEXM3x2TEX:
+                if (n < 1 || !c->pad[n - 1][0]) return fail(c, "texm3x2tex without its first row");
+                snprintf(coord, sizeof(coord), "vec4(%s, dot(vT%u.xyz, (%s).xyz), 0.0, 1.0)", c->pad[n - 1], n, s[0]);
+                break;
+            case OP_TEXM3x3TEX: case OP_TEXM3x3: case OP_TEXM3x3SPEC: case OP_TEXM3x3VSPEC: {
+                if (n < 2 || !c->pad[n - 1][0] || !c->pad[n - 2][0]) return fail(c, "texm3x3 without its first rows");
+                char v[640]; snprintf(v, sizeof(v), "vec3(%s, %s, dot(vT%u.xyz, (%s).xyz))", c->pad[n - 2], c->pad[n - 1], n, s[0]);
+                if (op == OP_TEXM3x3) { snprintf(value, sizeof(value), "vec4(%s, 1.0)", v); if (!store(c, t, full, value)) return false; continue; }
+                if (op == OP_TEXM3x3TEX) snprintf(coord, sizeof(coord), "vec4(%s, 1.0)", v);
+                else {
+                    if (op == OP_TEXM3x3VSPEC) snprintf(s[1], sizeof(s[1]), "vec3(vT%u.w, vT%u.w, vT%u.w)", n - 2, n - 1, n);
+                    else if (!source(c, &p, end, s[1], sizeof(s[1]))) return false;
+                    snprintf(coord, sizeof(coord), "bemR(%s, (%s).xyz)", v, s[1]);
+                }
+                break;
+            }
+            default: return fail(c, "ps_1_x texture opcode %u", op);
+            }
+            if (!sample(c, n, coord, 0, NULL, value, sizeof(value))) return false;
+            if (op == OP_TEXBEML) { char v2[1100]; snprintf(v2, sizeof(v2), "%s * vec4(vec3((%s).z * bemL[%u].x + bemL[%u].y), 1.0)", value, s[0], n, n); snprintf(value, sizeof(value), "%s", v2); }
+            if (!store(c, t, full, value)) return false;
+            continue;
+        }
         /* Arithmetic: read sources. */
         unsigned count;
         switch (op) {
@@ -747,6 +799,8 @@ size_t d3d9_glsl(const uint32_t *code, size_t words, const D3dGlslKey *key,
         put(&t, "    ivec4 a0 = ivec4(0);\n    int aL = 0;\n");
     } else {
         put(&t, "uniform ivec4 ffMode;\nuniform vec4 ffParam, ffFog;\n");
+        if (c.sm1) put(&t, "uniform vec4 bemM[8];\nuniform vec2 bemL[8];\n"      /* bump matrix columns (00,01,10,11), luminance scale and offset */
+                           "vec4 bemR(vec3 n, vec3 e) { return vec4(2.0 * dot(n, e) / max(dot(n, n), 1e-9) * n - e, 1.0); }\n");
         for (unsigned n = 0; n < 16; ++n) {
             if (!((info->sampler_mask >> n) & 1)) continue;
             unsigned type = info->sampler_type[n];

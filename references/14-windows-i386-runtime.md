@@ -151,7 +151,7 @@ return address at `esp`, and a hook that does not call the original pops the ret
 3. the game's own 640x480 screen for sprites: x from -320k, width 640k, so units stay square and the 4:3 layout is centred;
 4. `Rt2dDeviceSetMetric`: the same screen for text. Without it letters are stretched;
 5. the caller of `Rt2dDeviceGetStep` that fits 2D animations to the screen (title, map, legends). Without it they are stretched, and shifted once 4 is done.
-Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars.
+Check title, menu, map, play, pause and a movie. Movies and painted backgrounds stay 4:3 with bars here; the owner of run 11 wanted them to fill the screen: W70.
 
 **Frame rate.** A game's own limiter plus the presenter's gives 48-57 fps although the CPU needs 9 ms (W39). Remove one. Do not ask the display for a
 fixed 60 Hz with `Surface.setFrameRate`: build 2 did, was slow on the phone, and build 3 runs without it (s14.9; cause not isolated).
@@ -174,3 +174,17 @@ zip uploaded, and `make_manifest.py` had to be run again on that zip because com
 **Order for the next port.** Start with this renderer, not with that of build 1 or 2. Put each phone-only change behind a switch the owner can reach (`W32_SAFE`,
 the "Renderer" button), and change one group per build when the phone is the only place to measure. Get a log of the good build too: without it the
 improvement has no number.
+
+## 14.10 Run 11 (Far Cry, 2004): one exe and 25 engine DLLs
+State: **device-run** on a Galaxy S23 (Android 17, app 0.2): 52-60 fps at 2344x1080 with power saving on, 14-18 ms CPU and 5-6 ms GPU per frame, until the heap ran out (W65). The fix (0.3) is executed under Android's linker with that phone's memory layout, not yet device-run. Scripts: `kit/windows/d3d9-game/multi-image/`.
+1. **Lift every DLL on its own** with a prefix per image, the CRT DLLs included (W55). Imports bind to lifted exports first; attach in dependency order.
+2. **Choose the load bases for the phone, not for Windows** (W57), before the first full compile: changing them later means lifting and compiling everything again.
+3. **Boot with the engine's null renderer first**, if it has one. It separates runtime faults from graphics faults.
+4. **Programs the game starts** become a second native program (W54). Android only allows starting files from the native library folder: name it `lib*.so`, set `extractNativeLibs`.
+5. **Use the engine's script console** as a debugger: positions, bindings, loading a level by name, giving ammunition. Many "lifter bugs" are answered there (W58).
+6. **Wide picture:** patch the camera ratio in every DLL that inlines the camera class (W63).
+7. **Before the first phone build:** build a folder with exactly the files of the download list plus what the app writes, start from that, and load every level under the Android linker (T40).
+8. **After the first phone log:** copy its `low memory in use` lines into `W32_FAKE_MAPS`. The layout belongs to the Android version, not to the phone model (W65).
+9. **Then make it fast to come back to.** Profile one level load and one frame on the host, apart from the software GL (`multi-image/frame_cpu.sh`). In run 11 five causes took a Training load from 137-151 s to 28 s on the host: missed export lookups (W72),
+   a loading screen that waited for the display (W73), a shader cache thrown away at every load (W74), translated zlib (W75) and shared condition flags (W78). Log the time of every load, so that a phone log answers the question. Keep the game in memory while the player is elsewhere (W76).
+   With a software GL a "precaching" step that renders the level takes most of a load; that share says nothing about a phone.

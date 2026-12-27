@@ -173,6 +173,13 @@ int32_t DirectSoundCreate(int32_t guid, int32_t out, int32_t outer) {
     Buf *d; P32(out) = mk_obj(&d, 1);
     return P32(out) ? 0 : (int32_t)0x8007000e;
 }
+/* one device: callback(guid = NULL, description, module, context) */
+int32_t DirectSoundEnumerateA(int32_t cb, int32_t ctx) {
+    static uint32_t name, mod;
+    if (!name) { name = w32_guest_alloc(64); mod = w32_guest_alloc(16); strcpy((char *)(uintptr_t)name, "Primary Sound Driver"); *(char *)(uintptr_t)mod = 0; }
+    if (cb) w32_call_guest4(cb, 0, (int32_t)name, (int32_t)mod, ctx);
+    return 0;
+}
 int32_t sndd_QueryInterface(int32_t self, int32_t iid, int32_t out) { (void)iid; if (out) P32(out) = (uint32_t)self; Buf *d = of(self); if (d) d->refs++; return 0; }
 int32_t sndd_AddRef(int32_t self) { Buf *d = of(self); return d ? ++d->refs : 1; }
 int32_t sndd_Release(int32_t self) { Buf *d = of(self); if (!d) return 0; int r = --d->refs; if (r <= 0) d->used = 0; return r > 0 ? r : 0; }
