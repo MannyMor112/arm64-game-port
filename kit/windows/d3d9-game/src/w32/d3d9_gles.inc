@@ -766,13 +766,16 @@ __attribute__((weak)) int w32_flat_43;      /* a port whose menus are not widene
 typedef struct { float x, y, w, h, clip0, clip1; } W32FlatView;    /* viewport and horizontal cut, 0..1 of the screen */
 int w32_flat_views(const float r[4], int textured, W32FlatView *v, float aspect) __attribute__((weak));
 int w32_flat_frame(float aspect) __attribute__((weak));     /* end of a frame: may say at once that a menu is open */
+int w32_skip_present(void) __attribute__((weak));           /* a port says yes for loading screens that are redrawn for every file: each shown frame waits for the display */
 float w32_flat_width(void) { float r = cur_w ? cur_h * (4 / 3.f) / cur_w : 1; return w32_flat && r < 1 ? r : 1; }     /* part of the picture's width in use */
-/* a 3D view inside a flat picture (character preview in a menu) moves with the widgets around it and keeps its shape */
-static int flat_shift(void) {
+/* a 3D view inside a flat picture (character preview in a menu) moves and grows with the widgets around it and keeps its shape */
+static int flat_view(int q[4]) {                            /* q: x, y, w, h in pixels, in and out; relative to the same rectangle as the viewport */
     if (!w32_flat || !w32_flat_views || (gl.target_surf && gl.target_surf != g_backbuffer) || (int)g_viewport[2] * 10 >= cur_w * 9 || cur_w * 3 <= cur_h * 4) return 0;
     float a = (float)g_viewport[0] / cur_w, w = (float)g_viewport[2] / cur_w, c = a + w / 2, r[4] = {a, (float)g_viewport[1] / cur_h, a + w, (float)(g_viewport[1] + g_viewport[3]) / cur_h};
-    W32FlatView v[8]; if (!w32_flat_views(r, 0, v, (float)cur_w / cur_h)) return 0;
-    return (int)lrintf((v[0].x + c * v[0].w - c) * cur_w);
+    W32FlatView v[8]; if (w32_flat_views(r, 0, v, (float)cur_w / cur_h) < 1) return 0;
+    float z = v[0].h, x0 = (v[0].x + c * v[0].w) * cur_w - c * cur_w * z, y0 = v[0].y * cur_h;
+    q[0] = (int)lrintf(x0 + q[0] * z); q[1] = (int)lrintf(y0 + q[1] * z); q[2] = (int)lrintf(q[2] * z); q[3] = (int)lrintf(q[3] * z);
+    return 1;
 }
 static void flat_update(void) {
     static int off = -1; if (off < 0) off = !w32_flat_43 || getenv("W32_STRETCH_MENUS");
@@ -784,7 +787,7 @@ static void flat_update(void) {
 static void gles_apply_state(void) {
     const uint32_t *s = g_render_states;
     const uint32_t *v = g_viewport;
-    int shift = flat_shift(); glViewport((GLint)v[0] + shift, (GLint)v[1], (GLsizei)v[2], (GLsizei)v[3]);
+    int q[4] = {(int)v[0], (int)v[1], (int)v[2], (int)v[3]}; flat_view(q); glViewport(q[0], q[1], q[2], q[3]);
     float zmin, zmax;
     memcpy(&zmin, &v[4], 4); memcpy(&zmax, &v[5], 4);
     glDepthRangef(zmin, zmax);
@@ -821,7 +824,7 @@ static void gles_apply_state(void) {
         glEnable(GL_SCISSOR_TEST);
         int x0 = (int)g_scissor[0], y0 = (int)g_scissor[1];
         int w = (int)g_scissor[2] - x0, h = (int)g_scissor[3] - y0;
-        glScissor(x0 + shift, y0, w > 0 ? w : 0, h > 0 ? h : 0);
+        int c[4] = {x0, y0, w > 0 ? w : 0, h > 0 ? h : 0}; flat_view(c); glScissor(c[0], c[1], c[2], c[3]);
     } else glDisable(GL_SCISSOR_TEST);
     if (s[52]) {
         glEnable(GL_STENCIL_TEST);
@@ -968,7 +971,7 @@ static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t 
     }
     if (flags & 2) { glDepthMask(GL_TRUE); glClearDepthf(z); mask |= GL_DEPTH_BUFFER_BIT; }
     if (flags & 4) { glStencilMask(0xff); glClearStencil((GLint)(stencil & 255)); mask |= GL_STENCIL_BUFFER_BIT; }
-    int shift = flat_shift(); glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_SCISSOR_TEST);
     for (uint32_t i = 0; i < (nrects ? nrects : 1); i++) {
         int x0 = vx0, y0 = vy0, x1 = vx1, y1 = vy1;
         if (nrects) {
@@ -976,7 +979,7 @@ static void gles_clear(uint32_t flags, uint32_t color, uint32_t zbits, uint32_t 
             if (x0 < r[0]) x0 = r[0]; if (y0 < r[1]) y0 = r[1]; if (x1 > r[2]) x1 = r[2]; if (y1 > r[3]) y1 = r[3];
         }
         if (x1 <= x0 || y1 <= y0) continue;
-        glScissor(x0 + shift, y0, x1 - x0, y1 - y0);
+        int q[4] = {x0, y0, x1 - x0, y1 - y0}; flat_view(q); glScissor(q[0], q[1], q[2], q[3]);
         glClear(mask);
     }
 }
@@ -1117,6 +1120,7 @@ static void gles_pace(void) {
     due.tv_nsec += period;
     if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
 }
+extern char w32_shot_path[600]; extern volatile int w32_shot_req;
 static void gles_present(void) {
     gles_make_current();
     gl.present_count++;
@@ -1125,6 +1129,7 @@ static void gles_present(void) {
     if (gl.present_count <= 1) w32_log("GLES: present #1 tid=%lu", gles_tid());
     if (!gl.active) return;
     static int64_t frame_start;
+    if (w32_skip_present && !w32_shot_req && w32_skip_present()) { frame_start = 0; return; }
 #ifdef __ANDROID__
     if (g_sdl_window) {
         int dw = cur_w, dh = cur_h;
@@ -1174,7 +1179,6 @@ static void gles_present(void) {
             }
         }
     }
-    extern char w32_shot_path[600]; extern volatile int w32_shot_req;
     int do_dump = w32_shot_req;
     for (int i = 0; i < gl.ndump; i++) if ((int)gl.present_count == gl.dump_list[i]) do_dump = 1;
     if (gl.present_count <= 3 || (gl.present_count % 3000) == 0 || do_dump)

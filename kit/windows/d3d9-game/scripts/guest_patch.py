@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """guest_patch.py PATCHES IR.ll... - small, named changes to lifted code, applied to the IR after the lift. Idempotent; only files that
 change are rewritten, so only their objects are rebuilt. Fails if a patch matches nothing. PATCHES has one patch per line:
-  hook RVA     the lifted function becomes f_exe_<rva>_orig; a C function f_exe_<rva> takes over for all callers
+  hook RVA     the lifted function becomes f_exe_<rva>_orig; a C function f_exe_<rva> (f_<id>_<rva> for ID+RVA) takes over for all callers
   nojump VA    the conditional jump at VA never jumps
   jump VA      the conditional jump at VA always jumps
   after VA FN  calls the C function void FN(void) after the instruction at VA; it sees and may change the register bank
@@ -25,7 +25,7 @@ for f in sys.argv[2:]:
             a = bases[i] + int(r, 16)
         else: a = int(p[1], 16)
         if kind == 'hook':
-            n = f'f_exe_{a:x}'
+            n = f"f_{i}_{int(r, 16):x}" if '+' in p[1] else f'f_exe_{a:x}'
             if f'@{n}_orig()' in s: hits[tuple(p)] += 1; continue
             d = f'define hidden i32 @{n}() {{'
             if d in s:

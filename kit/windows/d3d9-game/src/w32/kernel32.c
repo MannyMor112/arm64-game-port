@@ -414,7 +414,19 @@ int32_t SetEndOfFile(int32_t h) {
     off_t cur = lseek(fd, 0, SEEK_CUR);
     return ftruncate(fd, cur) == 0;
 }
-int32_t SetFileTime(int32_t h, int32_t a, int32_t b, int32_t c) { (void)h; (void)a; (void)b; (void)c; return 1; }
+/* Real times: a program may stamp a file it derived with the time of its source and compare the two later. As a stub that says "done", this made
+ * the engine throw its shader cache away at every level load. */
+#include <sys/stat.h>
+static struct timespec ft_to_ts(int32_t p) {
+    struct timespec t = {0, UTIME_OMIT}; uint64_t v; if (!p) return t;
+    memcpy(&v, (const void *)(uintptr_t)(uint32_t)p, 8); if (v < 116444736000000000ull) return t;
+    v -= 116444736000000000ull; t.tv_sec = (time_t)(v / 10000000); t.tv_nsec = (long)(v % 10000000) * 100; return t;
+}
+int32_t SetFileTime(int32_t h, int32_t ct, int32_t at, int32_t wt) {
+    (void)ct; int fd = (int)(intptr_t)w32_ht_get((uint32_t)h);
+    struct timespec t[2] = {ft_to_ts(at), ft_to_ts(wt)};
+    return fd >= 0 && !futimens(fd, t);
+}
 int32_t FlushFileBuffers(int32_t h) { int fd = hfd(h); if (fd >= 0) fsync(fd); return 1; }
 int32_t CloseHandle(int32_t h) {
     int kind = w32_ht_kind((uint32_t)h);

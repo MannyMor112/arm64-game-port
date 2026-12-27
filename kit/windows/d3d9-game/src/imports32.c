@@ -1,3 +1,4 @@
+#include <pthread.h>
 /* imports32.c - import dispatch trampolines and the indirect-target resolver. */
 #include <stdint.h>
 #include <stdio.h>
@@ -85,7 +86,23 @@ uint32_t w32_find_export_global(const char *dllfile, const char *name) {
 
 /* GetProcAddress on a shimmed system DLL: resolve a shim by (module, export name) to its guest stub address. */
 extern uint32_t w32_find_shim_export(const char *dll, const char *name);
-uint32_t w32_find_shim_addr(const char *dll, const char *name) { return w32_find_shim_export(dll, name); }
+/* A lookup compares names with some thousand rows, and a program may ask for the same export again and again (a C runtime that looks up
+ * its thread functions on every call): answers are remembered, misses too. */
+uint32_t w32_find_shim_addr(const char *dll, const char *name) {
+    static struct { char *key; uint32_t addr; } memo[2048];
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (!name) return 0;
+    char k[320]; int n = snprintf(k, sizeof k, "%s|%s", dll ? dll : "", name);
+    if (n < 0 || n >= (int)sizeof k) return w32_find_shim_export(dll, name);
+    uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h ^ (uint8_t)k[i]) * 16777619u;
+    pthread_mutex_lock(&mu);
+    uint32_t i = h & 2047, r; int free_slot = -1;
+    for (int t = 0; t < 16; t++, i = (i + 1) & 2047) { if (!memo[i].key) { free_slot = (int)i; break; } if (!strcmp(memo[i].key, k)) { r = memo[i].addr; pthread_mutex_unlock(&mu); return r; } }
+    r = w32_find_shim_export(dll, name);
+    if (free_slot >= 0 && (memo[free_slot].key = strdup(k))) memo[free_slot].addr = r;
+    pthread_mutex_unlock(&mu);
+    return r;
+}
 
 /* guest target -> callable i32()*: import stub, lifted function, or the address itself */
 int32_t w32_unlifted_entry(void);

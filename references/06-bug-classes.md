@@ -210,6 +210,13 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W69: `mov a0.x` in vs_1_1 rounds down, `mova` in vs_2_0 to the nearest
 - W70: Fill the screen with 4:3 menus without stretching
 - W71: "My saves are gone" after a restart
+- W72: A lookup that misses, asked 65,000 times
+- W73: The loading screen is part of the loading time
+- W74: A stubbed `SetFileTime` disables the game's cache
+- W75: Decompression as translated code
+- W76: A game this large does not survive in the background
+- W77: A PC menu fitted to the phone screen is still too small for a finger
+- W78: Shared condition flags cost a third of the frame
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source

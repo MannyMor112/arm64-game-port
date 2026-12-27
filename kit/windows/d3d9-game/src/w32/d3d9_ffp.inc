@@ -710,7 +710,7 @@ static void flat_emit(const VtxSource *src, int64_t first, uint32_t n, GLenum mo
     float r[4]; W32FlatView v[8]; int nv = 0;
     int whole = (!gl.target_surf || gl.target_surf == g_backbuffer) && !g_viewport[0] && !g_viewport[1] && (int)g_viewport[2] == cur_w && (int)g_viewport[3] == cur_h;
     if (w32_flat_views && w32_flat && whole && cur_w * 3 > cur_h * 4 && n <= 20000 && draw_rect(src, first, n, r)) nv = w32_flat_views(r, g_textures[0] != 0, v, (float)cur_w / cur_h);
-    if (!nv) { gles_emit(mode, count, it, ip); return; }
+    if (!nv) { gles_emit(mode, count, it, ip); return; }       /* below 0: not shown at all */
     int sc = g_render_states[174] != 0;
     for (int i = 0; i < nv; i++) {
         int x = (int)lrintf(v[i].x * cur_w), y = (int)lrintf(v[i].y * cur_h), w = (int)lrintf(v[i].w * cur_w), h = (int)lrintf(v[i].h * cur_h);

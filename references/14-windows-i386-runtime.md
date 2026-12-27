@@ -185,3 +185,6 @@ State: **device-run** on a Galaxy S23 (Android 17, app 0.2): 52-60 fps at 2344x1
 6. **Wide picture:** patch the camera ratio in every DLL that inlines the camera class (W63).
 7. **Before the first phone build:** build a folder with exactly the files of the download list plus what the app writes, start from that, and load every level under the Android linker (T40).
 8. **After the first phone log:** copy its `low memory in use` lines into `W32_FAKE_MAPS`. The layout belongs to the Android version, not to the phone model (W65).
+9. **Then make it fast to come back to.** Profile one level load and one frame on the host, apart from the software GL (`multi-image/frame_cpu.sh`). In run 11 five causes took a Training load from 137-151 s to 28 s on the host: missed export lookups (W72),
+   a loading screen that waited for the display (W73), a shader cache thrown away at every load (W74), translated zlib (W75) and shared condition flags (W78). Log the time of every load, so that a phone log answers the question. Keep the game in memory while the player is elsewhere (W76).
+   With a software GL a "precaching" step that renders the level takes most of a load; that share says nothing about a phone.

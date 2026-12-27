@@ -21,11 +21,7 @@ typedef int32_t i32;
 extern __thread volatile uint64_t _asm_program_counter;
 
 /* ------------------------------------------------------------------ flags */
-uint32_t w32_parity(uint32_t b) {
-    uint32_t v = b & 0xFF, c = 0;
-    while (v) { c ^= v & 1; v >>= 1; }
-    return !(c & 1);
-}
+uint32_t w32_parity(uint32_t b) { b ^= b >> 4; return 0x9669u >> (b & 15) & 1; }
 
 uint32_t w32_shift(uint32_t a, uint32_t c, uint32_t kind, uint32_t bits) {
     if (!bits || bits > 32) bits = 32;

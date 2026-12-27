@@ -14,4 +14,6 @@ Copy the `.sh` and `.py` files into the project's `scripts/` (`lifted_bionic.sh`
 
 `flat_views.example.c`: 4:3 menus that fill a wide screen without stretching (W70), with the matching touch positions.
 
+`frame_cpu.sh NAME` prints the CPU time per frame of the program itself, without the software GL; `GAME=other/game play.sh ...` runs another binary for comparison (W78).
+
 `peek.py` reads guest memory of a running host game, `xdis.py` disassembles a DLL at its preferred base. If the game has a script console, bind a key to "reload a file" and send it questions: that found W58 in minutes.

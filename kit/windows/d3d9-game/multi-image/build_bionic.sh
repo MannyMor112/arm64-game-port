@@ -23,9 +23,9 @@ bash scripts/lifted_cc.sh aarch64-linux-android$API "$B/fxc" .o "--sysroot=$SR -
 L="$SR/usr/lib/aarch64-linux-android/$API"
 # the NDK stub libraries carry zstd debug sections that GNU ld cannot read: blank the section table, only the dynamic segment counts
 mkdir -p "$B/stub"
-for l in log EGL GLESv3 m dl c; do [ -e "$B/stub/lib$l.so" ] || python3 "$P/android/stub_lib.py" "$L/lib$l.so" "$B/stub/lib$l.so"; done
+for l in log EGL GLESv3 m z dl c; do [ -e "$B/stub/lib$l.so" ] || python3 "$P/android/stub_lib.py" "$L/lib$l.so" "$B/stub/lib$l.so"; done
 COMMON=(--gc-sections --eh-frame-hdr -z max-page-size=16384 -z noexecstack -z now --hash-style=both -L"$SDLROOT/lib" -L"$B/stub")
-LIBS=(-lSDL2 -llog -lEGL -lGLESv3 -lm -ldl -lc "$(find "$RES" -name 'libclang_rt.builtins-aarch64-android.a' | head -1)")
+LIBS=(-lSDL2 -lz -llog -lEGL -lGLESv3 -lm -ldl -lc "$(find "$RES" -name 'libclang_rt.builtins-aarch64-android.a' | head -1)")
 # the compiler draws nothing: stand-ins for SDL, EGL and GL instead of loading those libraries at every start
 nm "${RT[@]}" "${F[@]}" "$B"/fxc/c*.o | awk '$1=="U"&&$2~/^(SDL_|egl[A-Z]|gl[A-Z])/{u[$2]=1} NF==3{d[$3]=1} END{print "#include <stdlib.h>"; for(k in u) if(!(k in d)) print "void " k "(void){abort();}"}' > "$B/fxc/stubs.c"
 $CC -c "$B/fxc/stubs.c" -o "$B/fxc/stubs.o"
