@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A gamepad whose cross is a download arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M39,38 H69 A15,15 0 0 1 83.6,50 L86,64 A8.6,8.6 0 0 1 71.5,71.5 L66,66 H42 L36.5,71.5 A8.6,8.6 0 0 1 22,64 L24.4,50 A15,15 0 0 1 39,38 Z" />
+    <path android:fillColor="#FF0B5F58" android:pathData="M38,43.5 H43 V51 H47.5 L40.5,58.5 L33.5,51 H38 Z" />
+    <path android:fillColor="#FF0B5F58" android:pathData="M70,45.2 a3,3 0 1 1 -0.01,0 Z M64,51.2 a3,3 0 1 1 -0.01,0 Z M76,51.2 a3,3 0 1 1 -0.01,0 Z" />
+</vector>

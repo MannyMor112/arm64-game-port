@@ -1,6 +1,7 @@
 build/
 tools/
 !kit/unity-swap/tools/
+!store/tools/
 kit/unity-swap/tools/HLSLcc/
 originals/
 analysis/

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Game store** ([`store/`](store/README.md)): an Android app that lists, installs and updates the ports from a signed list on the download site,
+  and `store/tools/store.py`, which checks rights, signer and version before it publishes. Device-run by the owner: the
+  store works with Alien Arena on a phone. An update sent through the store is functionally tested only (simulated Android).
+
 ## 0.17 (2026-12-25) - TMNT 2 public build 4, phone-log frame rates, flicker gone
 - **Public release:** TMNT 2: Battle Nexus build 4 (13.4 MB APK) and its 1.71 GB game data are on the public `recomp-games` release `tmnt2-build4`.
   The manifest now uses the public asset with `auth none`: no token is needed on the phone. Build 3's private release stays intact.

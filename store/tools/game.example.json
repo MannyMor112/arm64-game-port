@@ -1,0 +1,28 @@
+{
+  "id": "my-game",
+  "packageName": "org.example.mygame",
+  "name": "My Game",
+  "summary": "One sentence for the list.",
+  "description": "A few paragraphs for the game's page.",
+  "developer": "Who made the original game",
+  "porter": "Who made this Android version",
+  "category": "Action",
+  "icon": "my-game-icon.webp",
+  "banner": "my-game-banner.webp",
+  "screenshots": [{ "file": "my-game-1.webp", "description": "What the picture shows" }],
+  "licences": [
+    { "what": "Game code", "id": "GPL-2.0-or-later", "url": "https://…" },
+    { "what": "Game data", "id": "CC-BY-SA-4.0", "url": "https://…" }
+  ],
+  "sourceUrl": "https://… (source of exactly this build)",
+  "licencesUrl": "https://…",
+  "privacyUrl": "",
+  "credits": "Copyright lines and the disclaimer.",
+  "notice": "",
+  "extraBytes": 0,
+  "rights": {
+    "redistribution": "licence | permission | own-work",
+    "evidence": "Which licence or written permission covers the code, which covers the data, and where it can be read. Not published in the catalog.",
+    "checked": "2026-01-31"
+  }
+}
