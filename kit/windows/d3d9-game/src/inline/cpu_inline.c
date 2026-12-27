@@ -142,3 +142,24 @@ I void w32_fpu_reg(uint32_t k, uint32_t i) {
 }
 
 I uint32_t w32_parity(uint32_t b) { b ^= b >> 4; return 0x9669u >> (b & 15) & 1; }
+
+/* shift with the caller's own copies of the flags (scripts/flag_local.py): kind 0 shl, 1 shr, 2 sar; a count of 0 changes nothing */
+I uint32_t w32_shift_l(uint32_t a, uint32_t c, uint32_t kind, uint32_t bits, uint8_t *cf_, uint8_t *pf_, uint8_t *zf_, uint8_t *sf_, uint8_t *of_) {
+    if (!bits || bits > 32) bits = 32;
+    uint32_t mask = bits == 32 ? 0xFFFFFFFFu : ((1u << bits) - 1u), r;
+    a &= mask; c &= 31;
+    if (!c) return a;
+    if (kind == 0) {
+        *cf_ = c <= bits ? (a >> (bits - c)) & 1u : 0; r = c >= bits ? 0 : (a << c) & mask;
+        if (c == 1) *of_ = ((r >> (bits - 1)) & 1u) ^ *cf_;
+    } else if (kind == 1) {
+        *cf_ = c <= bits ? (a >> (c - 1)) & 1u : 0; r = c >= bits ? 0 : a >> c;
+        if (c == 1) *of_ = (a >> (bits - 1)) & 1u;
+    } else {
+        int32_t sa = (int32_t)(a << (32 - bits)) >> (32 - bits);
+        *cf_ = ((uint32_t)sa >> (c - 1)) & 1u; r = (uint32_t)(sa >> c);
+        if (c == 1) *of_ = 0;
+    }
+    r &= mask; *zf_ = r == 0; *sf_ = (r >> (bits - 1)) & 1u; *pf_ = (uint8_t)w32_parity(r);
+    return r;
+}

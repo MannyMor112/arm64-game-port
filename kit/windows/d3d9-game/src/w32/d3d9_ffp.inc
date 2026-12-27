@@ -27,7 +27,7 @@ typedef struct {
 typedef struct {
     ProgKey key;
     GLuint program;
-    GLint fixup, ff_mode, ff_param, ff_fog;
+    GLint fixup, ff_mode, ff_param, ff_fog, bem_m, bem_l;
     uint32_t input_mask, sampler_mask, vc_size, pc_size;
     int used, failed;
 } Prog;
@@ -309,6 +309,7 @@ static Prog *gles_get_program(const ProgKey *key) {
         p->ff_mode = glGetUniformLocation(program, "ffMode");
         p->ff_param = glGetUniformLocation(program, "ffParam");
         p->ff_fog = glGetUniformLocation(program, "ffFog");
+        p->bem_m = glGetUniformLocation(program, "bemM"); p->bem_l = glGetUniformLocation(program, "bemL");
         return p;
     }
     gles_log_once("program cache full", 0);
@@ -457,7 +458,7 @@ static int ffp_location(const VtxElem *e) {
 
 typedef struct {
     int up;                 /* vertices come from up_name at up_off instead of the streams */
-    GLuint up_name; uint32_t up_off, up_stride;
+    GLuint up_name; uint32_t up_off, up_stride; const uint8_t *up_data;
     int64_t base;
 } VtxSource;
 
@@ -625,6 +626,11 @@ static int gles_setup(const VtxSource *src) {
         put_constants(1, v, p->pc_size);
     }
     if (p->fixup >= 0) glUniform4f(p->fixup, 1.f / (g_viewport[2] ? g_viewport[2] : 1), 1.f / (g_viewport[3] ? g_viewport[3] : 1), 0, 0);
+    if (p->bem_m >= 0) {                                                /* D3DTSS_BUMPENVMAT00, 01, 10, 11; LSCALE, LOFFSET */
+        float m[8][4], l[8][2];
+        for (int i = 0; i < 8; i++) { memcpy(m[i], &g_tex_stage[i][7], 16); memcpy(l[i], &g_tex_stage[i][22], 8); }
+        glUniform4fv(p->bem_m, 8, m[0]); if (p->bem_l >= 0) glUniform2fv(p->bem_l, 8, l[0]);
+    }
     if (p->ff_mode >= 0) {
         float start = state_float(36), end = state_float(37);
         const float *pr = (const float *)g_transform[3];
@@ -642,6 +648,7 @@ static int gles_setup(const VtxSource *src) {
         gles_sampler(i);
     }
     gles_apply_state();
+    if ((!gl.target_surf || gl.target_surf == g_backbuffer) && g_render_states[7] && g_render_states[14] && (int)g_viewport[2] * 10 >= cur_w * 9) world_draws++;
     if (k.rhw) glDepthRangef(0, 1);
     return 1;
 }
@@ -672,6 +679,53 @@ static void gles_trace_draw(const char *what, uint32_t type, uint32_t prims) {
     const float *w = (const float *)g_transform[256], *v = (const float *)g_transform[2], *pr = (const float *)g_transform[3];
     w32_log("GLES:   world %.2f %.2f %.2f | %.2f %.2f %.2f view %.2f %.2f %.2f | %.2f %.2f %.2f proj %.3f %.3f %.3f %.3f", w[0], w[5], w[10], w[12], w[13], w[14], v[0], v[5], v[10], v[12], v[13], v[14], pr[0], pr[5], pr[10], pr[14]);
 }
+/* ---- flat pictures on a wide screen ----
+ * A port may define w32_flat_views(): it gets the rectangle of a 2D draw (0..1 of the 4:3 picture) and answers with the places where it is
+ * shown. The draw is repeated once per view with another viewport, cut to clip[]; no vertex changes. */
+__attribute__((weak)) int w32_flat_views(const float r[4], int textured, W32FlatView *v, float aspect);
+static int draw_rect(const VtxSource *src, int64_t first, uint32_t n, float r[4]) {        /* bounds of the vertices on the viewport, 0..1; fixed function only */
+    if (g_cur_vs || !n) return 0;
+    const uint8_t *p; uint32_t st;
+    if (src->up) { p = src->up_data; st = src->up_stride; p += first * st; }
+    else {
+        const Obj *b = g_stream_buf[0] ? obj_of(g_stream_buf[0]) : NULL; st = g_stream_stride[0]; int64_t off = (int64_t)g_stream_off[0] + first * st;
+        if (!b || off < 0 || off + (int64_t)n * st > b->size) return 0;
+        p = (const uint8_t *)(uintptr_t)(b->data + (uint32_t)off);
+    }
+    if (st < 12) return 0;
+    float m[16], t[16]; const float *a = (const float *)g_transform[256], *v = (const float *)g_transform[2], *q = (const float *)g_transform[3];
+    for (int i = 0; i < 16; i++) { t[i] = 0; for (int k = 0; k < 4; k++) t[i] += a[i / 4 * 4 + k] * v[k * 4 + i % 4]; }
+    for (int i = 0; i < 16; i++) { m[i] = 0; for (int k = 0; k < 4; k++) m[i] += t[i / 4 * 4 + k] * q[k * 4 + i % 4]; }
+    r[0] = r[1] = 1e9f; r[2] = r[3] = -1e9f;
+    for (uint32_t i = 0; i < n; i++, p += st) {
+        float f[3]; memcpy(f, p, 12);
+        float w = f[0] * m[3] + f[1] * m[7] + f[2] * m[11] + m[15]; if (!(w > 1e-6f)) return 0;
+        float x = .5f + .5f * (f[0] * m[0] + f[1] * m[4] + f[2] * m[8] + m[12]) / w, y = .5f - .5f * (f[0] * m[1] + f[1] * m[5] + f[2] * m[9] + m[13]) / w;
+        if (x < r[0]) r[0] = x; if (x > r[2]) r[2] = x; if (y < r[1]) r[1] = y; if (y > r[3]) r[3] = y;
+    }
+    return 1;
+}
+static void gles_emit(GLenum mode, GLsizei count, GLenum it, const void *ip) { if (it) glDrawElements(mode, count, it, ip); else glDrawArrays(mode, 0, count); }
+static void flat_emit(const VtxSource *src, int64_t first, uint32_t n, GLenum mode, GLsizei count, GLenum it, const void *ip) {
+    float r[4]; W32FlatView v[8]; int nv = 0;
+    int whole = (!gl.target_surf || gl.target_surf == g_backbuffer) && !g_viewport[0] && !g_viewport[1] && (int)g_viewport[2] == cur_w && (int)g_viewport[3] == cur_h;
+    if (w32_flat_views && w32_flat && whole && cur_w * 3 > cur_h * 4 && n <= 20000 && draw_rect(src, first, n, r)) nv = w32_flat_views(r, g_textures[0] != 0, v, (float)cur_w / cur_h);
+    if (!nv) { gles_emit(mode, count, it, ip); return; }       /* below 0: not shown at all */
+    int sc = g_render_states[174] != 0;
+    for (int i = 0; i < nv; i++) {
+        int x = (int)lrintf(v[i].x * cur_w), y = (int)lrintf(v[i].y * cur_h), w = (int)lrintf(v[i].w * cur_w), h = (int)lrintf(v[i].h * cur_h);
+        int c0 = (int)lrintf(v[i].clip0 * cur_w), c1 = (int)lrintf(v[i].clip1 * cur_w), t0 = 0, t1 = cur_h;
+        if (sc) {                                                       /* the game's own scissor moves with the draw */
+            int a = x + (int)((double)(int)g_scissor[0] * w / cur_w), b = x + (int)((double)(int)g_scissor[2] * w / cur_w + .999);
+            if (a > c0) c0 = a; if (b < c1) c1 = b;
+            t0 = y + (int)((double)(int)g_scissor[1] * h / cur_h); t1 = y + (int)((double)(int)g_scissor[3] * h / cur_h + .999); if (t0 < 0) t0 = 0; if (t1 > cur_h) t1 = cur_h;
+        }
+        if (c1 <= c0 || t1 <= t0) continue;
+        glViewport(x, y, w, h); glEnable(GL_SCISSOR_TEST); glScissor(c0, t0, c1 - c0, t1 - t0);
+        gles_emit(mode, count, it, ip);
+    }                                                                   /* the next draw sets viewport and scissor again */
+}
+static int occ_is_open(void); static void occ_draw(int fan4, int32_t base, int32_t start);
 static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
                      int32_t start, int32_t primcount, int indexed) {
     gles_make_current();
@@ -685,6 +739,7 @@ static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
     gl.points = mode == GL_POINTS;
     VtxSource src = {.base = base};
     if (!gles_setup(&src)) { gl.st_draw_fail++; return 0; }
+    if (occ_is_open()) occ_draw(!indexed && prim_type == 6 && primcount == 2, base, start);
     if (indexed) {
         if (!g_indices) { gles_log_once("draw without index buffer", 0); return 0; }
         Obj *ib = obj_of(g_indices);
@@ -692,8 +747,8 @@ static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
         if ((uint64_t)(uint32_t)start + (uint64_t)count > ib->size / isz) { gles_log_once("index range", (unsigned)start); return 0; }
         gles_bind_buffer(GL_ELEMENT_ARRAY_BUFFER, ib);
         (void)minv; (void)nv;
-        glDrawElements(mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)(gles_buf_base(ib) + (uint32_t)start * isz));
-    } else glDrawArrays(mode, 0, count);
+        flat_emit(&src, (int64_t)base + minv, (uint32_t)nv, mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)(gles_buf_base(ib) + (uint32_t)start * isz));
+    } else flat_emit(&src, base, (uint32_t)count, mode, count, 0, 0);
     return 1;
 }
 static int gles_draw_up(int32_t prim_type, int32_t primitives, int32_t data, int32_t stride,
@@ -711,17 +766,79 @@ static int gles_draw_up(int32_t prim_type, int32_t primitives, int32_t data, int
     gl.points = mode == GL_POINTS;
     glBindVertexArray(gl.vao);
     uint32_t nverts = indexed ? (uint32_t)(minv + nv) : (uint32_t)count;
-    VtxSource src = {.up = 1, .up_stride = (uint32_t)stride};
+    VtxSource src = {.up = 1, .up_stride = (uint32_t)stride, .up_data = (const uint8_t *)(uintptr_t)(uint32_t)data};
     src.up_off = ring_put(&g_vring, GL_ARRAY_BUFFER, (const void *)(uintptr_t)(uint32_t)data, nverts * (uint32_t)stride, 16);
     src.up_name = g_vring.name;
     if (!gles_setup(&src)) { gl.st_draw_fail++; return 0; }
+    if (occ_is_open()) occ_draw(0, 0, 0);
     if (indexed) {
         unsigned isz = idxfmt == 101 ? 2 : 4;
         uint32_t off = ring_put(&g_iring, GL_ELEMENT_ARRAY_BUFFER, (const void *)(uintptr_t)(uint32_t)idx, (uint32_t)count * isz, 4);
-        glDrawElements(mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)off);
-    } else glDrawArrays(mode, 0, count);
+        flat_emit(&src, 0, nverts, mode, count, isz == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (const void *)(uintptr_t)off);
+    } else flat_emit(&src, 0, nverts, mode, count, 0, 0);
     /* D3D clears stream 0 (and the indices) after a *UP draw */
     g_stream_buf[0] = 0; g_stream_off[0] = g_stream_stride[0] = 0;
     if (indexed) g_indices = 0;
     return 1;
+}
+
+/* ---- occlusion queries ----
+ * GLES only says whether any sample passed, D3D counts them. Callers compare the count with 0 (is the water in view?) or with the area of
+ * the quad they drew (how much of the sun is free?), so a visible query answers with the projected area of its fans of four, else the viewport.
+ * GetData never waits: until the GPU has finished it gives the newest finished answer, and "visible" before the first one. */
+#define OCC_N 4
+typedef struct { GLuint name[OCC_N]; uint32_t area[OCC_N], last; uint8_t pend[OCC_N], cur, open, have; } OccQ;
+static OccQ **g_occ; static uint32_t n_occ; static OccQ *occ_open; static double occ_area;
+static int occ_is_open(void) { return occ_open != NULL; }
+static uint32_t occ_viewport(void) { uint32_t a = g_viewport[2] * g_viewport[3]; return a ? a : (uint32_t)cur_w * (uint32_t)cur_h; }
+static void occ_draw(int fan4, int32_t base, int32_t start) {          /* a draw inside an open query: add its area */
+    double add = occ_viewport();
+    const Obj *b = fan4 && !g_cur_vs && g_stream_buf[0] ? obj_of(g_stream_buf[0]) : NULL;
+    uint32_t st = g_stream_stride[0]; int64_t off = (int64_t)g_stream_off[0] + (int64_t)(base + start) * st;
+    if (b && st >= 12 && off >= 0 && off + 4 * (int64_t)st <= b->size) {
+        double x[4], y[4]; int ok = 1;
+        for (int i = 0; i < 4 && ok; i++) {
+            const float *f = (const float *)(uintptr_t)(b->data + (uint32_t)off + (uint32_t)i * st); double v[4] = {f[0], f[1], f[2], 1};
+            static const int order[3] = {256, 2, 3};
+            for (int m = 0; m < 3; m++) { const float *t = (const float *)g_transform[order[m]]; double r[4]; for (int c = 0; c < 4; c++) r[c] = v[0] * t[c] + v[1] * t[4 + c] + v[2] * t[8 + c] + v[3] * t[12 + c]; memcpy(v, r, sizeof v); }
+            if (v[3] <= 1e-6) ok = 0; else { x[i] = v[0] / v[3] * .5 * g_viewport[2]; y[i] = v[1] / v[3] * .5 * g_viewport[3]; }
+        }
+        double a = 0; if (ok) { for (int i = 0; i < 4; i++) { int j = (i + 1) & 3; a += x[i] * y[j] - x[j] * y[i]; } a = fabs(a) / 2; if (a >= 1 && a < add) add = a; }
+    }
+    occ_area += add;
+}
+static OccQ *occ_get(Obj *h) {
+    if (!h->w) { g_occ = realloc(g_occ, (n_occ + 1) * sizeof *g_occ); g_occ[n_occ] = calloc(1, sizeof(OccQ)); h->w = ++n_occ; }
+    return g_occ[h->w - 1];
+}
+static void occ_close(void) {
+    if (!occ_open) return;
+    OccQ *q = occ_open; double m = occ_viewport(); glEndQuery(GL_ANY_SAMPLES_PASSED);
+    q->area[q->cur] = (uint32_t)(occ_area < 1 ? 1 : occ_area > m ? m : occ_area); q->pend[q->cur] = 1; q->open = 0; occ_open = NULL;
+}
+static void occ_issue(Obj *h, int begin) {
+    gles_make_current(); if (!gl.active) return;
+    OccQ *q = occ_get(h);
+    if (!begin) { if (occ_open == q) occ_close(); return; }
+    if (occ_open) { if (occ_open != q) gles_log_once("overlapping occlusion queries", 0); occ_close(); }
+    q->cur = (q->cur + 1) % OCC_N; if (!q->name[q->cur]) glGenQueries(1, &q->name[q->cur]);
+    q->pend[q->cur] = 0; glBeginQuery(GL_ANY_SAMPLES_PASSED, q->name[q->cur]); q->open = 1; occ_open = q; occ_area = 0;
+}
+static uint32_t occ_result(Obj *h) {
+    gles_make_current(); if (!gl.active) return occ_viewport();
+    OccQ *q = occ_get(h);
+    for (int k = 1; k <= OCC_N; k++) {                                  /* oldest first, so the newest finished one stays */
+        int i = (q->cur + k) % OCC_N; GLuint ok = 0, any = 0; if (!q->pend[i]) continue;
+        glGetQueryObjectuiv(q->name[i], GL_QUERY_RESULT_AVAILABLE, &ok); if (!ok) break;
+        glGetQueryObjectuiv(q->name[i], GL_QUERY_RESULT, &any); q->pend[i] = 0; q->have = 1; q->last = any ? q->area[i] : 0;
+    }
+    static int log = -1; if (log < 0) log = getenv("W32_OCC_LOG") != NULL;
+    if (log) w32_log("OCC query %u: %u%s", h->w, q->last, q->have ? "" : " (none yet)");
+    return q->have ? q->last : occ_viewport();
+}
+static void occ_free(Obj *h) {
+    if (!h->w || !gl.active) return;
+    OccQ *q = g_occ[h->w - 1]; if (occ_open == q) occ_close();
+    for (int i = 0; i < OCC_N; i++) if (q->name[i]) glDeleteQueries(1, &q->name[i]);
+    memset(q, 0, sizeof *q);
 }

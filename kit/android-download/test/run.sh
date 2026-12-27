@@ -17,7 +17,7 @@ PORT=$((20000 + RANDOM % 20000))
 python3 ../make_manifest.py "$T/g.zip" "http://127.0.0.1:$PORT/asset" "Test game" --github me/repo > "$T/gamedata.txt"
 python3 server.py $PORT "$T/g.zip" & S=$!
 for i in $(seq 50); do curl -s "http://127.0.0.1:$PORT/stats" >/dev/null && break; sleep .1; done
-javac -d "$T/c" ../java/org/recomp/data/GameData.java Test.java
+javac -d "$T/c" ../java/org/recomp/data/{Source,GameData}.java Test.java
 java -cp "$T/c" Test "$T/gamedata.txt" "$T/out"
 curl -s "http://127.0.0.1:$PORT/stats" | grep -q "'leak': 0" && echo "ok   token never sent to the second host"
 diff -r "$T/src" "$T/out" && echo "ok   files are identical"

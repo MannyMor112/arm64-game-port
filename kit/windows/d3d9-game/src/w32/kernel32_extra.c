@@ -651,12 +651,13 @@ int32_t SetFilePointerEx(int32_t h, int32_t lo, int32_t hi, int32_t out, int32_t
     if (out) *(uint64_t *)(uintptr_t)out = (uint64_t)r;
     return 1;
 }
+static void put_time(uint32_t out, struct timespec t) {
+    uint64_t v = 116444736000000000ull + (uint64_t)t.tv_sec * 10000000ull + (uint64_t)t.tv_nsec / 100; if (out) memcpy((void *)(uintptr_t)out, &v, 8);
+}
 int32_t GetFileTime(int32_t h, int32_t ct, int32_t at, int32_t wt) {
-    (void)h;
-    uint64_t v = 132000000000000000ull;
-    if (ct) *(uint64_t *)(uintptr_t)ct = v;
-    if (at) *(uint64_t *)(uintptr_t)at = v;
-    if (wt) *(uint64_t *)(uintptr_t)wt = v;
+    int fd = (int)(intptr_t)w32_ht_get((uint32_t)h); struct stat st;
+    if (fd < 0 || fstat(fd, &st) != 0) return 0;
+    put_time((uint32_t)ct, st.st_mtim); put_time((uint32_t)at, st.st_atim); put_time((uint32_t)wt, st.st_mtim);
     return 1;
 }
 int32_t GetFileInformationByHandle(int32_t h, int32_t out) {
@@ -666,7 +667,7 @@ int32_t GetFileInformationByHandle(int32_t h, int32_t out) {
     if (out) {
         uint32_t *o = (uint32_t *)(uintptr_t)out;
         memset(o, 0, 52);
-        o[0] = 0x80; o[1] = 0; o[2] = 0; o[3] = 0x80; o[4] = 0;
+        o[0] = 0x80; put_time((uint32_t)out + 4, st.st_mtim); put_time((uint32_t)out + 12, st.st_atim); put_time((uint32_t)out + 20, st.st_mtim);
         o[8] = (uint32_t)(st.st_size >> 32); o[9] = (uint32_t)st.st_size;
         o[10] = 1; o[11] = 1;
     }
@@ -724,7 +725,7 @@ int32_t GetSystemPowerStatus(int32_t out) {
     }
     return 1;
 }
-int32_t SleepEx(int32_t ms, int32_t alert) { (void)alert; if (ms > 0) usleep((useconds_t)ms * 1000); return 0; }
+int32_t w32_old_SleepEx(int32_t ms, int32_t alert) { (void)alert; if (ms > 0) usleep((useconds_t)ms * 1000); return 0; }
 int32_t ExpandEnvironmentStringsA(int32_t src, int32_t dst, int32_t n) {
     char b[1024]; w32_a2u((uint32_t)src, b, sizeof b);
     size_t l = strlen(b) + 1;

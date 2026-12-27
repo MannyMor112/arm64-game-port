@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased - Far Cry (run 11), games with many engine DLLs
+- New `kit/windows/d3d9-game/multi-image/`: lift, link, control and Android scripts for one exe with many DLLs; helper programs as a second native program.
+- Runtime: US keyboard layout (`keys.c`), MS-ADPCM through ACM (`msacm.c`), every free gap below 2 GiB as heap, Direct3D copies above 2 GiB, 4:3 menus on wide screens (`w32_flat_43`), `W32_FAKE_MAPS`, a busy image address is fatal. `guest_patch.py`: `after ADDR FN`, `ID+RVA` addresses.
+- Lifter: `bts/btr/btc [mem], reg` bit strings, 16-bit `pushf`/`popf`, switch tables without relocations, no silent round limit; `check_tables.py`.
+- `kit/android-download/`: GOG route. The owner signs in on GOG's page and the app fetches the owner's copy; no upload (rule 21). Tested against a local server only.
+- Direct3D 9: occlusion queries, bump formats, `texbem` and the other dependent texture reads of ps_1_x, `a0` rounding (the sea of Far Cry); menus that fill a wide screen (`w32_flat_views`, `flat_views.example.c`).
+- `w32_missing_file()`: a port can wrap a script inside the game's archive; the campaign page of Far Cry opens on the newest save.
+- Speed: `flag_local.py` keeps the x86 condition flags inside each function (a third less CPU per frame, benchmarked on the host); remembered export lookups, real file times, native zlib hook, loading screens that do not wait for the display (W72-W75, W78).
+- Phone comfort: menus split into parts and enlarged (`flat_views.example.c`), `GameService.java` keeps the game in memory for half an hour (W76, W77). `multi-image/frame_cpu.sh` measures a frame without the software GL.
+- Bug classes W46-W78, T39-T41; 14 s14.10; `runs/far-cry-1/`.
+
 ## 0.17 (2026-12-25) - TMNT 2 public build 4, phone-log frame rates, flicker gone
 - **Public release:** TMNT 2: Battle Nexus build 4 (13.4 MB APK) and its 1.71 GB game data are on the public `recomp-games` release `tmnt2-build4`.
   The manifest now uses the public asset with `auth none`: no token is needed on the phone. Build 3's private release stays intact.

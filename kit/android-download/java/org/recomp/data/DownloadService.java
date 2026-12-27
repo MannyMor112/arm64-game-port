@@ -28,6 +28,11 @@ public class DownloadService extends Service {
         c.getSharedPreferences("recomp-download", 0).edit().putString("dir", dir.getAbsolutePath()).apply();
         c.startForegroundService(new Intent(c, DownloadService.class));
     }
+    /* assets/gogdata.txt (the player's GOG account) or assets/gamedata.txt (a zip on a server) */
+    static Source source(Context c) throws java.io.IOException {
+        try (java.io.InputStream in = c.getAssets().open("gogdata.txt")) { return GogData.parse(in); }
+        catch (java.io.FileNotFoundException e) { return GameData.parse(c.getAssets().open("gamedata.txt")); }
+    }
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override
@@ -54,8 +59,14 @@ public class DownloadService extends Service {
 
     private void work(File dir, NotificationManager nm) {
         try {
-            GameData g = GameData.parse(getAssets().open("gamedata.txt"));
-            g.download(dir, g.needsToken() ? TokenStore.get(this) : null, new GameData.Listener() {
+            Source g = source(this);
+            Source.Secret secret = new Source.Secret() {
+                @Override public String get() { return TokenStore.get(DownloadService.this); }
+                @Override public void put(String s) throws java.io.IOException {
+                    try { TokenStore.put(DownloadService.this, s); } catch (Exception e) { throw new java.io.IOException("cannot store the sign-in: " + e); }
+                }
+            };
+            g.download(dir, secret, new Source.Listener() {
                 long last, lastDone, mark;
                 @Override public boolean cancelled() { return stop; }
                 @Override public void progress(String what, long d, long t) {
@@ -68,7 +79,7 @@ public class DownloadService extends Service {
                     nm.notify(ID, note(line(), true));
                 }
             });
-        } catch (GameData.AccessException e) { tokenRefused = true; error = e.getMessage(); TokenStore.clear(this);
+        } catch (Source.AccessException e) { tokenRefused = true; error = e.getMessage(); TokenStore.clear(this);
         } catch (Throwable t) { error = t.getMessage() != null ? t.getMessage() : t.toString(); }
         running = false;
         if (cpu.isHeld()) cpu.release();

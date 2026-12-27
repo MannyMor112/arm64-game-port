@@ -1301,6 +1301,24 @@ class Emitter:
             return "fall"
         if m in ("bt", "bts", "btr", "btc"):
             k = {"bt": 0, "bts": 1, "btr": 2, "btc": 3}[m]
+            if op(0).type == X.X86_OP_MEM and op(1).type == X.X86_OP_REG and self.op_bits(op(0)) == 32:
+                # bit string: the register is a signed bit offset, not taken modulo 32 (strtok/strspn build a 256-bit set so)
+                b = self.read_op(fn, op(1), 32)
+                base = self.operand_addr_ssa(fn, op(0))
+                q, o4, ad = fn.t("q"), fn.t("o4"), fn.t("ad")
+                fn.emit(f"{q} = ashr i32 {b}, 5")
+                fn.emit(f"{o4} = shl i32 {q}, 2")
+                fn.emit(f"{ad} = add i32 {base}, {o4}")
+                p = self.ptr(fn, ad, "i32")
+                a, r, sh, cf = fn.t("a"), fn.t("r"), fn.t("sh"), fn.t("cf")
+                fn.emit(f"{sh} = and i32 {b}, 31")
+                fn.emit(f"{a} = load i32, i32* {p}, align 1")
+                fn.emit(f"{r} = call i32 @w32_bitop(i32 {a}, i32 {sh}, i32 {k})")
+                if k:
+                    fn.emit(f"store i32 {r}, i32* {p}, align 1")
+                fn.emit(f"{cf} = call i1 @w32_bit(i32 {a}, i32 {sh})")
+                fn.emit(f"store i1 {cf}, i1* @cf")
+                return "fall"
             a = self.read_op(fn, op(0), 32)
             b = self.read_op(fn, op(1), 8)
             r = fn.t("r")

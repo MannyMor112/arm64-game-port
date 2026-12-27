@@ -193,3 +193,81 @@ and touch pad work from v1.2); v1.3 tilt-drift fix built. Details in [14](../14-
 - **W45. Buffer updates on a phone GPU** (run 10; build 3 with this fix runs well on the S23, but it changed two other things too, 14 s14.9): two uploads per draw meant about 100 map/unmap calls per frame. With `EXT_buffer_storage` map once,
   persistent and coherent, split the buffer into slices and reuse a slice after a frame fence (`pers_*` in `d3d9_gles.inc`). RenderWare also rewrites parts of shared
   "static" 128 KB buffers several times per frame: give those slices too.
+- **W46. `bts [mem], reg` treated as modulo 32** (run 11): with a register index the memory form addresses a bit *string*: dword `base + 4*(index >> 5)`, signed. Old CRTs build
+  the 256-bit separator set of `strtok`, `strspn`, `strcspn` and `strpbrk` this way, so every separator also matches the characters 32, 64 and 96 above it: `-profile` was split
+  at `i` (0x69) because tab is 0x09. Symptom: text parsers that fail on some words. Fixed in both `lift_pe.py`; `insn_diff.py` now covers it (T38).
+- **W47. Switch tables without relocations** (run 11): the scan stopped at 128 entries (a compiler's parser had 293), at an invalid entry 0 (`memcpy`'s alignment switch uses 1..3 only)
+  and never looked below the base (`neg ecx; jmp [ecx*4+table]` in `memmove`). DLLs with `.reloc` were not hit, the EXE was. Do not find these crash by crash: `check_tables.py IR_DIR PE`
+  reads every table independently of the lifter and lists targets that were not lifted.
+- **W48. `pushfw`/`popfw` lifted as 32-bit** (run 11): `66 9C`/`66 9D` move the stack pointer by 2 and keep EFLAGS bits 16-31. Old CPU detection uses them; the game concluded "80286" and quit.
+  IOPL, NT, AC and ID must also be writable, or a 486 is reported.
+- **W49. A missing import breaks its caller, not itself** (run 11): an unshimmed stdcall import pops no arguments, so the crash comes one or two returns later with a wrong `ebp`. When `ebp`
+  is a small number at a crash, look for the last `UNSHIMMED import` before it. Zero-returning stubs need the right argument count.
+- **W50. Computed jump into a run of string moves** (run 11): the AMD `memcpy` in old CRTs does `add ecx, END; jmp ecx` into a row of `movsb`/`movsd`. Every byte of the row is an entry point.
+- **W51. Function discovery stopped by a round limit** (run 11): a renderer DLL needed 12 fixpoint rounds and the cap was 8. A cap must be an error, not a silent stop; require
+  "0 unresolved targets" in the lift log.
+- **W52. Capability questions answered carelessly** (run 11): `CreateQuery(type, NULL)` asks for support and must not fail with INVALIDCALL; `WSAStartup` must echo the requested version;
+  the D3D9 adapter ID selects the shader path in games of 2004-2006 (unknown ID = ps_1_1 only). `imports32.c` now names every call that returns a 0x8876xxxx error.
+- **W53. `GetFullPathName` without normalising** (run 11): Windows removes `.`, `..` and doubled separators and sets the file part. Archive lookups compare the result as text, so
+  `#include "../x"` failed only for files inside archives.
+- **W54. The game starts a helper program** (run 11): the renderer runs `fxc.exe` through `CreateProcess` for each shader not in its cache. Lift the helper as a second native program with the
+  same runtime (87 imports, about 14,000 functions, 73 ms per shader on the host), run it synchronously and return an event that is already set as the process handle. Ship the filled shader cache too.
+- **W55. The CRT is a DLL** (MSVCR71/MSVCP71, run 11): lift it like any engine DLL instead of writing shims. Bind imports to lifted exports first, also for data exports; attach DLLs in
+  dependency order; `_setjmp3` is then an import, so its continuations are found through the import slot and `jmp [iat]` thunks; `longjmp` can arrive through a pointer.
+- **W56. Input devices that are created but never report** (run 11): the DirectInput mouse returned zeros from `GetDeviceState` and nothing from `GetDeviceData`, without a log line. Games read
+  the mouse in either form; the kit now serves both, for mouse and keyboard, from `w32_mouse_move`/`w32_mouse_button`.
+- **W57. DLL images on top of the Java heap** (run 11, found before the device by reading a phone's memory map): engine DLLs prefer 0x30000000 and up. In an Android app ART owns about 0x12c00000..0x4c387000 (Java heap)
+  and 0x6f8c0000 upward (boot image) on the S23, and a fallback to `MAP_FIXED` would silently overwrite it. Lift every image for a base between 0x400000 and 0x12000000 (`--load-base`, `multi-image/images.txt`),
+  make a busy image address fatal, and log the low map at start. `W32_FAKE_MAPS` occupies the same ranges on the host. The runtime takes the largest gap as heap and the others as reserve (`find_regions`, W65).
+- **W58. Key names from the keyboard layout** (run 11): the input DLL names keys with `MapVirtualKeyEx` + `ToAsciiEx`. Our stub returned 0, so every one-character name ("w", "f", "1") was unknown and its binding was
+  dropped without a message, while "spacebar", "lctrl" and the numpad kept working. It looked like one dead action (USE). Fixed: `src/w32/keys.c`, a US layout, also behind `GetKeyState`.
+  Before suspecting the lifter, compare a key that responds with one that does not, and ask the game for its own binding list.
+- **W59. A layout stub that answers "failure" politely** (run 11): `GetFocus` returned a constant that was not the window handle, so the game skipped input; an unknown class ID got a fake COM object, so it used a
+  sound path that did not exist. A stub must return what the game compares against (the real window), or the documented error (`REGDB_E_CLASSNOTREG`).
+- **W60. Sound effects through the Audio Compression Manager** (run 11): MS-ADPCM waves are decoded by `msacm32`. With zero-returning stubs the effects are silent and nothing is logged. `src/w32/msacm.c` decodes format 2;
+  predictor sums are shifted right by 8 with sign, not divided.
+- **W61. Files only the installer creates** (run 11): the store's depot listing lacked files the game needs (`app/*`, default profile). Diff the installed folder against the download listing and let the app create the rest.
+- **W62. Settings ignored without a message** (run 11): the engine's config reader wants quoted values (`r_Width = "1560"`). Windowed mode computed a client size of -16 x -32 from border metrics of 0.
+  Write the config the way the game writes it, and read the value back in the game.
+- **W63. Vertical field of view from height/width** (run 11): engines of 2004 fix the horizontal angle, so a 19.5:9 screen loses a third of the picture's height. Patch the ratio to 0.75 where it is loaded, for the screen
+  only and not for cube maps and projectors (`after ADDR FN` in `guest_patch.py`). Every DLL can have its own inlined copy of the camera class: search all of them for the same instruction pattern.
+- **W64. The heap grew into the guest stack** (run 11): the arena holds the main stack at its bottom and the heap grows down from its top. A new "first region full" check forgot the stack's 8 MB, so the largest level
+  crashed in a different function each time, with vertices and indices in the stack dump. When a level crashes in changing places, compare the addresses of the newest heap blocks with the stack range first.
+  Test the switch to a second region on purpose, with `W32_FAKE_MAPS` making the first one small, not only on the one level that happens to need it.
+- **W65. The free low addresses changed with the Android version** (run 11): the same phone model kept its Java heap in 0x12c00000..0x4c387000 before, and in 0x02000000..0x48200000 on Android 17. The second heap
+  region was gone and the game stopped with "guest heap exhausted" after a few minutes, although the APK's library had passed all levels under the older layout. Take **every** gap below 2 GiB as a heap region
+  (also above the boot images, minus the import stub window), and keep the copies of Direct3D resources above 2 GiB (`w32_res_alloc`): the guest only writes them through Lock pointers. That cut the guest heap of one level
+  from 479 to 278 MB. Test with the layout of each phone log you have, and load several levels in one process (`multi-image/chain.sh`).
+- **W66. Menus, loading screens and movies stretched on a wide phone** (run 11): 4:3 art drawn over the whole target. Widening the camera (W63) does not touch it. The presenter can tell these frames apart, because almost no
+  draw writes depth to the back buffer, and shows them 4:3 with black sides (`w32_flat_43 = 1`). Map touch positions through `w32_flat_width()`, and wait a few frames before switching, or a level start flashes.
+  Bars were not accepted by the owner either: see W70 for filling the screen.
+- **W67. The sea is missing: occlusion queries answered 0** (run 11): `GetData` of a D3DQUERYTYPE_OCCLUSION returned success and 0 pixels, so the engine never drew its ocean; sun glare was missing for the same reason. No error appears
+  anywhere. GLES has only `GL_ANY_SAMPLES_PASSED`: answer with the projected area of the quad drawn inside the query when anything passed (callers divide the count by that area), never wait for the GPU, return the newest finished
+  result and "visible" before the first one (`occ_*` in `d3d9_ffp.inc`). A stub that answers "nothing" is a wrong answer; log it once.
+- **W68. Bump formats refused, `texbem` not translated** (run 11): with the queries fixed the sea was drawn but skipped: ps_1_1 `texbem` failed in the translator and `CheckDeviceFormat` refused V8U8, so the ripple maps were not created.
+  Look at `fail=` in the `present` log line: 1302 failed draws had been there from the start, 0 afterwards. Search the shipped shader cache for the texture instructions in use before the first run
+  (`texbem`, `texbeml`, `texreg2*`, `texm3x2*`, `texm3x3*`, `bem`). V8U8 = `GL_RG8_SNORM` with blue read as 1; matrices from D3DTSS_BUMPENVMAT00..11 of the target stage.
+- **W69. `mov a0.x` in vs_1_1 rounds down, `mova` in vs_2_0 to the nearest** (run 11): one rule for both picks the wrong noise table entry for half of the wave positions.
+- **W70. Fill the screen with 4:3 menus without stretching** (run 11): the menu is a stack of 2D layers, so treat each draw by its rectangle. `w32_flat_views()` of the port returns one or more viewports per draw: background enlarged until it covers,
+  borders with logos cut into left end, repeated middle and right end, side ornaments at the real edges, button column left, panels in the middle. No vertex or texture changes, only viewport and scissor. Reverse the same mapping for
+  touch, and keep the gap between column and panels inert. Loading screens and movies: enlarge until the content fills the height, stretch the rest of the width.
+- **W71. "My saves are gone" after a restart** (run 11): the files were there and the engine listed them; the main menu opened on "new game", saves were one tab further, and the list stayed empty until a tiny level name was tapped, while
+  the pause menu lists them at once. On a phone, hidden means lost, and "new game" there overwrites them. Reproduce such a report with a kill and a fresh start as a normal player, not with the developer switch: the first fix ran only with it.
+  To change a script inside an archive without shipping or editing game files, answer the request for the missing loose file with a few lines that load the original and wrap one function (`w32_missing_file()` in `kernel32.c`).
+  If the engine prefers its archive, switch that preference only for this one request; left on, it cost 3,800 failed file lookups at start.
+- **W72. A lookup that misses, asked 65,000 times** (run 11): D3DX calls `GetProcAddress("DebugSetMute")` for every shader and texture, and each miss scanned the 4,275-row shim table twice. On the software-GL host a level load
+  fell from 137-151 s to 115 s by remembering answers, misses included (`w32_find_shim_addr`). A profile of the load (`perf record` on the game process, not on its wrapper script) shows it in the first lines; reading the code does not.
+- **W73. The loading screen is part of the loading time** (run 11): the engine redraws its progress screen 750-1000 times per load, and every present waits for the display. Show about 10 of these frames per second and return from the
+  others at once (weak `w32_skip_present()`, `fc_touch.c`): 115 s to 41 s on the host. Only while the loading screen is really up; the same shortcut in a menu or movie makes it stutter.
+- **W74. A stubbed `SetFileTime` disables the game's cache** (run 11): the engine stamps each compiled shader with the time of its source and compares at the next start. With `SetFileTime` empty and `GetFileTime` constant every cache
+  entry looked old, so 250-490 shaders were compiled again at every load, one process each. Implement both (`futimens`, `fstat`), also the times in `GetFileInformationByHandle`. Test: load a level twice and count helper processes; the second count must be 0.
+- **W75. Decompression as translated code** (run 11): zlib 1.1.4 linked into the engine. Hook the one function that inflates a whole archive entry and call the native zlib from the port's own C file (`hook ID+RVA` in `guest_patches.txt`), with a switch back to the translated one for comparisons.
+- **W76. A game this large does not survive in the background** (run 11): Android closes it within minutes and the player waits for a complete new start. A foreground service in the game's process, with a notification that leads back, keeps it for a limited time
+  (30 minutes here); swiping the app away must still end it. Also shorten the start itself: skip the logo movies once a save exists, and put "Continue" at the top of the main menu.
+- **W77. A PC menu fitted to the phone screen is still too small for a finger** (run 11): the owner asked for larger menus after W70 had them right. A wide screen has a third of its width free next to a 4:3 menu: split the menu into parts (side buttons, panel, questions)
+  and enlarge each into that room (up to 1.7x here, `flat_views.example.c`), with the same mapping for touch. Then enlarge the widgets themselves in the menu's own script (row height, fonts, scrollbars, Yes/No), hide what needs a mouse (arrow under a finger, tiny lists) or
+  makes no sense on a phone, and let a vertical swipe turn the mouse wheel. Look at every page: 3D previews, drop-down lists and text drawn over a grown panel each need their own rule.
+- **W78. Shared condition flags cost a third of the frame** (run 11): the lifter keeps cf pf zf sf of in thread-local variables, so every function stores them before each call and return although hardly anyone reads them there. `flag_local.py` follows the flags through
+  the whole image and gives every function its own copies; shared ones are used only where a flag really crosses a direct call. Benchmarked on the ARM64 host (Training, same spot, 60 frames): 9.9 to 6.1 ms of the program's own CPU per frame, level load 36-40 s to 28-29 s, binary
+  145 to 95 MB. With the other fixes of W72-W75, old and new APK library under Android's linker: 18.6 to 13.9 ms per frame, level load 77 to 25 s. `lifted_cc.sh` runs it for whole images (`FLAGS=shared` switches it off). Checks: the game's shader compiler, translated the same way, gave byte-identical output for 378 real shaders (functionally tested), and `insn_diff.py` had the same result with and without it.
+  Flags read after a call through a pointer are taken as dead; the pass prints how many such reads it saw. A compiler run as a second translated program is a strict test for any new pass.

@@ -19,11 +19,11 @@ for Direct3D 9 shader translation. Windows PE32 + Direct3D 9 gameplay is now **d
 Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT attach and allocator lifted on ARM64);
 run 9 (Hamsterball 3.6.B, PE32/i386, reloc-stripped static CRT, Direct3D 8) is **device-run** (menus + race, menu pad)
 on the owner's ARM64 phone, with the v1.3 tilt recalibration fix built (14 s14.6, 08 s3c);
-run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3/4, public download; flicker gone; 14 s14.7-14.9). Start a new
+run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3/4, public download; flicker gone; 14 s14.7-14.9); run 11 (Far Cry, 26 images) is **device-run** (14 s14.10). Start a new
 Direct3D 9 game from [kit/windows/d3d9-game/](kit/windows/d3d9-game/README.md).
 
 ## What it has proven
-Ten games, each device-run on a Galaxy S23 or another ARM64 phone: x86-64 Linux ELF up to 6.6 M instructions (C and C++, exceptions, threads,
+Eleven games, each device-run on a Galaxy S23 or another ARM64 phone: x86-64 Linux ELF up to 6.6 M instructions (C and C++, exceptions, threads,
 SDL2, raw X11, GLES, desktop GL), Unity Mono with Vulkan, a Windows Unity runtime swap, and Windows PE32 with Direct3D 8 and 9. Exact
 level per game, and what was not tested: [references/00-results.md](references/00-results.md). Read it when you must state what is proven.
 
@@ -93,9 +93,10 @@ the human's own runs. Never write "works" without a label.
    source, view-local hit tests, calibration only on gameplay entry/rotation, host input contract test (GH) and
    transition logs from build 1 (A45-A49, T37; 07 s12f, 08 s3c).
 21. **The app downloads its own game files.** Every port that needs data ships [kit/android-download/](kit/android-download/README.md): offered on first start,
-   goes on in the background, resumes, checks every file. For a commercial game, use a public release asset (`auth none`) when the owner asks for a
-   public download, otherwise the owner's private release with a token typed in on the phone; never a token in the APK. Keep the import from a folder or zip as the second way.
-22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch.
+   goes on in the background, resumes, checks every file. Commercial data from the shop that sold it when the owner's own sign-in can fetch it
+   (GOG: `GogData`); else a public release asset (`auth none`) when the owner asks for a public download; else the owner's private release with a
+   token typed in on the phone. Never a token in the APK. Keep the import from a folder or zip as the second way.
+22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch; menus too, no bars (W70).
    Offer the original shape as an option.
    Before publishing a commercial game, ask the owner whether it goes public. If it does, publish the APK and data as a public release with `auth none`,
    credit the rights holders and offer a takedown; otherwise list it without a download. An APK holds code derived from the exe even when the data is separate.

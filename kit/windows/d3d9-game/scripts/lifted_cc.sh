@@ -12,6 +12,13 @@ if [ ! -e "$B" ] || [ "$B" -ot "$new" ]; then
     python3 scripts/tag_alias.py "$O/tmp/i.ll" "$O/tmp/i2.ll"
     clang --target=$T $F -O0 -c -emit-llvm "$O/tmp/i2.ll" -o "$B"
 fi
+# whole images (chunks c*.ll of a folder build/ir/ID): condition flags become local to each function. FLAGS=shared leaves them alone.
+d=$(dirname "$1")
+if [ "${FLAGS:-local}" = local ] && [ $# = $(ls "$d"/c*.ll 2>/dev/null | wc -l) ]; then
+    l="build/flags/$(basename "$(dirname "$d")")_$(basename "$d")"; new=$(ls -t "$@" scripts/flag_local.py | head -1)
+    if [ ! -e "$l/.ok" ] || [ "$l/.ok" -ot "$new" ]; then rm -f "$l/.ok"; python3 scripts/flag_local.py "$l" "$@"; touch "$l/.ok"; fi
+    set -- $(for f in "$@"; do echo "$l/$(basename "$f")"; done)
+fi
 for f in "$@"; do o="$O/$(basename "${f%.ll}")$E"; { [ "$o" -nt "$f" ] && [ "$o" -nt "$B" ]; } || printf '%s\0%s\0' "$f" "$o"; done |
 xargs -0 -r -n 2 -P "${JOBS:-2}" sh -c 't="$O/tmp/$(basename "$0")"; python3 scripts/tag_alias.py "$0" "$t" &&
     clang --target=$T $F ${OPT:--O2} -ffp-contract=off -fno-math-errno -w -Xclang -mlink-builtin-bitcode -Xclang "$B" -c "$t" -o "$1.tmp" && mv "$1.tmp" "$1" && rm "$t" || exit 255'

@@ -184,6 +184,39 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W43: Host frame rate without a display is not a frame rate
 - W44: A Win32 shim shadows a GL function
 - W45: Buffer updates on a phone GPU
+- W46: `bts [mem], reg` treated as modulo 32
+- W47: Switch tables without relocations
+- W48: `pushfw`/`popfw` lifted as 32-bit
+- W49: A missing import breaks its caller, not itself
+- W50: Computed jump into a run of string moves
+- W51: Function discovery stopped by a round limit
+- W52: Capability questions answered carelessly
+- W53: `GetFullPathName` without normalising
+- W54: The game starts a helper program
+- W55: The CRT is a DLL
+- W56: Input devices that are created but never report
+- W57: DLL images on top of the Java heap
+- W58: Key names from the keyboard layout
+- W59: A layout stub that answers "failure" politely
+- W60: Sound effects through the Audio Compression Manager
+- W61: Files only the installer creates
+- W62: Settings ignored without a message
+- W63: Vertical field of view from height/width
+- W64: The heap grew into the guest stack
+- W65: The free low addresses changed with the Android version
+- W66: Menus, loading screens and movies stretched on a wide phone
+- W67: The sea is missing: occlusion queries answered 0
+- W68: Bump formats refused, `texbem` not translated
+- W69: `mov a0.x` in vs_1_1 rounds down, `mova` in vs_2_0 to the nearest
+- W70: Fill the screen with 4:3 menus without stretching
+- W71: "My saves are gone" after a restart
+- W72: A lookup that misses, asked 65,000 times
+- W73: The loading screen is part of the loading time
+- W74: A stubbed `SetFileTime` disables the game's cache
+- W75: Decompression as translated code
+- W76: A game this large does not survive in the background
+- W77: A PC menu fitted to the phone screen is still too small for a finger
+- W78: Shared condition flags cost a third of the frame
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -242,6 +275,9 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T36: Release text names another build
 - T37: Input state machines tested only by hand on the phone
 - T38: GitHub release asset over 2 GiB rejected with HTTP 422
+- T39: "2 skipped" in a differential test was the bug
+- T40: A probe that could not have worked
+- T41: All levels without a GPU
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion
