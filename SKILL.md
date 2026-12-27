@@ -99,7 +99,8 @@ the human's own runs. Never write "works" without a label.
 22. **Fill the phone's screen by default.** For a 4:3 game widen the camera's view window and the 2D screen in the game (14 s14.8), do not stretch; menus too, no bars (W70).
    Offer the original shape as an option.
    Before publishing a commercial game, ask the owner whether it goes public. If it does, publish the APK and data as a public release with `auth none`,
-   credit the rights holders and offer a takedown; otherwise list it without a download. An APK holds code derived from the exe even when the data is separate.
+   credit the rights holders and offer a takedown; otherwise list it without a download. An APK holds code derived from the exe even when the data is separate:
+   a shop sign-in in the app (`GogData`) covers the data, not that code.
 
 ## The procedure (phases, each ends in a gate)
 Load only the references of the phase you are in. Run `port.py doctor` at the start of every session that builds: a dead or emulated compiler

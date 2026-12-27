@@ -265,7 +265,7 @@ through an extra assembly instead of a patched DLL. The converters published in 
 
 ## J. Far Cry 1.40 (Windows 2004, i386 PE32, CryEngine 1: one exe and 25 DLLs -> ARM64 Linux -> APK, device-run)
 - Input: the owner's own GOG copy; nothing of the game is published. About 96,000 lifted functions, Direct3D 9 with vs/ps 1.1-2.0, and a shader compiler program the game starts itself (W54).
-- Four phone rounds: 0.2 ran at 52-60 fps, then out of memory (W65); 0.3 had black bars and no sea; 0.4 "Works great!", then the owner asked for larger menus, faster loading and more speed; 0.5 answers those and awaits the phone.
+- Four phone rounds: 0.2 ran at 52-60 fps, then out of memory (W65); 0.3 had black bars and no sea; 0.4 "Works great!", then the owner asked for larger menus, faster loading and more speed; 0.5 answers those: "The game works great" (owner, no log).
 - Every one of these faults was present from the first build and none printed an error: a query that answers 0 (W67), refused formats (W68), a file time that is not stored (W74). Search the log for "refused", "failed" and stubbed calls before the owner finds the effect.
 - 0.5, benchmarked on the ARM64 host: Training load 137-151 s to 28 s; own CPU per frame 9.9 to 6.1 ms (W72-W75, W78). The two APKs' libraries under Android's linker without a GPU, same spot in Pier: load 77 to 25 s, 18.6 to 13.9 ms CPU per frame (benchmarked, Neoverse-N1).
 - Lost time: comfort came last. A menu that is right on a monitor needs its own pass for fingers (W70, W77), and a large game must survive a look at another app (W76); plan both for the first phone build.

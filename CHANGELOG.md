@@ -9,6 +9,7 @@
 - `w32_missing_file()`: a port can wrap a script inside the game's archive; the campaign page of Far Cry opens on the newest save.
 - Speed: `flag_local.py` keeps the x86 condition flags inside each function (a third less CPU per frame, benchmarked on the host); remembered export lookups, real file times, native zlib hook, loading screens that do not wait for the display (W72-W75, W78).
 - Phone comfort: menus split into parts and enlarged (`flat_views.example.c`), `GameService.java` keeps the game in memory for half an hour (W76, W77). `multi-image/frame_cpu.sh` measures a frame without the software GL.
+- Far Cry 0.5 device-run on the S23 (owner, no log); listed on the site and in the README without a download: a shop sign-in in the app covers the data, not the translated program.
 - Bug classes W46-W78, T39-T41; 14 s14.10; `runs/far-cry-1/`.
 
 ## 0.17 (2026-12-25) - TMNT 2 public build 4, phone-log frame rates, flicker gone
