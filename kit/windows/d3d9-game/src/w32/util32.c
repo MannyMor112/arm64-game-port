@@ -114,7 +114,8 @@ static void win_to_host(char *tmp, char *out, size_t cap) {
     if (p[0] && p[1] == ':' && (p[2] == '/' || p[2] == 0)) {
         int had_slash = (p[2] == '/');
         p += had_slash ? 3 : 2;
-        if (!strncasecmp(p, "TMNT2", 5) && (p[5] == '/' || p[5] == 0)) p += p[5] ? 6 : 5;   /* the fixed install folder */
+        const size_t gn = sizeof W32_GAME_DIR - 1;
+        if (!strncasecmp(p, W32_GAME_DIR, gn) && (p[gn] == '/' || p[gn] == 0)) p += p[gn] ? gn + 1 : gn;   /* the fixed install folder */
         else if (*gd && (!strncasecmp(p, gd, strlen(gd)) && (p[strlen(gd)] == '/' || p[strlen(gd)] == 0))) {
             /* "C:\\dir\\..." -> host absolute "/dir/..." */
             snprintf(out, cap, "/%s", p);

@@ -172,7 +172,7 @@ int32_t HeapFree(int32_t heap, int32_t flags, int32_t ptr) {
 int32_t HeapDestroy(int32_t heap) { (void)heap; return 1; }
 int32_t HeapSize(int32_t heap, int32_t flags, int32_t ptr) { (void)heap; (void)flags; return (int32_t)w32_gsize((uint32_t)ptr); }
 int32_t HeapSetInformation(int32_t h, int32_t cls, int32_t info, int32_t len) { (void)h; (void)cls; (void)info; (void)len; return 1; }
-int32_t GetProcessHeaps(int32_t n, int32_t arr) { if (n) *(uint32_t *)(uintptr_t)arr = 0x50000000; return 1; }
+int32_t GetProcessHeaps(int32_t n, int32_t arr) { if (n) *(uint32_t *)(uintptr_t)(uint32_t)arr = 0x50000000; return 1; }
 
 /* VirtualAlloc/VirtualQuery/VirtualFree are used heavily by the MSVC CRT heap and by FC3's own allocator
  * (reserve a region, commit pages inside it, query the MBI to release region by region).  Track every
@@ -226,14 +226,14 @@ int32_t VirtualFree(int32_t addr_in, int32_t size_in, int32_t type) {
 }
 int32_t VirtualProtect(int32_t addr, int32_t size, int32_t prot, int32_t old) {
     (void)addr; (void)size; (void)prot;
-    if (old) *(uint32_t *)(uintptr_t)old = 4;
+    if (old) *(uint32_t *)(uintptr_t)(uint32_t)old = 4;
     return 1;
 }
 int32_t VirtualQuery(int32_t addr_in, int32_t out, int32_t len) {
     (void)len;
     uint32_t addr = (uint32_t)addr_in;
     if (!out) return 0;
-    uint32_t *o = (uint32_t *)(uintptr_t)out;
+    uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
     memset(o, 0, 0x1C);
     o[0] = addr & ~0xFFFu;               /* BaseAddress */
     o[1] = addr & ~0xFFFu;               /* AllocationBase */
@@ -300,6 +300,19 @@ static int missing_fd(const char *path) {
     if (fd < 0 || write(fd, t, n) != (ssize_t)n) { w32_log("missing_fd: %s", strerror(errno)); if (fd >= 0) close(fd); return -1; }
     lseek(fd, 0, SEEK_SET); return fd;
 }
+/* Windows says 3 (ERROR_PATH_NOT_FOUND) when the folder is missing and 2 when only the file is. Games create the
+   folders of a save path only on 3. */
+static uint32_t w32_missing_error(const char *path)
+{
+    char dir[1024];
+    const char *e = strrchr(path, '/');
+    struct stat st;
+    if (!e || e == path || (size_t)(e - path) >= sizeof dir) return 2;
+    memcpy(dir, path, (size_t)(e - path));
+    dir[e - path] = 0;
+    return stat(dir, &st) == 0 && S_ISDIR(st.st_mode) ? 2 : 3;
+}
+
 int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,
                     int32_t tmpl) {
     (void)share; (void)sa; (void)tmpl;
@@ -322,12 +335,12 @@ int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int
     int fd = open(path, fl, 0644);
     if (fd < 0 && errno == ENOENT && fl == O_RDONLY) { fd = missing_fd(path); if (fd < 0) errno = ENOENT; }
     if (fd < 0) w32_log("CreateFileA(%s) failed: %s", path, strerror(errno));
-    if (fd < 0) { last_error = errno == EEXIST ? 80 : errno == EACCES ? 5 : 2; return -1; }
+    if (fd < 0) { last_error = errno == EEXIST ? 80 : errno == EACCES ? 5 : w32_missing_error(path); return -1; }
     int h = w32_ht_add((void *)(intptr_t)fd, rd ? HF_READ : HF_WRITE);
-    static uint32_t seen[64]; static volatile unsigned nseen;      /* each file once: streamed music opens its file several times a second */
+    static uint32_t seen[2048]; static volatile unsigned nseen;      /* each file once: streamed music opens its file several times a second */
     uint32_t hash = 5381; for (const char *c = path; *c; c++) hash = hash * 33 ^ (uint8_t)*c;
-    unsigned k = 0; while (k < nseen && k < 64 && seen[k] != hash) k++;
-    if (k == nseen && k < 64) { seen[k] = hash; nseen = k + 1; w32_log("CreateFileA(%s) -> h=%#x", path, h); }
+    unsigned k = 0; while (k < nseen && k < 2048 && seen[k] != hash) k++;
+    if (k == nseen && k < 2048) { seen[k] = hash; nseen = k + 1; w32_log("CreateFileA(%s) -> h=%#x", path, h); }
     return h;
 }
 int32_t CreateFileW(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,
@@ -384,7 +397,7 @@ int32_t SetFilePointer(int32_t h, int32_t lo, int32_t hi, int32_t method) {
        NULL => 32-bit signed distance; non-NULL => 64-bit signed distance at *lp and new high written back. */
     int64_t off;
     if (hi) {
-        int32_t highv = *(int32_t *)(uintptr_t)hi;
+        int32_t highv = *(int32_t *)(uintptr_t)(uint32_t)hi;
         off = ((int64_t)highv << 32) | (int64_t)(uint32_t)lo;
     } else {
         off = (int64_t)(int32_t)lo;
@@ -392,11 +405,11 @@ int32_t SetFilePointer(int32_t h, int32_t lo, int32_t hi, int32_t method) {
     int whence = method == 1 ? SEEK_CUR : method == 2 ? SEEK_END : SEEK_SET;
     off_t r = lseek(fd, (off_t)off, whence);
     if (r == (off_t)-1) { last_error = 25 /*ERROR_SEEK*/; return (int32_t)-1; }
-    if (hi) *(int32_t *)(uintptr_t)hi = (int32_t)((uint64_t)r >> 32);
+    if (hi) *(int32_t *)(uintptr_t)(uint32_t)hi = (int32_t)((uint64_t)r >> 32);
     if (getenv("FC3_FIOLOG")) {
         static unsigned n; if (n++ < 80 || (n % 100000) == 0)
             w32_log("SetFilePointer h=%#x fd=%d lo=%d highp=%#x*=%d method=%d -> %lld (n=%u)",
-                    h, fd, lo, hi, hi ? *(int32_t *)(uintptr_t)hi : 0, method, (long long)r, n);
+                    h, fd, lo, hi, hi ? *(int32_t *)(uintptr_t)(uint32_t)hi : 0, method, (long long)r, n);
     }
     return (int32_t)(uint32_t)r;
 }
@@ -405,7 +418,7 @@ int32_t GetFileSize(int32_t h, int32_t high) {
     if (fd < 0) return -1;
     struct stat st;
     if (fstat(fd, &st) != 0) return -1;
-    if (high) *(uint32_t *)(uintptr_t)high = (uint32_t)(st.st_size >> 32);
+    if (high) *(uint32_t *)(uintptr_t)(uint32_t)high = (uint32_t)(st.st_size >> 32);
     return (int32_t)st.st_size;
 }
 int32_t SetEndOfFile(int32_t h) {
@@ -455,7 +468,10 @@ int32_t CreateDirectoryA(int32_t name, int32_t sa) {
     (void)sa;
     char path[1024];
     w32_path_a((uint32_t)name, path, sizeof path);
-    return mkdir(path, 0755) == 0;
+    if (!mkdir(path, 0755)) return 1;
+    last_error = errno == EEXIST ? 183 : 3;
+    if (errno != EEXIST) w32_log("CreateDirectoryA(%s): %s", path, strerror(errno));
+    return 0;
 }
 
 static int glob_match(const char *pat, const char *s) {
@@ -532,10 +548,10 @@ int32_t GetModuleFileNameA(int32_t hmod, int32_t buf, int32_t n) {
     for (int i = 0; i < w32_image_count; i++) if (w32_images[i].base == (uint32_t)hmod) name = w32_images[i].file;
     char hostp[1024], path[1024];
     snprintf(hostp, sizeof hostp, "%s/%s", w32_gamedir(), name);
-    if (access(hostp, R_OK) == 0) snprintf(path, sizeof path, "C:\\TMNT2\\%s", name);
-    else snprintf(path, sizeof path, "C:\\TMNT2\\%s", name);
+    if (access(hostp, R_OK) == 0) snprintf(path, sizeof path, "C:\\" W32_GAME_DIR "\\%s", name);
+    else snprintf(path, sizeof path, "C:\\" W32_GAME_DIR "\\%s", name);
     if ((int)strlen(path) + 1 > n) return n;
-    memcpy((void *)(uintptr_t)buf, path, strlen(path) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, path, strlen(path) + 1);
     return (int32_t)strlen(path);
 }
 int32_t GetModuleFileNameW(int32_t hmod, int32_t buf, int32_t n) {
@@ -586,7 +602,7 @@ int32_t MultiByteToWideChar(int32_t cp, int32_t flags, int32_t src, int32_t slen
     char tmp[4096];
     if (slen < 0) w32_a2u((uint32_t)src, tmp, sizeof tmp);
     else { int n = slen < (int32_t)sizeof tmp - 1 ? slen : (int32_t)sizeof tmp - 1;
-           memcpy(tmp, (const void *)(uintptr_t)src, (size_t)n); tmp[n] = 0; }
+           memcpy(tmp, (const void *)(uintptr_t)(uint32_t)src, (size_t)n); tmp[n] = 0; }
     if (!dst) return (int32_t)strlen(tmp);
     w32_u2w_buf(tmp, (uint32_t)dst, (uint32_t)dlen);
     return (int32_t)strlen(tmp);
@@ -604,7 +620,7 @@ int32_t WideCharToMultiByte(int32_t cp, int32_t flags, int32_t src, int32_t slen
         /* explicit wide length: may include the NUL terminator and/or be empty (empty env block) */
         n = 0;
         for (int32_t i = 0; i < slen && n + 4 < sizeof tmp; i++) {
-            uint32_t ch = (uint32_t)((const uint16_t *)(uintptr_t)src)[i];
+            uint32_t ch = (uint32_t)((const uint16_t *)(uintptr_t)(uint32_t)src)[i];
             if (ch == 0) { tmp[n++] = 0; continue; }
             if (ch < 0x80) tmp[n++] = (char)ch;
             else if (ch < 0x800) { tmp[n++] = (char)(0xC0 | (ch >> 6)); tmp[n++] = (char)(0x80 | (ch & 0x3F)); }
@@ -614,8 +630,8 @@ int32_t WideCharToMultiByte(int32_t cp, int32_t flags, int32_t src, int32_t slen
     }
     if (!dst) return (int32_t)n;
     uint32_t copy = (uint32_t)dlen > n ? n : (uint32_t)dlen;
-    if (copy) memcpy((void *)(uintptr_t)dst, tmp, copy);
-    if (dlen > 0 && copy < (uint32_t)dlen) ((char *)(uintptr_t)dst)[copy] = 0;
+    if (copy) memcpy((void *)(uintptr_t)(uint32_t)dst, tmp, copy);
+    if (dlen > 0 && copy < (uint32_t)dlen) ((char *)(uintptr_t)(uint32_t)dst)[copy] = 0;
     return (int32_t)n;
 }
 int32_t GetACP(void) { return 1252; }
@@ -624,7 +640,7 @@ int32_t IsValidCodePage(int32_t cp) { (void)cp; return 1; }
 int32_t GetCPInfo(int32_t cp, int32_t info) {
     (void)cp;
     if (info) {
-        uint8_t *o = (uint8_t *)(uintptr_t)info;
+        uint8_t *o = (uint8_t *)(uintptr_t)(uint32_t)info;
         memset(o, 0, 20);
         *(uint32_t *)(o + 0) = 1;   /* MaxCharSize = 1 for SBCS */
         o[4] = '?';                 /* DefaultChar */
@@ -646,8 +662,8 @@ int32_t GetStringTypeW(int32_t type, int32_t src, int32_t n, int32_t out) {
     (void)type;
     if (!src || !out) return 1;
     if (n < 0) n = 0;
-    uint16_t *o = (uint16_t *)(uintptr_t)out;
-    const uint16_t *s = (const uint16_t *)(uintptr_t)src;
+    uint16_t *o = (uint16_t *)(uintptr_t)(uint32_t)out;
+    const uint16_t *s = (const uint16_t *)(uintptr_t)(uint32_t)src;
     for (int32_t i = 0; i < n; i++) {
         uint32_t ch = s[i];
         uint16_t v = ctype1_of(ch);
@@ -659,8 +675,8 @@ int32_t GetStringTypeW(int32_t type, int32_t src, int32_t n, int32_t out) {
 int32_t GetStringTypeA(int32_t locale, int32_t type, int32_t src, int32_t n, int32_t out) {
     (void)locale;
     if (!src || !out) return 1;
-    uint16_t *o = (uint16_t *)(uintptr_t)out;
-    const unsigned char *s = (const unsigned char *)(uintptr_t)src;
+    uint16_t *o = (uint16_t *)(uintptr_t)(uint32_t)out;
+    const unsigned char *s = (const unsigned char *)(uintptr_t)(uint32_t)src;
     for (int32_t i = 0; i < n; i++) {
         uint32_t ch = s[i];
         uint16_t v = ctype1_of(ch);
@@ -671,18 +687,18 @@ int32_t GetStringTypeA(int32_t locale, int32_t type, int32_t src, int32_t n, int
 }
 int32_t LCMapStringW(int32_t locale, int32_t flags, int32_t src, int32_t n, int32_t dst, int32_t dlen) {
     (void)locale; (void)flags;
-    if (n < 0) n = (int32_t)(strlen((const char *)(uintptr_t)src));
+    if (n < 0) n = (int32_t)(strlen((const char *)(uintptr_t)(uint32_t)src));
     if (dlen < n) return 0;
-    memcpy((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, (size_t)n * 2);
-    *(uint16_t *)(uintptr_t)(dst + 2 * n) = 0;
+    memcpy((void *)(uintptr_t)(uint32_t)dst, (const void *)(uintptr_t)(uint32_t)src, (size_t)n * 2);
+    *(uint16_t *)(uintptr_t)(uint32_t)(dst + 2 * n) = 0;
     return n;
 }
 int32_t LCMapStringA(int32_t locale, int32_t flags, int32_t src, int32_t n, int32_t dst, int32_t dlen) {
     (void)locale; (void)flags;
-    if (n < 0) n = (int32_t)strlen((const char *)(uintptr_t)src);
+    if (n < 0) n = (int32_t)strlen((const char *)(uintptr_t)(uint32_t)src);
     if (dlen < n) return 0;
-    memcpy((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, (size_t)n);
-    ((char *)(uintptr_t)dst)[n] = 0;
+    memcpy((void *)(uintptr_t)(uint32_t)dst, (const void *)(uintptr_t)(uint32_t)src, (size_t)n);
+    ((char *)(uintptr_t)(uint32_t)dst)[n] = 0;
     return n;
 }
 int32_t GetLocaleInfoW(int32_t locale, int32_t type, int32_t dst, int32_t n) {
@@ -692,7 +708,7 @@ int32_t GetLocaleInfoW(int32_t locale, int32_t type, int32_t dst, int32_t n) {
 int32_t GetLocaleInfoA(int32_t locale, int32_t type, int32_t dst, int32_t n) {
     const char *s = "English_United States.1252";
     if ((int)strlen(s) + 1 > n) return 0;
-    memcpy((void *)(uintptr_t)dst, s, strlen(s) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)dst, s, strlen(s) + 1);
     return (int32_t)strlen(s) + 1;
 }
 int32_t GetUserDefaultLCID(void) { return 0x409; }
@@ -727,19 +743,19 @@ int32_t GetEnvironmentVariableA(int32_t name, int32_t buf, int32_t n) {
     const char *v = getenv(b);
     if (!v) return 0;
     if ((int)strlen(v) + 1 > n) return (int32_t)strlen(v) + 1;
-    memcpy((void *)(uintptr_t)buf, v, strlen(v) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, v, strlen(v) + 1);
     return (int32_t)strlen(v);
 }
 int32_t GetTempPathA(int32_t n, int32_t buf) {
-    const char *p = "C:\\TMNT2\\";
+    const char *p = "C:\\" W32_GAME_DIR "\\";
     if ((int)strlen(p) + 1 > n) return 0;
-    memcpy((void *)(uintptr_t)buf, p, strlen(p) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, p, strlen(p) + 1);
     return (int32_t)strlen(p);
 }
 int32_t GetCurrentDirectoryA(int32_t n, int32_t buf) {
-    const char *p = "C:\\TMNT2";
+    const char *p = "C:\\" W32_GAME_DIR;
     if ((int)strlen(p) + 1 > n) return (int32_t)strlen(p) + 1;
-    memcpy((void *)(uintptr_t)buf, p, strlen(p) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, p, strlen(p) + 1);
     return (int32_t)strlen(p);
 }
 int32_t SetCurrentDirectoryA(int32_t path) {
@@ -753,7 +769,7 @@ int32_t GetFullPathNameA(int32_t name, int32_t n, int32_t buf, int32_t filepart)
     w32_a2u((uint32_t)name, in, sizeof in);
     if (in[0] && in[1] == ':') snprintf(b, sizeof b, "%s", in);
     else if (in[0] == '\\' || in[0] == '/') snprintf(b, sizeof b, "C:%s", in);
-    else snprintf(b, sizeof b, "C:\\TMNT2\\%s", in);
+    else snprintf(b, sizeof b, "C:\\" W32_GAME_DIR "\\%s", in);
     {   /* collapse \\. and \\.. and doubled separators, as Windows does: pak lookups compare the result as text */
         char o[1024]; size_t k = 2; memcpy(o, b, 2); const char *q = b + 2;
         while (*q) {
@@ -768,7 +784,7 @@ int32_t GetFullPathNameA(int32_t name, int32_t n, int32_t buf, int32_t filepart)
         o[k] = 0; strcpy(b, o);
     }
     if ((int)strlen(b) + 1 > n) return (int32_t)strlen(b) + 1;
-    memcpy((void *)(uintptr_t)buf, b, strlen(b) + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, b, strlen(b) + 1);
     if (filepart) { char *z = strrchr(b, '\\'); *(uint32_t *)(uintptr_t)(uint32_t)filepart = z && z[1] ? (uint32_t)buf + (uint32_t)(z + 1 - b) : 0; }
     return (int32_t)strlen(b);
 }
@@ -776,7 +792,7 @@ int32_t GetFullPathNameA(int32_t name, int32_t n, int32_t buf, int32_t filepart)
 /* ---- system info ---- */
 int32_t GetSystemInfo(int32_t out) {
     if (out) {
-        uint32_t *o = (uint32_t *)(uintptr_t)out;
+        uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
         memset(o, 0, 36);
         o[0] = 0;                /* wProcessorArchitecture = INTEL, wReserved = 0 */
         o[1] = 0x1000;           /* dwPageSize */
@@ -793,15 +809,15 @@ int32_t GetSystemInfo(int32_t out) {
 int32_t GetLogicalProcessorInformation(int32_t buf, int32_t retlen) {
     /* Two logical processors, matching GetSystemInfo's dwNumberOfProcessors. */
     const uint32_t n = 2, need = n * 16;
-    uint32_t have = retlen ? *(uint32_t *)(uintptr_t)retlen : 0;
-    if (retlen) *(uint32_t *)(uintptr_t)retlen = need;
+    uint32_t have = retlen ? *(uint32_t *)(uintptr_t)(uint32_t)retlen : 0;
+    if (retlen) *(uint32_t *)(uintptr_t)(uint32_t)retlen = need;
     if (!buf || !retlen || have < need) {
         SetLastError(122); /* ERROR_INSUFFICIENT_BUFFER */
         return 0;
     }
-    memset((void *)(uintptr_t)buf, 0, need);
+    memset((void *)(uintptr_t)(uint32_t)buf, 0, need);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t *e = (uint32_t *)(uintptr_t)(buf + i * 16);
+        uint32_t *e = (uint32_t *)(uintptr_t)(uint32_t)(buf + i * 16);
         e[0] = 1u << i;   /* ProcessorMask */
         e[1] = 0;         /* Relationship = RelationProcessorCore */
     }
@@ -810,10 +826,10 @@ int32_t GetLogicalProcessorInformation(int32_t buf, int32_t retlen) {
 int32_t GetVersion(void) { return 0x23F00206; }   /* 6.02.9200 */
 int32_t GetVersionExA(int32_t out) {
     if (out) {
-        uint32_t *o = (uint32_t *)(uintptr_t)out;
+        uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
         o[0] = 276;
         o[1] = 6; o[2] = 1; o[3] = 7601; o[4] = 2;   /* VER_PLATFORM_WIN32_NT, Windows 7 SP1 */
-        ((char *)(uintptr_t)out)[20] = 0;
+        ((char *)(uintptr_t)(uint32_t)out)[20] = 0;
     }
     return 1;
 }
@@ -832,7 +848,7 @@ int32_t GetSystemTime(int32_t out) { return put_systemtime(out, 0); }
 int32_t GetLocalTime(int32_t out) { return put_systemtime(out, 1); }
 int32_t IsDebuggerPresent(void) { return 0; }
 int32_t OutputDebugStringA(int32_t s) {
-    const char *p = (const char *)(uintptr_t)s;
+    const char *p = (const char *)(uintptr_t)(uint32_t)s;
     if (p) w32_log("ODS: %s", p);
     return 0;
 }
@@ -855,21 +871,21 @@ int32_t RaiseException(int32_t code, int32_t flags, int32_t nargs, int32_t args)
 int32_t RtlUnwind(int32_t a, int32_t b, int32_t c, int32_t d) { (void)a;(void)b;(void)c;(void)d; return 0; }
 int32_t SetConsoleCtrlHandler(int32_t f, int32_t add) { (void)f; (void)add; return 1; }
 int32_t TerminateProcess(int32_t h, int32_t code) { (void)h; w32_log("TerminateProcess(%d)", code); _exit(0); return 0; }
-int32_t ExitProcess(int32_t code) { uint32_t *sp=(uint32_t*)(uintptr_t)esp; w32_log("ExitProcess(%d) pc=%#llx esp=%#x stack=%#x,%#x,%#x,%#x,%#x,%#x", code, (unsigned long long)_asm_program_counter, esp, sp?sp[0]:0,sp?sp[1]:0,sp?sp[2]:0,sp?sp[3]:0,sp?sp[4]:0,sp?sp[5]:0); _exit(code); return 0; }
+int32_t ExitProcess(int32_t code) { uint32_t *sp=(uint32_t*)(uintptr_t)esp; w32_log("ExitProcess(%d) pc=%#llx esp=%#x stack=%#x,%#x,%#x,%#x,%#x,%#x", code, (unsigned long long)_asm_program_counter, esp, sp?sp[0]:0,sp?sp[1]:0,sp?sp[2]:0,sp?sp[3]:0,sp?sp[4]:0,sp?sp[5]:0); { void w32_stack_codes(int); if (code) w32_stack_codes(3000); } _exit(code); return 0; }
 int32_t SwitchToThread(void) { sched_yield(); return 1; }
-int32_t GetStartupInfoA(int32_t out) { if (out) memset((void *)(uintptr_t)out, 0, 68); return 0; }
-int32_t GetStartupInfoW(int32_t out) { if (out) memset((void *)(uintptr_t)out, 0, 104); return 0; }
+int32_t GetStartupInfoA(int32_t out) { if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 68); return 0; }
+int32_t GetStartupInfoW(int32_t out) { if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 104); return 0; }
 
 /* ---- interlocked ---- */
-int32_t InterlockedIncrement(int32_t p) { return (int32_t)__atomic_add_fetch((int *)p ? (int *)(uintptr_t)p : 0, 1, __ATOMIC_SEQ_CST); }
-int32_t InterlockedDecrement(int32_t p) { return (int32_t)__atomic_sub_fetch((int *)(uintptr_t)p, 1, __ATOMIC_SEQ_CST); }
-int32_t InterlockedExchange(int32_t p, int32_t v) { return (int32_t)__atomic_exchange_n((int *)(uintptr_t)p, (int)v, __ATOMIC_SEQ_CST); }
+int32_t InterlockedIncrement(int32_t p) { return (int32_t)__atomic_add_fetch((int *)p ? (int *)(uintptr_t)(uint32_t)p : 0, 1, __ATOMIC_SEQ_CST); }
+int32_t InterlockedDecrement(int32_t p) { return (int32_t)__atomic_sub_fetch((int *)(uintptr_t)(uint32_t)p, 1, __ATOMIC_SEQ_CST); }
+int32_t InterlockedExchange(int32_t p, int32_t v) { return (int32_t)__atomic_exchange_n((int *)(uintptr_t)(uint32_t)p, (int)v, __ATOMIC_SEQ_CST); }
 int32_t InterlockedCompareExchange(int32_t p, int32_t a, int32_t b) {
     int expected = (int)b;
-    __atomic_compare_exchange_n((int *)(uintptr_t)p, &expected, (int)a, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    __atomic_compare_exchange_n((int *)(uintptr_t)(uint32_t)p, &expected, (int)a, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return expected;
 }
-int32_t InterlockedExchangeAdd(int32_t p, int32_t v) { return (int32_t)__atomic_fetch_add((int *)(uintptr_t)p, (int)v, __ATOMIC_SEQ_CST); }
+int32_t InterlockedExchangeAdd(int32_t p, int32_t v) { return (int32_t)__atomic_fetch_add((int *)(uintptr_t)(uint32_t)p, (int)v, __ATOMIC_SEQ_CST); }
 
 /* ---- registry: a flat in-memory tree that survives the process ---- */
 typedef struct { char key[256]; char name[128]; char value[1024]; uint32_t type; } regent;
@@ -908,14 +924,14 @@ int32_t RegOpenKeyExA(int32_t hkey, int32_t sub, int32_t opt, int32_t sam, int32
     }
     if (w32_verbose > 1) w32_log("RegOpenKeyExA(%s) -> %s", c, known ? "OK" : "NOT_FOUND");
     if (!known) return 2;   /* ERROR_FILE_NOT_FOUND: stops enumeration loops cleanly */
-    if (out) *(uint32_t *)(uintptr_t)out = 0x70000001;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0x70000001;
     return 0;
 }
 int32_t RegCreateKeyExA(int32_t hkey, int32_t sub, int32_t r, int32_t cls, int32_t opt, int32_t sam,
                         int32_t sa, int32_t out, int32_t disp) {
     (void)hkey; (void)r; (void)cls; (void)opt; (void)sam; (void)sa;
-    if (out) *(uint32_t *)(uintptr_t)out = 0x70000001;
-    if (disp) *(uint32_t *)(uintptr_t)disp = 1;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0x70000001;
+    if (disp) *(uint32_t *)(uintptr_t)(uint32_t)disp = 1;
     return 0;
 }
 int32_t RegSetValueExA(int32_t hkey, int32_t name, int32_t res, int32_t type, int32_t data, int32_t len) {
@@ -929,7 +945,7 @@ int32_t RegSetValueExA(int32_t hkey, int32_t name, int32_t res, int32_t type, in
     snprintf(regs[i].name, sizeof regs[i].name, "%s", n);
     regs[i].type = (uint32_t)type;
     uint32_t copy = (uint32_t)len > sizeof regs[i].value ? (uint32_t)sizeof regs[i].value : (uint32_t)len;
-    memcpy(regs[i].value, (const void *)(uintptr_t)data, copy);
+    memcpy(regs[i].value, (const void *)(uintptr_t)(uint32_t)data, copy);
     return 0;
 }
 int32_t RegQueryValueExA(int32_t hkey, int32_t name, int32_t res, int32_t type, int32_t data, int32_t len) {
@@ -940,17 +956,17 @@ int32_t RegQueryValueExA(int32_t hkey, int32_t name, int32_t res, int32_t type, 
     uint32_t i = reg_find(k, n);
     if (i == (uint32_t)-1) {
         if (!strcmp(n, "~MHz")) {                      /* CPU speed: plausible 3 GHz DWORD */
-            if (type) *(uint32_t *)(uintptr_t)type = 4; /* REG_DWORD */
-            if (len) *(uint32_t *)(uintptr_t)len = 4;
-            if (data) { uint32_t mhz = 3000; memcpy((void *)(uintptr_t)data, &mhz, 4); }
+            if (type) *(uint32_t *)(uintptr_t)(uint32_t)type = 4; /* REG_DWORD */
+            if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = 4;
+            if (data) { uint32_t mhz = 3000; memcpy((void *)(uintptr_t)(uint32_t)data, &mhz, 4); }
             return 0;
         }
         return 2;                                       /* ERROR_FILE_NOT_FOUND: let the game use defaults */
     }
     uint32_t nbytes = (uint32_t)strlen(regs[i].value) + 1;
-    if (type) *(uint32_t *)(uintptr_t)type = regs[i].type;
-    if (len) *(uint32_t *)(uintptr_t)len = nbytes;
-    if (data) memcpy((void *)(uintptr_t)data, regs[i].value, nbytes);
+    if (type) *(uint32_t *)(uintptr_t)(uint32_t)type = regs[i].type;
+    if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = nbytes;
+    if (data) memcpy((void *)(uintptr_t)(uint32_t)data, regs[i].value, nbytes);
     return 0;
 }
 int32_t RegCloseKey(int32_t h) { (void)h; return 0; }
@@ -990,7 +1006,11 @@ int32_t InitializeCriticalSectionAndSpinCount(int32_t obj, int32_t spin) { retur
 int32_t DeleteCriticalSection(int32_t obj) { (void)obj; return 0; }
 int32_t EnterCriticalSection(int32_t obj) {
     crsec *c = crsec_of((uint32_t)obj);
-    if (c) pthread_mutex_lock(&c->m);
+    if (c && pthread_mutex_trylock(&c->m)) {
+        extern int w32_d3d_mt; void w32_d3d_yield(int);
+        if (w32_d3d_mt) w32_d3d_yield(1);        /* its holder may be waiting for the Direct3D device */
+        pthread_mutex_lock(&c->m);
+    }
     return 0;
 }
 int32_t LeaveCriticalSection(int32_t obj) {

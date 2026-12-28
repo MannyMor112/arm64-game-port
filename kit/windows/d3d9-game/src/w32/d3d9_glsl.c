@@ -657,8 +657,10 @@ static bool emit_body(Ctx *c, Text *t) {
         case OP_M4x4: case OP_M4x3: case OP_M3x4: case OP_M3x3: case OP_M3x2: {
             unsigned rows = op == OP_M4x4 || op == OP_M3x4 ? 4 : op == OP_M3x2 ? 2 : 3;
             bool four = op == OP_M4x4 || op == OP_M4x3;
-            uint32_t mtok = c->code[p - 1];
-            if ((mtok & 0x2000) && !c->sm1) return fail(c, "relative matrix");
+            /* the matrix is the last operand; from vs_2_0 on a relative one (a bone palette, c[a0.x + n]) is two tokens */
+            uint32_t mtok = c->code[p - 1], mrel = 0;
+            bool rel2 = !c->sm1 && (c->code[p - 2] & 0x2000) && reg_type(c->code[p - 2]) == T_CONST;
+            if (rel2) { mrel = mtok; mtok = c->code[p - 2]; }
             size_t n = 0;
             n += snprintf(value + n, sizeof(value) - n, "vec4(");
             for (unsigned r = 0; r < 4; ++r) {
@@ -666,11 +668,11 @@ static bool emit_body(Ctx *c, Text *t) {
                 char row[320];
                 size_t q = 0;
                 uint32_t rt = mtok + r;
-                uint32_t tmp[1] = {rt};
+                uint32_t tmp[2] = {rt, mrel};
                 Ctx sub = *c;
                 sub.code = tmp;
-                sub.words = 1;
-                if (!source(&sub, &q, 1, row, sizeof(row))) return fail(c, "%s", c->info->error);
+                sub.words = rel2 ? 2 : 1;
+                if (!source(&sub, &q, sub.words, row, sizeof(row))) return fail(c, "%s", c->info->error);
                 c->temps = sub.temps;
                 if (four) n += snprintf(value + n, sizeof(value) - n, "%sdot(%s, %s)", r ? ", " : "", s[0], row);
                 else n += snprintf(value + n, sizeof(value) - n, "%sdot((%s).xyz, (%s).xyz)", r ? ", " : "", s[0], row);

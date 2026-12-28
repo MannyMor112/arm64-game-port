@@ -46,6 +46,7 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - L35: Jump table with a hoisted, copied or spilled base
 - L36: Functions without an FDE
 - L37: Jump-table target that begins with `mov r32, same r32`
+- L38: A tail call out of a function that holds a live setjmp
 
 ## [R. Runtime / ABI classes (Linux and Android)](bugs/R.md)
 - R1: Callback imports receive x86 VMAs
@@ -217,6 +218,17 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W76: A game this large does not survive in the background
 - W77: A PC menu fitted to the phone screen is still too small for a finger
 - W78: Shared condition flags cost a third of the frame
+- W79: Imports by ordinal
+- W80: Guest pointers above 2 GiB sign-extended in shims
+- W81: Script coroutines made from setjmp and a changed esp
+- W82: Two threads draw on one device (D3DCREATE_MULTITHREADED, 0x4)
+- W83: FindResource and LoadString find nothing
+- W84: "Not enough disk space" on a large disk
+- W85: Saves fail because the folder is never made
+- W86: qsort does nothing
+- W87: printf into its own argument
+- W88: Characters are invisible, everything else is right
+- W89: HLSL compiled when the game starts
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -278,6 +290,10 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T39: "2 skipped" in a differential test was the bug
 - T40: A probe that could not have worked
 - T41: All levels without a GPU
+- T42: A missing object is skipped and blamed on something else
+- T43: The test ran the old program
+- T44: The reference is wrong
+- T45: "No crash" is not a pass
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion

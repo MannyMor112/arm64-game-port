@@ -1,4 +1,4 @@
-/* crt_rt.c - support for the MSVC runtime shims: qsort callback bridge, control word, SEH/C++ throw plumbing. */
+/* crt_rt.c - support for the MSVC runtime shims: qsort, control word, SEH/C++ throw plumbing. */
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
@@ -21,8 +21,6 @@ extern __thread volatile uint32_t eax, ecx, edx, ebx, esp, ebp, esi, edi;
 extern __thread volatile uint8_t cf;
 extern __thread unsigned char __tls_arena[];
 
-/* lifted address of the guest comparator, set around each qsort/bsearch call */
-static int32_t guest_cmp;
 int32_t w32_call_guest(int32_t vma, int32_t a, int32_t b);
 void w32_path_a(uint32_t gpath, char *out, size_t cap);
 void w32_x87_push(double d);
@@ -31,34 +29,30 @@ int32_t w32_sscanf(uint32_t src, uint32_t fmtp, uint32_t ap);
 FILE *w32_file(uint32_t g);
 
 /* guest-heap allocation for the MSVC runtime shims: host malloc pointers do not fit in a 32-bit guest slot
- * (and may land inside the PROT_NONE arena). Each block carries its size in a 4-byte header. */
+ * (and may land inside the PROT_NONE arena). Blocks are really freed (rt32.c, w32_galloc). */
 uint32_t w32_guest_alloc(uint32_t n);
-uint32_t w32_crt_malloc(uint32_t n) {
-    if (!n) n = 1;
-    uint32_t p = w32_guest_alloc(n + 8);
-    *(uint32_t *)(uintptr_t)p = n;
-    return p + 8;
-}
+uint32_t w32_crt_malloc(uint32_t n) { return w32_galloc(n ? n : 1); }
 uint32_t w32_crt_calloc(uint32_t a, uint32_t b) {
-    uint32_t n = a * b;
-    if (!n) n = 1;
-    uint32_t p = w32_guest_alloc(n + 8);
-    *(uint32_t *)(uintptr_t)p = n;
-    memset((void *)(uintptr_t)(p + 8), 0, n);
-    return p + 8;
+    uint64_t n = (uint64_t)a * b;
+    if (n > 0x7fffffffu) return 0;
+    uint32_t p = w32_crt_malloc((uint32_t)n);
+    memset((void *)(uintptr_t)p, 0, n);
+    return p;
+}
+void w32_crt_free(uint32_t p) {
+    static int warned;
+    if (!w32_gfree(p) && warned++ < 8) w32_log("free(%#x): not a live block", p);
 }
 uint32_t w32_crt_realloc(uint32_t oldp, uint32_t n) {
     if (!oldp) return w32_crt_malloc(n);
-    uint32_t oldn = *(const uint32_t *)(uintptr_t)(oldp - 8);
-    if (!n) n = 1;
-    uint32_t p = w32_guest_alloc(n + 8);
-    *(uint32_t *)(uintptr_t)p = n;
-    uint32_t cp = oldn < n ? oldn : n;
-    memcpy((void *)(uintptr_t)(p + 8), (const void *)(uintptr_t)oldp, cp);
-    return p + 8;
+    if (!n) { w32_crt_free(oldp); return 0; }
+    uint32_t oldn = w32_gsize(oldp), p = w32_crt_malloc(n);
+    if (oldn == ~0u) { w32_log("realloc(%#x): not a live block", oldp); return p; }
+    memcpy((void *)(uintptr_t)p, (const void *)(uintptr_t)oldp, oldn < n ? oldn : n);
+    w32_crt_free(oldp);
+    return p;
 }
-void w32_crt_free(uint32_t p) { (void)p; }
-uint32_t w32_crt_msize(uint32_t p) { return p ? *(const uint32_t *)(uintptr_t)(p - 8) : 0; }
+uint32_t w32_crt_msize(uint32_t p) { return p ? w32_gsize(p) : 0; }
 uint32_t w32_crt_strdup(uint32_t gs) {
     if (!gs) return 0;
     const char *s = (const char *)(uintptr_t)gs;
@@ -226,7 +220,64 @@ int32_t w32_vfprintf_g(uint32_t g, uint32_t fmt, uint32_t ap) {
     return wf_write(g, buf, n);
 }
 
-int32_t w32_qsort_cb(int32_t a, int32_t b) { return w32_call_guest(guest_cmp, a, b); }
+/* qsort/bsearch with a guest comparator. Not the host's qsort: it may hand the comparator a copy outside the guest's 4 GiB, and equal
+ * elements must end up where MSVC puts them (same median, same cutoff, same scan order). */
+static void q_swap(uint32_t a, uint32_t b, uint32_t w) {
+    uint8_t *p = (uint8_t *)(uintptr_t)a, *q = (uint8_t *)(uintptr_t)b;
+    if (a != b) while (w--) { uint8_t t = *p; *p++ = *q; *q++ = t; }
+}
+#define QC(a, b) w32_call_guest(cmp, (int32_t)(a), (int32_t)(b))
+int32_t w32_qsort(uint32_t base, uint32_t n, uint32_t w, int32_t cmp) {
+    struct { uint32_t lo, hi; } st[34];
+    int sp = 0;
+    if (n < 2 || !w) return 0;
+    uint32_t lo = base, hi = base + (n - 1) * w;
+    for (;;) {
+        uint32_t cnt = (hi - lo) / w + 1;
+        if (cnt <= 8) {
+            for (; hi > lo; hi -= w) {
+                uint32_t max = lo;
+                for (uint32_t p = lo + w; p <= hi; p += w) if (QC(p, max) > 0) max = p;
+                q_swap(max, hi, w);
+            }
+        } else {
+            uint32_t mid = lo + cnt / 2 * w, l = lo, h = hi;
+            if (QC(lo, mid) > 0) q_swap(lo, mid, w);
+            if (QC(lo, hi) > 0) q_swap(lo, hi, w);
+            if (QC(mid, hi) > 0) q_swap(mid, hi, w);
+            for (;;) {
+                if (mid > l) do l += w; while (l < mid && QC(l, mid) <= 0);
+                if (mid <= l) do l += w; while (l <= hi && QC(l, mid) <= 0);
+                do h -= w; while (h > mid && QC(h, mid) > 0);
+                if (h < l) break;
+                q_swap(l, h, w);
+                if (mid == h) mid = l;
+            }
+            h += w;
+            if (mid < h) do h -= w; while (h > mid && !QC(h, mid));
+            if (mid >= h) do h -= w; while (h > lo && !QC(h, mid));
+            if ((int32_t)(h - lo) >= (int32_t)(hi - l)) {
+                if (lo < h) { st[sp].lo = lo; st[sp++].hi = h; }
+                if (l < hi) { lo = l; continue; }
+            } else {
+                if (l < hi) { st[sp].lo = l; st[sp++].hi = hi; }
+                if (lo < h) { hi = h; continue; }
+            }
+        }
+        if (!sp) return 0;
+        lo = st[--sp].lo; hi = st[sp].hi;
+    }
+}
+uint32_t w32_bsearch(uint32_t key, uint32_t base, uint32_t n, uint32_t w, int32_t cmp) {
+    while (n) {
+        uint32_t mid = base + n / 2 * w;
+        int32_t r = QC(key, mid);
+        if (!r) return mid;
+        if (r > 0) { base = mid + w; n -= n / 2 + 1; } else n /= 2;
+    }
+    return 0;
+}
+#undef QC
 
 static uint32_t crt_cw = 0x027F;
 int32_t w32_controlfp(void) { return (int32_t)crt_cw; }
@@ -368,8 +419,8 @@ static void argv_init(void) {
 int32_t w32_getmainargs(int32_t parc, int32_t parv, int32_t penv, int32_t wild, int32_t si) {
     (void)wild; (void)si; (void)penv;
     argv_init();
-    if (parc) *(uint32_t *)(uintptr_t)parc = n_args_g;
-    if (parv) *(uint32_t *)(uintptr_t)parv = argv_g;
+    if (parc) *(uint32_t *)(uintptr_t)(uint32_t)parc = n_args_g;
+    if (parv) *(uint32_t *)(uintptr_t)(uint32_t)parv = argv_g;
     return 0;
 }
 
@@ -398,17 +449,17 @@ int32_t *w32_errno_cell(void) {
     return (int32_t *)(uintptr_t)errno_cell_addr;
 }
 
-/* aligned allocations (MSVC _aligned_malloc family); guest arena never frees */
+/* aligned allocations (MSVC _aligned_malloc family) */
 uint32_t w32_crt_aligned_malloc(uint32_t size, uint32_t align) {
     if (!align || (align & (align - 1))) align = 16;
     if (align < 16) align = 16;
-    uint32_t raw = w32_guest_alloc(size + align + 8);
+    uint32_t raw = w32_galloc(size + align + 8);
     uint32_t p = (raw + 8 + align - 1) & ~(align - 1);
     *(uint32_t *)(uintptr_t)(p - 8) = raw;
     *(uint32_t *)(uintptr_t)(p - 4) = size;
     return p;
 }
-void w32_crt_aligned_free(uint32_t p) { (void)p; }
+void w32_crt_aligned_free(uint32_t p) { if (p) w32_gfree(*(const uint32_t *)(uintptr_t)(p - 8)); }
 uint32_t w32_crt_aligned_msize(uint32_t p) { return p ? *(const uint32_t *)(uintptr_t)(p - 4) : 0; }
 uint32_t w32_crt_aligned_realloc(uint32_t p, uint32_t size, uint32_t align) {
     uint32_t n = w32_crt_aligned_malloc(size, align);
@@ -416,13 +467,15 @@ uint32_t w32_crt_aligned_realloc(uint32_t p, uint32_t size, uint32_t align) {
         uint32_t old = w32_crt_aligned_msize(p);
         uint32_t cp = old < size ? old : size;
         if (cp) memcpy((void *)(uintptr_t)n, (const void *)(uintptr_t)p, cp);
+        w32_crt_aligned_free(p);
     }
     return n;
 }
 uint32_t w32_crt_recalloc(uint32_t p, uint32_t num, uint32_t size) {
     uint32_t total = num * size;
+    uint32_t old = p ? w32_gsize(p) : 0;       /* before the realloc: it frees p */
+    if (old == ~0u) old = 0;
     uint32_t n = w32_crt_realloc(p, total);
-    uint32_t old = p ? *(const uint32_t *)(uintptr_t)(p - 8) : 0;
     if (total > old) memset((void *)(uintptr_t)(n + old), 0, total - old);
     return n;
 }
@@ -655,7 +708,7 @@ static char *win_u16_to_u8(uint32_t g) {
     return out;
 }
 
-int32_t w32_vformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
+static int32_t vformat_raw(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
     if (!fmt) return 0;
     const char *f = fmt;
     uint32_t p = ap;
@@ -760,7 +813,7 @@ int32_t w32_vformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
                 else { EMIT_VAL("(null)", spec); }
             } else {
                 spec[si] = 's'; spec[si+1] = 0;
-                EMIT_VAL(v ? (const char *)(uintptr_t)v : "(null)", spec);
+                EMIT_VAL(v ? (const char *)(uintptr_t)(uint32_t)v : "(null)", spec);
             }
             continue;
         }
@@ -775,7 +828,7 @@ int32_t w32_vformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
         }
         if (hconv == 'n') {
             uint32_t v = win_rd32(p); p += 4;
-            if (v) { uint32_t nv = (uint32_t)pos; memcpy((void *)(uintptr_t)v, &nv, 4); }
+            if (v) { uint32_t nv = (uint32_t)pos; memcpy((void *)(uintptr_t)(uint32_t)v, &nv, 4); }
             continue;
         }
         /* unknown: copy the literal conversion text, consume one slot */
@@ -791,6 +844,33 @@ int32_t w32_vformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
     return (int32_t)pos;
 }
 
+/* Games append with sprintf(buf, "%s%s", buf, more), and MSVC's printf writes in the same order as it reads, so that is fine there.
+ * Format into a buffer of our own first. */
+static int32_t vformat_tmp(const char *fmt, uint32_t ap, char *tmp, uint32_t cap, char **r) {
+    int32_t n = vformat_raw(tmp, cap, fmt, ap);
+    *r = tmp;
+    if (n >= (int32_t)cap && (*r = malloc((size_t)n + 1))) vformat_raw(*r, (uint32_t)n + 1, fmt, ap);
+    else if (!*r) { *r = tmp; n = (int32_t)cap - 1; }
+    return n;
+}
+int32_t w32_vformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
+    char tmp[2048], *r;
+    if (!out || !cap) return vformat_raw(NULL, 0, fmt, ap);
+    int32_t n = vformat_tmp(fmt, ap, tmp, sizeof tmp, &r), k = (uint32_t)n < cap ? n : (int32_t)cap - 1;
+    memcpy(out, r, (size_t)k); out[k] = 0;
+    if (r != tmp) free(r);
+    return n;
+}
+/* _snprintf, _vsnprintf (and vsnprintf before the UCRT): no terminator when the text fills the buffer, -1 when it does not fit */
+int32_t w32_vsnformat(char *out, uint32_t cap, const char *fmt, uint32_t ap) {
+    char tmp[2048], *r;
+    if (!out || !cap) return out ? -1 : vformat_raw(NULL, 0, fmt, ap);
+    int32_t n = vformat_tmp(fmt, ap, tmp, sizeof tmp, &r);
+    memcpy(out, r, (uint32_t)n < cap ? (size_t)n + 1 : cap);
+    if (r != tmp) free(r);
+    return (uint32_t)n <= cap ? n : -1;
+}
+
 /* thiscall helper: MSVC passes `this` in ecx */
 int32_t w32_container_base12_ctor(void) {
     uint32_t self = ecx;
@@ -798,80 +878,22 @@ int32_t w32_container_base12_ctor(void) {
     return (int32_t)self;
 }
 
-/* ------------------------------------------------------------------ setjmp/longjmp for the lifted register bank
- * MSVC _setjmp3/longjmp are called from lifted code through generated import thunks. Every thunk first calls
- * w32_thunk_enter(ra, fp, &w32_thunk_ctx), which snapshots the lifted caller's host AArch64 context (return
- * address, x29, sp and callee-saved x19-x28) in TLS. w32_setjmp3 records that snapshot in a slot keyed by env.
- * longjmp restores the lifted caller's host context and branches straight to the instruction after the call to
- * _setjmp3 (with x0 = val so the lifted code stores eax = val). The setjmp'ing lifted frame is still live on the
- * host stack; dead frames below it are simply discarded. */
-typedef struct {
-    uint64_t x19, x20, x21, x22, x23, x24, x25, x26, x27, x28;
-    uintptr_t fp, sp, pc;
-} W32ThunkCtx;
-__thread W32ThunkCtx w32_thunk_ctx;
-
-__attribute__((naked)) void w32_thunk_enter(void *ra, void *fp, W32ThunkCtx *ctx) {
-    __asm__ volatile(
-        "stp x19, x20, [x2, #0]\n"
-        "stp x21, x22, [x2, #16]\n"
-        "stp x23, x24, [x2, #32]\n"
-        "stp x25, x26, [x2, #48]\n"
-        "stp x27, x28, [x2, #64]\n"
-        "ldr x9, [x1]\n"             /* tucked-away caller x29 in the thunk's frame record */
-        "str x9, [x2, #80]\n"
-        "add x9, x1, #16\n"          /* caller's sp at the call (frame record is 16 bytes at top of frame) */
-        "str x9, [x2, #88]\n"
-        "str x0, [x2, #96]\n"        /* return address into the lifted caller */
-        "ret\n");
-}
-__attribute__((naked, noreturn)) void w32_host_resume(W32ThunkCtx *host, uint32_t val) {
-    __asm__ volatile(
-        "ldp x19, x20, [x0, #0]\n"
-        "ldp x21, x22, [x0, #16]\n"
-        "ldp x23, x24, [x0, #32]\n"
-        "ldp x25, x26, [x0, #48]\n"
-        "ldp x27, x28, [x0, #64]\n"
-        "ldr x9, [x0, #80]\n"
-        "ldr x10, [x0, #88]\n"
-        "ldr x16, [x0, #96]\n"
-        "mov x29, x9\n"
-        "mov sp, x10\n"
-        "mov x0, x1\n"
-        "br x16\n");
-}
-
-typedef struct {
-    uint32_t env;
-    W32ThunkCtx host;
-    uint32_t esp, ebx, esi, edi, ebp;
-    int used;
-} WfJmp;
-static __thread WfJmp wf_jmp[1024];
-static WfJmp *wfj_slot(uint32_t env) {
-    for (int i = 0; i < 1024; i++) if (wf_jmp[i].used && wf_jmp[i].env == env) return &wf_jmp[i];
-    for (int i = 0; i < 1024; i++) if (!wf_jmp[i].used) { wf_jmp[i].used = 1; wf_jmp[i].env = env; return &wf_jmp[i]; }
-    return NULL;
-}
+/* ------------------------------------------------------------------ setjmp/longjmp of a CRT that is a shim
+ * lift_pe.py starts a continuation function after every call to an imported _setjmp3. That function takes a host setjmp in its own C
+ * frame, keyed by the guest env pointer, so _setjmp3 only has to fill the guest env the way MSVC does; w32_guest_longjmp reads it back. */
+extern __thread volatile uint32_t __fs_base;
+void w32_guest_longjmp(uint32_t env, uint32_t val);
 int32_t w32_setjmp3(uint32_t env, int32_t count) {
+    uint32_t *f = (uint32_t *)(uintptr_t)env;
     (void)count;
-    if (!env) return 0;
-    WfJmp *s = wfj_slot(env);
-    if (!s) { w32_log("setjmp: no slot"); return 0; }
-    s->host = w32_thunk_ctx;
-    s->esp = esp + 4;                /* cdecl import: the return slot is popped by w32_import_call */
-    s->ebx = ebx; s->esi = esi; s->edi = edi; s->ebp = ebp;
-    *(uint32_t *)(uintptr_t)env = 0x4a4d5042u;
+    f[0] = ebp; f[1] = ebx; f[2] = edi; f[3] = esi;
+    f[4] = esp;                                      /* still at the return slot; longjmp continues at esp + 4 */
+    f[5] = *(uint32_t *)(uintptr_t)esp;
+    f[6] = __fs_base ? *(uint32_t *)(uintptr_t)__fs_base : 0xFFFFFFFFu;
+    f[7] = 0xFFFFFFFFu; f[8] = 0x56433230u; f[9] = 0;     /* try level, 'VC20', no unwind function */
     return 0;
 }
-int32_t w32_longjmp(uint32_t env, int32_t val) {
-    WfJmp *s = NULL;
-    for (int i = 0; i < 1024; i++) if (wf_jmp[i].used && wf_jmp[i].env == env) { s = &wf_jmp[i]; break; }
-    if (!s) { w32_log("longjmp: no setjmp for %#x", env); return 0; }
-    ebx = s->ebx; esi = s->esi; edi = s->edi; ebp = s->ebp; esp = s->esp;
-    w32_host_resume(&s->host, (uint32_t)(val ? val : 1));
-    __builtin_unreachable();
-}
+int32_t w32_longjmp(uint32_t env, int32_t val) { w32_guest_longjmp(env, (uint32_t)val); return 0; }
 
 /* ------------------------------------------------------------------ filesystem (_stat64 family, paths) */
 static void stat_common(uint32_t out, const char *hp, int is64) {
@@ -970,14 +992,9 @@ uint32_t w32_getcwd(uint32_t buf, int32_t size) {
     uint32_t n = size > 0 ? (uint32_t)size : 260;
     if (!buf) buf = w32_crt_malloc(n);
     if (!buf) return 0;
-    char tmp[1024];
-    if (!getcwd(tmp, sizeof tmp)) { *w32_errno_cell() = errno ? errno : 2; return 0; }
-    if (n > 1) {
-        size_t l = strlen(tmp);
-        if (l > n - 2) l = n - 2;
-        memcpy((void *)(uintptr_t)buf, tmp, l);
-        ((char *)(uintptr_t)buf)[l] = 0;
-    }
+    const char *dir = "C:\\" W32_GAME_DIR;          /* the guest's own folder: never the host path */
+    if (strlen(dir) + 1 > n) { *w32_errno_cell() = ERANGE; return 0; }
+    strcpy((char *)(uintptr_t)buf, dir);
     return buf;
 }
 

@@ -104,8 +104,8 @@ static char *trim(char *s) {
     return s;
 }
 int32_t GetPrivateProfileStringA(int32_t app, int32_t key, int32_t def, int32_t buf, int32_t n, int32_t file) {
-    const char *a = (const char *)(uintptr_t)app, *k = (const char *)(uintptr_t)key;
-    const char *val = def ? (const char *)(uintptr_t)def : "";
+    const char *a = (const char *)(uintptr_t)(uint32_t)app, *k = (const char *)(uintptr_t)(uint32_t)key;
+    const char *val = def ? (const char *)(uintptr_t)(uint32_t)def : "";
     char path[1024]; w32_path_a((uint32_t)file, path, sizeof path);
     char *text = ini_load(path), *save = NULL; int in = 0;
     if (text && a && k) for (char *l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
@@ -115,12 +115,12 @@ int32_t GetPrivateProfileStringA(int32_t app, int32_t key, int32_t def, int32_t 
         if (eq) { *eq = 0; if (!strcasecmp(trim(l), k)) { val = trim(eq + 1); break; } }
     }
     w32_log("INI [%s] %s = \"%s\"", a ? a : "", k ? k : "", val);
-    if (n > 0) snprintf((char *)(uintptr_t)buf, (size_t)n, "%s", val);
+    if (n > 0) snprintf((char *)(uintptr_t)(uint32_t)buf, (size_t)n, "%s", val);
     free(text);
-    return n > 0 ? (int32_t)strlen((char *)(uintptr_t)buf) : 0;
+    return n > 0 ? (int32_t)strlen((char *)(uintptr_t)(uint32_t)buf) : 0;
 }
 int32_t WritePrivateProfileStringA(int32_t app, int32_t key, int32_t val, int32_t file) {
-    const char *a = (const char *)(uintptr_t)app, *k = (const char *)(uintptr_t)key, *v = (const char *)(uintptr_t)val;
+    const char *a = (const char *)(uintptr_t)(uint32_t)app, *k = (const char *)(uintptr_t)(uint32_t)key, *v = (const char *)(uintptr_t)(uint32_t)val;
     if (!a || !k) return 1;
     char path[1024]; w32_path_a((uint32_t)file, path, sizeof path);
     char *text = ini_load(path), *save = NULL; int in = 0, done = 0;
@@ -144,29 +144,17 @@ int32_t WritePrivateProfileStringA(int32_t app, int32_t key, int32_t val, int32_
 
 /* ---- small ones ---- */
 int32_t GetThreadPriority(int32_t h) { (void)h; return 0; }
-int32_t lstrcmpiA(int32_t a, int32_t b) { return strcasecmp((const char *)(uintptr_t)a, (const char *)(uintptr_t)b); }
+int32_t lstrcmpiA(int32_t a, int32_t b) { return strcasecmp((const char *)(uintptr_t)(uint32_t)a, (const char *)(uintptr_t)(uint32_t)b); }
 int32_t GetDiskFreeSpaceA(int32_t root, int32_t spc, int32_t bps, int32_t fr, int32_t tot) {
     (void)root;
-    if (spc) *(uint32_t *)(uintptr_t)spc = 8;
-    if (bps) *(uint32_t *)(uintptr_t)bps = 512;
-    if (fr) *(uint32_t *)(uintptr_t)fr = 4u << 20;
-    if (tot) *(uint32_t *)(uintptr_t)tot = 8u << 20;
+    if (spc) *(uint32_t *)(uintptr_t)(uint32_t)spc = 8;
+    if (bps) *(uint32_t *)(uintptr_t)(uint32_t)bps = 512;
+    if (fr) *(uint32_t *)(uintptr_t)(uint32_t)fr = (1u << 18) - 1;       /* just under 1 GB: 2005 code multiplies in 32 bits, 16 GB came out as 0 */
+    if (tot) *(uint32_t *)(uintptr_t)(uint32_t)tot = 1u << 19;
     return 1;
 }
 int32_t GetMenu(int32_t h) { (void)h; return 0; }
 int32_t FindWindowA(int32_t c, int32_t t) { (void)c; (void)t; return 0; }
 int32_t SetRect(int32_t r, int32_t l, int32_t t, int32_t rr, int32_t b) {
-    int32_t *p = (int32_t *)(uintptr_t)r; p[0] = l; p[1] = t; p[2] = rr; p[3] = b; return 1;
-}
-
-/* The game lists modes above 1024x768 only when its graphics device object has the high-resolution flag (+0x34)
- * set, and nothing in the PC build sets it. The object is not published yet while it counts display modes, so
- * find it on the caller's stack. */
-void tmnt_allow_hires(void) {
-    uint32_t low = w32_guest_alloc(16);     /* the arena grows down: everything above is mapped */
-    for (uint32_t a = esp; a < esp + 1024; a += 4) {
-        uint32_t o = *(uint32_t *)(uintptr_t)a;
-        if (o < low || o >= 0x70000000u || (o & 3)) continue;
-        if (*(uint32_t *)(uintptr_t)o == 0x663d40u) { *(uint32_t *)(uintptr_t)(o + 0x34) = 1; return; }
-    }
+    int32_t *p = (int32_t *)(uintptr_t)(uint32_t)r; p[0] = l; p[1] = t; p[2] = rr; p[3] = b; return 1;
 }

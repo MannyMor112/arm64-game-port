@@ -61,7 +61,7 @@ int32_t CreateStreamOnHGlobal(int32_t hglobal, int32_t del, int32_t out) {
     uint32_t obj = mk_com(16);
     *(uint32_t *)(uintptr_t)(obj + 8) = (uint32_t)hglobal;
     *(uint32_t *)(uintptr_t)(obj + 12) = (uint32_t)del;
-    if (out) *(uint32_t *)(uintptr_t)out = obj;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = obj;
     if (getenv("W32_TRACE")) w32_log("CreateStreamOnHGlobal(%#x) -> %#x", hglobal, obj);
     return 0;
 }
@@ -107,7 +107,7 @@ static uint32_t dxx_mk_obj(uint32_t kind, uint32_t subkind, uint32_t vt) {
 }
 int32_t dxx_QueryInterface(int32_t o, int32_t riid, int32_t out) {
     (void)riid;
-    if (out) *(uint32_t *)(uintptr_t)out = (uint32_t)o;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = (uint32_t)o;
     return 0;
 }
 int32_t dxx_AddRef(int32_t o) { (void)o; return 1; }
@@ -147,7 +147,7 @@ int32_t dxx_InitProvider(int32_t o, int32_t params) { (void)o; (void)params; ret
 int32_t dxx_GetRoot(int32_t o, int32_t out) {
     (void)o;
     if (!g_dxd_root_obj) g_dxd_root_obj = dxx_mk_cont(1);
-    if (out) *(uint32_t *)(uintptr_t)out = g_dxd_root_obj;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = g_dxd_root_obj;
     return 0;
 }
 int32_t dxx_GetChild(int32_t o, int32_t nameW, int32_t out) {
@@ -157,29 +157,29 @@ int32_t dxx_GetChild(int32_t o, int32_t nameW, int32_t out) {
     if (kind != 2) return 0x80004005;
     if (sub == 1) {
         if (dxx_wstr_eq((uint32_t)nameW, "DxDiag_SystemInfo")) {
-            if (out) *(uint32_t *)(uintptr_t)out = dxx_mk_cont(2);
+            if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = dxx_mk_cont(2);
             return 0;
         }
         if (dxx_wstr_eq((uint32_t)nameW, "DxDiag_DisplayDevices")) {
-            if (out) *(uint32_t *)(uintptr_t)out = dxx_mk_cont(3);
+            if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = dxx_mk_cont(3);
             return 0;
         }
     } else if (sub == 3) {
         if (dxx_wstr_eq((uint32_t)nameW, "0")) {
-            if (out) *(uint32_t *)(uintptr_t)out = dxx_mk_cont(4);
+            if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = dxx_mk_cont(4);
             return 0;
         }
     }
     return 0x80004005;
 }
 static void dxx_v_u32(int32_t var, uint32_t val) {
-    uint8_t *p = (uint8_t *)(uintptr_t)var;
+    uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)var;
     memset(p, 0, 16);
     *(uint16_t *)p = 19; /* VT_UI4 */
     *(uint32_t *)(p + 8) = val;
 }
 static void dxx_v_bstr(int32_t var, const char *s) {
-    uint8_t *p = (uint8_t *)(uintptr_t)var;
+    uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)var;
     memset(p, 0, 16);
     *(uint16_t *)p = 8; /* VT_BSTR */
     *(uint32_t *)(p + 8) = dxx_gwstr(s);
@@ -208,11 +208,11 @@ int32_t dxx_GetProp(int32_t o, int32_t nameW, int32_t var) {
     return 0x80004005;
 }
 static int guid_is(int32_t g, const uint8_t b[16]) {
-    return g && memcmp((const void *)(uintptr_t)g, b, 16) == 0;
+    return g && memcmp((const void *)(uintptr_t)(uint32_t)g, b, 16) == 0;
 }
 static void guid_fmt(int32_t g, char *out) {
     if (!g) { strcpy(out, "(null)"); return; }
-    const uint8_t *b = (const uint8_t *)(uintptr_t)g;
+    const uint8_t *b = (const uint8_t *)(uintptr_t)(uint32_t)g;
     sprintf(out, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
             b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
 }
@@ -245,6 +245,9 @@ int32_t CoCreateInstance(int32_t clsid, int32_t outer, int32_t ctx, int32_t iid,
         0x90, 0xa9, 0x5e, 0x9a, 0x34, 0x30, 0x6f, 0x4d,
         0x91, 0x28, 0x01, 0xf3, 0xc6, 0x10, 0x22, 0xbc
     };
+    /* CLSID_DirectSound {47d4d946-62e8-11cf-93bc-444553540000}, CLSID_DirectSound8 {3901cc3f-84b5-4fa4-ba35-aa8172b8a09b} */
+    static const uint8_t clsid_ds[16] = {0x46, 0xd9, 0xd4, 0x47, 0xe8, 0x62, 0xcf, 0x11, 0x93, 0xbc, 0x44, 0x45, 0x53, 0x54, 0, 0};
+    static const uint8_t clsid_ds8[16] = {0x3f, 0xcc, 0x01, 0x39, 0xb5, 0x84, 0xa4, 0x4f, 0xba, 0x35, 0xaa, 0x81, 0x72, 0xb8, 0xa0, 0x9b};
     uint32_t o;
     if (guid_is(clsid, clsid_wpc)) {
         w32_log("CoCreateInstance(WindowsParentalControls) -> CLASS_E_CLASSNOTAVAILABLE");
@@ -253,6 +256,9 @@ int32_t CoCreateInstance(int32_t clsid, int32_t outer, int32_t ctx, int32_t iid,
     if (guid_is(clsid, clsid_dxdiag)) {
         o = dxx_mk_obj(1, 0, dxx_prov_vt());
         if (getenv("W32_TRACE")) w32_log("CoCreateInstance(DxDiagProvider) -> %#x", o);
+    } else if (guid_is(clsid, clsid_ds) || guid_is(clsid, clsid_ds8)) {
+        int32_t DirectSoundCreate(int32_t guid, int32_t out, int32_t outer);
+        return DirectSoundCreate(0, out, 0);                 /* OpenAL32.dll (Creative, 2004) creates it this way */
     } else if (guid_is(clsid, clsid_mmdev)) {
         o = ws_Wsamk_enumerator();
         w32_log("CoCreateInstance(MMDeviceEnumerator) -> %#x", o);
@@ -263,10 +269,10 @@ int32_t CoCreateInstance(int32_t clsid, int32_t outer, int32_t ctx, int32_t iid,
         guid_fmt(clsid, cs); guid_fmt(iid, is);
         /* as on a PC without that class: a made-up object has methods with the wrong argument counts and corrupts the caller's stack */
         w32_log("CoCreateInstance(unknown clsid %s iid %s) -> class not registered", cs, is);
-        if (!getenv("W32_FAKE_COM")) { if (out) *(uint32_t *)(uintptr_t)out = 0; return (int32_t)0x80040154; }
+        if (!getenv("W32_FAKE_COM")) { if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0; return (int32_t)0x80040154; }
         o = mk_com(32);
     }
-    if (out) *(uint32_t *)(uintptr_t)out = o;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = o;
     return 0;
 }
 int32_t CoSetProxyBlanket(int32_t proxy, int32_t authn, int32_t authz, int32_t princ, int32_t authlvl,
@@ -276,22 +282,22 @@ int32_t CoSetProxyBlanket(int32_t proxy, int32_t authn, int32_t authz, int32_t p
 }
 int32_t SysAllocString(int32_t wsrc) {
     uint32_t n = 0;
-    if (wsrc) while (*(const uint16_t *)(uintptr_t)(wsrc + 2 * n)) n++;
+    if (wsrc) while (*(const uint16_t *)(uintptr_t)(uint32_t)(wsrc + 2 * n)) n++;
     uint32_t p = w32_guest_alloc(4 + 2 * (n + 1));
     *(uint32_t *)(uintptr_t)p = 2 * n;
-    if (wsrc) memcpy((void *)(uintptr_t)(p + 4), (const void *)(uintptr_t)wsrc, 2 * n);
+    if (wsrc) memcpy((void *)(uintptr_t)(p + 4), (const void *)(uintptr_t)(uint32_t)wsrc, 2 * n);
     *(uint16_t *)(uintptr_t)(p + 4 + 2 * n) = 0;
     return (int32_t)(p + 4);
 }
 int32_t SysFreeString(int32_t bstr) { (void)bstr; return 0; }
-int32_t VariantInit(int32_t v) { if (v) memset((void *)(uintptr_t)v, 0, 16); return 0; }
-int32_t VariantClear(int32_t v) { if (v) memset((void *)(uintptr_t)v, 0, 16); return 0; }
+int32_t VariantInit(int32_t v) { if (v) memset((void *)(uintptr_t)(uint32_t)v, 0, 16); return 0; }
+int32_t VariantClear(int32_t v) { if (v) memset((void *)(uintptr_t)(uint32_t)v, 0, 16); return 0; }
 
 /* ---- GDI+ ---- */
 static uint32_t fake_token = 0x12345678;
 int32_t GdiplusStartup(int32_t token, int32_t input, int32_t output) {
     (void)input; (void)output;
-    if (token) *(uint32_t *)(uintptr_t)token = fake_token;
+    if (token) *(uint32_t *)(uintptr_t)(uint32_t)token = fake_token;
     return 0; /* Ok */
 }
 int32_t GdiplusShutdown(int32_t token) { (void)token; return 0; }
@@ -300,35 +306,35 @@ int32_t GdipFree(int32_t p) { (void)p; return 0; }
 int32_t GdipCreateBitmapFromStream(int32_t stream, int32_t out) {
     (void)stream;
     uint32_t b = w32_guest_alloc(32);
-    if (out) *(uint32_t *)(uintptr_t)out = b;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = b;
     return 0;
 }
 int32_t GdipCreateBitmapFromStreamICM(int32_t stream, int32_t out) { return GdipCreateBitmapFromStream(stream, out); }
 int32_t GdipDisposeImage(int32_t img) { (void)img; return 0; }
 int32_t GdipCloneImage(int32_t img, int32_t out) {
     uint32_t b = w32_guest_alloc(32);
-    if (out) *(uint32_t *)(uintptr_t)out = b;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = b;
     (void)img; return 0;
 }
 int32_t GdipCreateHBITMAPFromBitmap(int32_t bmp, int32_t out, int32_t bg) {
     (void)bmp; (void)bg;
-    if (out) *(uint32_t *)(uintptr_t)out = 0x730;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0x730;
     return 0;
 }
 
 /* ---- VERSION ---- */
 int32_t GetFileVersionInfoSizeA(int32_t file, int32_t handle) {
     (void)file;
-    if (handle) *(uint32_t *)(uintptr_t)handle = 0;
+    if (handle) *(uint32_t *)(uintptr_t)(uint32_t)handle = 0;
     return 512;
 }
 int32_t GetFileVersionInfoA(int32_t file, int32_t handle, int32_t len, int32_t data) {
     (void)file; (void)handle;
     if (data && len >= 52) {
-        uint8_t *p = (uint8_t *)(uintptr_t)data;
+        uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)data;
         memset(p, 0, (size_t)(len > 512 ? 512 : len));
         /* minimal VS_FIXEDFILEINFO at offset 40 */
-        uint32_t *f = (uint32_t *)(uintptr_t)(data + 40);
+        uint32_t *f = (uint32_t *)(uintptr_t)(uint32_t)(data + 40);
         f[0] = 0xFEEF04BD; f[1] = 0x00010000;
         f[2] = 0x00010000; f[3] = 0x00010000;  /* file version 1.0.0.1 */
         f[4] = 0x00010000; f[5] = 0x00010000;
@@ -338,8 +344,8 @@ int32_t GetFileVersionInfoA(int32_t file, int32_t handle, int32_t len, int32_t d
 int32_t VerQueryValueA(int32_t block, int32_t sub, int32_t out, int32_t len) {
     uint32_t version_ptr = (uint32_t)block + 40;
     (void)sub;
-    if (out) *(uint32_t *)(uintptr_t)out = version_ptr;
-    if (len) *(uint32_t *)(uintptr_t)len = 52;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = version_ptr;
+    if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = 52;
     return 1;
 }
 
@@ -367,37 +373,37 @@ int32_t ReportEventA(int32_t h, int32_t type, int32_t cat, int32_t id, int32_t s
 
 /* ---- PSAPI / IPHLPAPI / WININET ---- */
 int32_t GetPerformanceInfo(int32_t info, int32_t size) {
-    if (info) memset((void *)(uintptr_t)info, 0, (size_t)size);
+    if (info) memset((void *)(uintptr_t)(uint32_t)info, 0, (size_t)size);
     return 1;
 }
 int32_t GetAdaptersAddresses(int32_t family, int32_t flags, int32_t reserved, int32_t addrs, int32_t size) {
     (void)family;(void)flags;(void)reserved;(void)addrs;
-    if (size) *(uint32_t *)(uintptr_t)size = 0;
+    if (size) *(uint32_t *)(uintptr_t)(uint32_t)size = 0;
     return 232; /* ERROR_NO_DATA */
 }
-int32_t GetAdaptersInfo(int32_t info, int32_t size) { (void)info; if (size) *(uint32_t *)(uintptr_t)size = 0; return 111; }
+int32_t GetAdaptersInfo(int32_t info, int32_t size) { (void)info; if (size) *(uint32_t *)(uintptr_t)(uint32_t)size = 0; return 111; }
 int32_t GetIfEntry(int32_t row) { (void)row; return 1168; }
-int32_t GetBestInterface(int32_t dest, int32_t out) { (void)dest; if (out) *(uint32_t *)(uintptr_t)out = 1; return 0; }
-int32_t GetBestRoute(int32_t dest, int32_t src, int32_t out) { (void)dest;(void)src; if (out) memset((void *)(uintptr_t)out, 0, 24); return 0; }
-int32_t GetBestInterfaceEx(int32_t dest, int32_t out) { (void)dest; if (out) *(uint32_t *)(uintptr_t)out = 1; return 0; }
-int32_t GetIpAddrTable(int32_t table, int32_t size, int32_t order) { (void)table;(void)order; if (size) *(uint32_t *)(uintptr_t)size = 0; return 122; }
+int32_t GetBestInterface(int32_t dest, int32_t out) { (void)dest; if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 1; return 0; }
+int32_t GetBestRoute(int32_t dest, int32_t src, int32_t out) { (void)dest;(void)src; if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 24); return 0; }
+int32_t GetBestInterfaceEx(int32_t dest, int32_t out) { (void)dest; if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 1; return 0; }
+int32_t GetIpAddrTable(int32_t table, int32_t size, int32_t order) { (void)table;(void)order; if (size) *(uint32_t *)(uintptr_t)(uint32_t)size = 0; return 122; }
 int32_t InternetSetCookieExA(int32_t url, int32_t name, int32_t data, int32_t flags, int32_t cookie) {
     (void)url;(void)name;(void)data;(void)flags;(void)cookie; return 0;
 }
 int32_t InternetGetCookieExA(int32_t url, int32_t name, int32_t data, int32_t size, int32_t flags, int32_t res) {
     (void)url;(void)name;(void)data;(void)flags;(void)res;
-    if (size) *(uint32_t *)(uintptr_t)size = 0;
+    if (size) *(uint32_t *)(uintptr_t)(uint32_t)size = 0;
     return 0;
 }
 
 /* ---- XINPUT / DINPUT8 ---- */
-int32_t XInputGetState(int32_t idx, int32_t state) { (void)idx; if (state) memset((void *)(uintptr_t)state, 0, 16); return 1167; }
+int32_t XInputGetState(int32_t idx, int32_t state) { (void)idx; if (state) memset((void *)(uintptr_t)(uint32_t)state, 0, 16); return 1167; }
 int32_t XInputSetState(int32_t idx, int32_t vib) { (void)idx; (void)vib; return 1167; }
 /* ---- wsprintfA: simple user32 cdecl varargs ---- */
 int32_t wsprintfA(int32_t out, int32_t fmt, int32_t a2, int32_t a3, int32_t a4, int32_t a5, int32_t a6,
                   int32_t a7, int32_t a8, int32_t a9, int32_t a10, int32_t a11) {
-    const char *f = (const char *)(uintptr_t)fmt;
-    char *o = (char *)(uintptr_t)out;
+    const char *f = (const char *)(uintptr_t)(uint32_t)fmt;
+    char *o = (char *)(uintptr_t)(uint32_t)out;
     int32_t av[10] = { a2, a3, a4, a5, a6, a7, a8, a9, a10, a11 };
     int ai = 0;
     char *w = o;
@@ -407,7 +413,7 @@ int32_t wsprintfA(int32_t out, int32_t fmt, int32_t a2, int32_t a3, int32_t a4, 
         if (*f == '%') { *w++ = '%'; f++; continue; }
         while (*f && strchr("-+ #0.123456789l", *f)) f++;
         int32_t v = ai < 10 ? av[ai++] : 0;
-        if (*f == 's') { const char *s = v ? (const char *)(uintptr_t)v : "(null)"; while (*s) *w++ = *s++; }
+        if (*f == 's') { const char *s = v ? (const char *)(uintptr_t)(uint32_t)v : "(null)"; while (*s) *w++ = *s++; }
         else if (*f == 'c') { *w++ = (char)v; }
         else if (*f == 'x' || *f == 'X') { w += sprintf(w, *f == 'x' ? "%x" : "%X", (unsigned)v); }
         else if (*f == 'p') { w += sprintf(w, "%08X", (unsigned)v); }

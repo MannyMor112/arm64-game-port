@@ -16,17 +16,17 @@ static void wr(uint8_t *p, int i, float f) { memcpy(p + 4 * i, &f, 4); }
 int32_t D3DXMatrixTranspose(int32_t out, int32_t m) {
     if (!out || !m) return out;
     uint8_t t[64];
-    const uint8_t *s = (const uint8_t *)(uintptr_t)m;
+    const uint8_t *s = (const uint8_t *)(uintptr_t)(uint32_t)m;
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++) wr(t, c * 4 + r, rd(s, r * 4 + c));
-    memcpy((void *)(uintptr_t)out, t, 64);
+    memcpy((void *)(uintptr_t)(uint32_t)out, t, 64);
     return out;
 }
 
 int32_t D3DXMatrixInverse(int32_t out, int32_t pdet, int32_t m) {
     if (!out || !m) return out;
     float a[4][4];
-    const uint8_t *s = (const uint8_t *)(uintptr_t)m;
+    const uint8_t *s = (const uint8_t *)(uintptr_t)(uint32_t)m;
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++) a[r][c] = rd(s, r * 4 + c);
     /* 2x2 minors */
@@ -43,7 +43,7 @@ int32_t D3DXMatrixInverse(int32_t out, int32_t pdet, int32_t m) {
     float c1 = a[2][0] * a[3][2] - a[3][0] * a[2][2];
     float c0 = a[2][0] * a[3][1] - a[3][0] * a[2][1];
     float det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
-    if (pdet) { float d = det; memcpy((void *)(uintptr_t)pdet, &d, 4); }
+    if (pdet) { float d = det; memcpy((void *)(uintptr_t)(uint32_t)pdet, &d, 4); }
     if (det == 0.0f) return 0;
     float id = 1.0f / det;
     float r[4][4];
@@ -63,7 +63,7 @@ int32_t D3DXMatrixInverse(int32_t out, int32_t pdet, int32_t m) {
     r[3][1] = (a[0][0] * c3 - a[0][1] * c1 + a[0][2] * c0) * id;
     r[3][2] = (-a[3][0] * s3 + a[3][1] * s1 - a[3][2] * s0) * id;
     r[3][3] = (a[2][0] * s3 - a[2][1] * s1 + a[2][2] * s0) * id;
-    uint8_t *o = (uint8_t *)(uintptr_t)out;
+    uint8_t *o = (uint8_t *)(uintptr_t)(uint32_t)out;
     for (int rr = 0; rr < 4; rr++)
         for (int cc = 0; cc < 4; cc++) wr(o, rr * 4 + cc, r[rr][cc]);
     return out;
@@ -71,25 +71,25 @@ int32_t D3DXMatrixInverse(int32_t out, int32_t pdet, int32_t m) {
 
 int32_t D3DXPlaneNormalize(int32_t out, int32_t p) {
     if (!out || !p) return out;
-    const uint8_t *s = (const uint8_t *)(uintptr_t)p;
+    const uint8_t *s = (const uint8_t *)(uintptr_t)(uint32_t)p;
     float x = rd(s, 0), y = rd(s, 1), z = rd(s, 2), w = rd(s, 3);
     float len = sqrtf(x * x + y * y + z * z);
     float o[4];
     if (len != 0.0f) { o[0] = x / len; o[1] = y / len; o[2] = z / len; o[3] = w / len; }
     else { o[0] = x; o[1] = y; o[2] = z; o[3] = w; }
-    memcpy((void *)(uintptr_t)out, o, 16);
+    memcpy((void *)(uintptr_t)(uint32_t)out, o, 16);
     return out;
 }
 
 int32_t D3DXPlaneTransform(int32_t out, int32_t p, int32_t m) {
     if (!out || !p || !m) return out;
-    const uint8_t *s = (const uint8_t *)(uintptr_t)p;
-    const uint8_t *mm = (const uint8_t *)(uintptr_t)m;
+    const uint8_t *s = (const uint8_t *)(uintptr_t)(uint32_t)p;
+    const uint8_t *mm = (const uint8_t *)(uintptr_t)(uint32_t)m;
     float x = rd(s, 0), y = rd(s, 1), z = rd(s, 2), w = rd(s, 3);
     float o[4];
     for (int c = 0; c < 4; c++)
         o[c] = x * rd(mm, 0 * 4 + c) + y * rd(mm, 1 * 4 + c) + z * rd(mm, 2 * 4 + c) + w * rd(mm, 3 * 4 + c);
-    memcpy((void *)(uintptr_t)out, o, 16);
+    memcpy((void *)(uintptr_t)(uint32_t)out, o, 16);
     return out;
 }
 
@@ -218,10 +218,10 @@ static uint32_t full_levels(uint32_t w, uint32_t h) {
 int32_t D3DXGetImageInfoFromFileInMemory(int32_t src, int32_t size, int32_t out) {
     if (!src || size <= 0 || !out) return (int32_t)0x88760B59u;
     ImgInfo info; uint32_t hl = 0, bpp = 0;
-    const uint8_t *d = (const uint8_t *)(uintptr_t)src;
+    const uint8_t *d = (const uint8_t *)(uintptr_t)(uint32_t)src;
     uint32_t kind = img_parse(d, (uint32_t)size, &info, &hl, &bpp);
     if (!kind) { w32_log("D3DXGetImageInfo: unknown image %u bytes", (unsigned)size); return (int32_t)0x88760B59u; }
-    uint32_t *p = (uint32_t *)(uintptr_t)out;
+    uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out;
     p[0] = info.w; p[1] = info.h; p[2] = info.depth; p[3] = info.levels; p[4] = info.fmt; p[5] = info.type;
     if (info.type == 5) p[3] = 1;
     return 0;
@@ -233,10 +233,10 @@ int32_t D3DXFillTexture(int32_t tex, int32_t fn, int32_t ud) {
 }
 int32_t D3DXGetShaderInputSemantics(int32_t fn, int32_t sem, int32_t count) {
     if (!fn || !count) return (int32_t)0x88760B59u;
-    uint32_t *cnt = (uint32_t *)(uintptr_t)count;
+    uint32_t *cnt = (uint32_t *)(uintptr_t)(uint32_t)count;
     uint32_t cap = sem ? *cnt : 0;
     if (getenv("FC3_NO_SEMANTICS")) { *cnt = 0; return 0; }
-    const uint32_t *code = (const uint32_t *)(uintptr_t)fn;
+    const uint32_t *code = (const uint32_t *)(uintptr_t)(uint32_t)fn;
     uint32_t version = code[0];
     if ((version >> 16) == 0xffff) { *cnt = 0; return 0; }   /* pixel shader: no input semantics */
     if ((version >> 16) != 0xfffe) return (int32_t)0x88760B59u;
@@ -283,7 +283,7 @@ int32_t D3DXGetShaderInputSemantics(int32_t fn, int32_t sem, int32_t count) {
 }
 int32_t D3DXSaveTextureToFileInMemory(int32_t pp, int32_t fmt, int32_t tex, int32_t pal) {
     (void)fmt; (void)tex; (void)pal;
-    if (pp) *(uint32_t *)(uintptr_t)pp = 0;
+    if (pp) *(uint32_t *)(uintptr_t)(uint32_t)pp = 0;
     return 0;
 }
 int32_t D3DXFilterTexture(int32_t tex, int32_t pal, int32_t level, int32_t filter) {
@@ -293,9 +293,9 @@ int32_t D3DXFilterTexture(int32_t tex, int32_t pal, int32_t level, int32_t filte
 int32_t D3DXSHProjectCubeMap(int32_t order, int32_t cube, int32_t r, int32_t g, int32_t b) {
     (void)cube;
     uint32_t n = (uint32_t)order * (uint32_t)order;
-    if (r) memset((void *)(uintptr_t)r, 0, n * 4);
-    if (g) memset((void *)(uintptr_t)g, 0, n * 4);
-    if (b) memset((void *)(uintptr_t)b, 0, n * 4);
+    if (r) memset((void *)(uintptr_t)(uint32_t)r, 0, n * 4);
+    if (g) memset((void *)(uintptr_t)(uint32_t)g, 0, n * 4);
+    if (b) memset((void *)(uintptr_t)(uint32_t)b, 0, n * 4);
     return 0;
 }
 int32_t D3DXLoadSurfaceFromSurface(int32_t dst, int32_t dpal, int32_t drect, int32_t src, int32_t spal,
@@ -325,7 +325,7 @@ int32_t D3DXCreateTextureFromFileInMemoryEx(int32_t dev, int32_t src, int32_t si
     (void)dev; (void)filter; (void)mipf; (void)colorkey; (void)pal;
     if (!src || size <= 0 || !pout) return (int32_t)0x88760B59u;
     ImgInfo info; uint32_t hl = 0, bpp = 0;
-    const uint8_t *d = (const uint8_t *)(uintptr_t)src;
+    const uint8_t *d = (const uint8_t *)(uintptr_t)(uint32_t)src;
     uint32_t kind = img_parse(d, (uint32_t)size, &info, &hl, &bpp);
     if (!kind) { w32_log("D3DXCreateTextureFromFileInMemoryEx: unknown image %u bytes", (unsigned)size); return (int32_t)0x88760B59u; }
     uint32_t w = pw > 0 ? (uint32_t)pw : info.w;
@@ -340,10 +340,10 @@ int32_t D3DXCreateTextureFromFileInMemoryEx(int32_t dev, int32_t src, int32_t si
         memcpy((void *)(uintptr_t)dat, d + hl, n);
     }
     if (pinfo) {
-        uint32_t *q = (uint32_t *)(uintptr_t)pinfo;
+        uint32_t *q = (uint32_t *)(uintptr_t)(uint32_t)pinfo;
         q[0] = info.w; q[1] = info.h; q[2] = info.depth; q[3] = info.levels; q[4] = info.fmt; q[5] = 3;
     }
-    *(uint32_t *)(uintptr_t)pout = t;
+    *(uint32_t *)(uintptr_t)(uint32_t)pout = t;
     if (kind != 1) w32_log("D3DXCreateTextureFromFileInMemoryEx: image kind %u (%dx%d) not decoded", kind, w, h);
     return 0;
 }
@@ -353,7 +353,7 @@ int32_t D3DXCreateCubeTextureFromFileInMemoryEx(int32_t dev, int32_t src, int32_
     (void)dev; (void)filter; (void)mipf; (void)colorkey; (void)pal;
     if (!src || size <= 0 || !pout) return (int32_t)0x88760B59u;
     ImgInfo info; uint32_t hl = 0, bpp = 0;
-    const uint8_t *d = (const uint8_t *)(uintptr_t)src;
+    const uint8_t *d = (const uint8_t *)(uintptr_t)(uint32_t)src;
     uint32_t kind = img_parse(d, (uint32_t)size, &info, &hl, &bpp);
     if (!kind) return (int32_t)0x88760B59u;
     uint32_t edge = psize > 0 ? (uint32_t)psize : info.w;
@@ -366,8 +366,8 @@ int32_t D3DXCreateCubeTextureFromFileInMemoryEx(int32_t dev, int32_t src, int32_
         uint32_t n = avail < cap ? avail : cap;
         memcpy((void *)(uintptr_t)dat, d + hl, n);
     }
-    if (pinfo) { uint32_t *q = (uint32_t *)(uintptr_t)pinfo; q[0] = info.w; q[1] = info.h; q[2] = 1; q[3] = 1; q[4] = info.fmt; q[5] = 5; }
-    *(uint32_t *)(uintptr_t)pout = t;
+    if (pinfo) { uint32_t *q = (uint32_t *)(uintptr_t)(uint32_t)pinfo; q[0] = info.w; q[1] = info.h; q[2] = 1; q[3] = 1; q[4] = info.fmt; q[5] = 5; }
+    *(uint32_t *)(uintptr_t)(uint32_t)pout = t;
     return 0;
 }
 int32_t D3DXCreateVolumeTextureFromFileInMemoryEx(int32_t dev, int32_t src, int32_t size, int32_t pw, int32_t ph,
@@ -376,7 +376,7 @@ int32_t D3DXCreateVolumeTextureFromFileInMemoryEx(int32_t dev, int32_t src, int3
     (void)dev; (void)filter; (void)mipf; (void)colorkey; (void)pal;
     if (!src || size <= 0 || !pout) return (int32_t)0x88760B59u;
     ImgInfo info; uint32_t hl = 0, bpp = 0;
-    const uint8_t *d = (const uint8_t *)(uintptr_t)src;
+    const uint8_t *d = (const uint8_t *)(uintptr_t)(uint32_t)src;
     uint32_t kind = img_parse(d, (uint32_t)size, &info, &hl, &bpp);
     if (!kind) return (int32_t)0x88760B59u;
     uint32_t w = pw > 0 ? (uint32_t)pw : info.w;
@@ -488,8 +488,8 @@ int32_t D3DXCreateVolumeTextureFromFileInMemoryEx(int32_t dev, int32_t src, int3
         uint32_t n = avail < cap ? avail : cap;
         memcpy((void *)(uintptr_t)dat, d + hl, n);
     }
-    if (pinfo) { uint32_t *q = (uint32_t *)(uintptr_t)pinfo; q[0] = info.w; q[1] = info.h; q[2] = dep; q[3] = info.levels; q[4] = info.fmt; q[5] = 4; }
-    *(uint32_t *)(uintptr_t)pout = t;
+    if (pinfo) { uint32_t *q = (uint32_t *)(uintptr_t)(uint32_t)pinfo; q[0] = info.w; q[1] = info.h; q[2] = dep; q[3] = info.levels; q[4] = info.fmt; q[5] = 4; }
+    *(uint32_t *)(uintptr_t)(uint32_t)pout = t;
     return 0;
 }
 int32_t D3DXLoadSurfaceFromMemory(int32_t dst, int32_t dpal, int32_t drect, int32_t mem, int32_t sfmt,

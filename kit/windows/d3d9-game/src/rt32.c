@@ -360,7 +360,9 @@ void w32_thread_setup(void) {
     __fs_base = teb;
     fpu_cw = 0x37F; fpu_sw = 0; fptop = 0;
 }
+extern int w32_d3d_mt; void w32_d3d_yield(int now);
 void w32_thread_teardown(void) {
+    if (w32_d3d_mt) w32_d3d_yield(1);
     if (!my_ctx) return;
     pthread_mutex_lock(&g_alloc_lock);
     if (n_idle_ctx < 64) idle_ctx[n_idle_ctx++] = my_ctx;
@@ -400,6 +402,7 @@ static void map_one(const w32_image *im) {
     if (fd < 0) w32_fatal("open %s: %s", path, strerror(errno));
     uint8_t *img = (uint8_t *)(uintptr_t)base;
     long total = 0;
+    if (pread(fd, img, im->sections[0].rva, 0) < 0) w32_fatal("pread %s headers: %s", im->id, strerror(errno));     /* Windows maps them too: FindResource reads them */
     for (int i = 0; i < im->section_count; i++) {
         const w32_section *s = &im->sections[i];
         if (s->raw_size && s->raw_ptr) {
@@ -449,7 +452,7 @@ static uint32_t find_export(const char *dll, const char *name, uint32_t ordinal,
         }
         for (int k = 0; k < im->export_count; k++) {
             const w32_export *e = &im->exports[k];
-            if (name ? (e->name && strcmp(e->name, name) == 0) : (e->rva == ordinal)) {
+            if (name ? (e->name && strcmp(e->name, name) == 0) : (e->ordinal == ordinal)) {
                 if (found_in) *found_in = im->id;
                 return im->base + e->rva;
             }
@@ -556,7 +559,31 @@ uint32_t w32_estack_init(uint32_t bytes) {
 }
 
 /* ------------------------------------------------------------------ diagnostics */
+/* every word on the guest stack that points into an image: and follows a call instruction */
+void w32_stack_codes(int words) {
+    w32_log("  estack chain (return addresses, deepest last):");
+    uint32_t sp = esp, top = estack_top_dyn ? estack_top_dyn : (arena_base + 0x800000u);
+    if (top < sp || top - sp > 0x400000u) top = sp + 0x200;
+    for (int i = 0; i < words && sp + 4 <= top; i++, sp += 4) {
+        uint32_t v = *(uint32_t *)(uintptr_t)sp;
+        int code = 0;
+        for (int k = 0; k < w32_image_count && !code; k++) code = v >= w32_images[k].base + 0x1000 && v < w32_images[k].base + w32_images[k].size;
+        if (code) { const uint8_t *q = (const uint8_t *)(uintptr_t)v; code = q[-5] == 0xE8 || q[-2] == 0xFF || q[-3] == 0xFF || q[-6] == 0xFF; }     /* after a call */
+        if (code)
+            w32_log("    [esp+%3d] %#x", i * 4, v);
+    }
+}
 static void segv_handler(int sig, siginfo_t *si, void *uc) {
+    /* where in the host binary: `addr2line -fe game <offset>` or nm; the guest pc is only the last one a function recorded */
+    extern const char __ehdr_start[] __attribute__((visibility("hidden")));
+#if defined(__aarch64__)
+    uintptr_t hpc = ((ucontext_t *)uc)->uc_mcontext.pc, hlr = ((ucontext_t *)uc)->uc_mcontext.regs[30];
+#elif defined(__x86_64__)
+    uintptr_t hpc = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.gregs[16 /*REG_RIP*/], hlr = 0;
+#else
+    uintptr_t hpc = 0, hlr = 0;
+#endif
+    w32_log("host pc game+%#lx, return address game+%#lx", (unsigned long)(hpc - (uintptr_t)__ehdr_start), (unsigned long)(hlr - (uintptr_t)__ehdr_start));
     w32_log("signal %d at host %p, guest pc %#llx, esp %#x", sig, si->si_addr,
             (unsigned long long)_asm_program_counter, esp);
     w32_log("  eax %#x ebx %#x ecx %#x edx %#x esi %#x edi %#x ebp %#x", eax, ebx, ecx, edx, esi, edi, ebp);
@@ -566,15 +593,7 @@ static void segv_handler(int sig, siginfo_t *si, void *uc) {
     }
     { uint32_t b = (esp - 0x90) & ~3u; w32_log("  stack dump from %#x:", b);
       for (int i = 0; i < 0x120/4; i++) { uint32_t v = *(uint32_t *)(uintptr_t)(b + i*4); if (*(uint32_t *)(uintptr_t)(b+i*4)) w32_log("    %#x: %#x", b+i*4, v); } }
-    w32_log("  estack chain (return addresses, deepest last):");
-    uint32_t sp = esp, top = estack_top_dyn ? estack_top_dyn : (arena_base + 0x800000u);
-    if (top < sp || top - sp > 0x400000u) top = sp + 0x200;
-    for (int i = 0; i < 64 && sp + 4 <= top; i++, sp += 4) {
-        uint32_t v = *(uint32_t *)(uintptr_t)sp;
-        if ((v >= 0x100000u && v < 0x2000000u) || (v >= 0x10000000u && v < 0x11d00000u) ||
-            (v >= 0x14000000u && v < 0x14070000u) || (v >= 0x400000u && v < 0x540000u))
-            w32_log("    [esp+%3d] %#x", i * 4, v);
-    }
+    w32_stack_codes(400);
     fflush(stderr);
     _exit(4);
 }
@@ -622,7 +641,7 @@ int w32_run(const char *gamedir_in, int watchdog_seconds) {
         if (i == 1) w32_attach_deps(0);
     }
     if (watchdog_seconds > 0) alarm(watchdog_seconds);
-    { void w32_cgtest(void); w32_cgtest(); }
+    { __attribute__((weak)) void w32_cgtest(void); if (w32_cgtest) w32_cgtest(); }       /* a project's own self test */
     int32_t r = f_entry();
     if (watchdog_seconds > 0) alarm(0);
     w32_log("entry returned %d", r);

@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <setjmp.h>
 
 #include "w32.h"
 
@@ -21,6 +20,26 @@ static int missing_logged[4096];
  * shim's; the thunk's caller-pushed return slot is popped here so the estack stays balanced */
 int32_t w32_missing_import(int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t,
                            int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t);
+
+extern int w32_d3d_mt, w32_d3d_waiting;
+void w32_d3d_enter(void), w32_d3d_yield(int now);
+/* 1 = uses the Direct3D device, 2 = does not, 3 = blocks; +4 = Present */
+static uint8_t d3d_kinds[16384];
+static int d3d_kind(int idx) {
+    uint8_t k = d3d_kinds[idx & 16383];
+    if (!k) {
+        const w32_import *im = &w32_imports_flat[idx]; const char *n = im->name ? im->name : "";
+        k = !strncmp(n, "d9", 2) || !strncasecmp(im->dll, "d3dx9", 5) || !strncmp(n, "dx_", 3) ? 1 :
+            strstr(n, "Wait") || !strncmp(n, "Sleep", 5) || strstr(n, "GetMessage") || strstr(n, "ExitThread") ? 3 : 2;
+        if (!strncmp(n, "WaitForMultiple", 15)) k |= 8;                    /* where the timeout is */
+        else if (!strncmp(n, "WaitForSingle", 13)) k |= 16; else if (!strncmp(n, "Sleep", 5)) k |= 32;
+        if (k == 1 && strstr(n, "Present")) k |= 4;
+        d3d_kinds[idx & 16383] = k;
+    }
+    return k & 3;
+}
+static int d3d_present(int idx) { return d3d_kinds[idx & 16383] >> 2 & 1; }
+static int d3d_blocks(int idx, const int32_t *a) { int k = d3d_kinds[idx & 16383]; return (k & 8) ? a[3] != 0 : (k & 16) ? a[1] != 0 : (k & 32) ? a[0] != 0 : 1; }
 
 int32_t w32_import_call(int idx) {
     w32_shim_fn f = idx < w32_shim_count ? w32_shim_table[idx] : 0;
@@ -48,7 +67,11 @@ int32_t w32_import_call(int idx) {
     { if (td && strstr(w32_imports_flat[idx].dll, td))
         w32_log("IMPORT #%d %s!%s args=%x,%x,%x,%x,%x", idx, w32_imports_flat[idx].dll,
                 w32_imports_flat[idx].name ? w32_imports_flat[idx].name : "?", a[0], a[1], a[2], a[3], a[4]); }
+    int d3d = w32_d3d_mt ? d3d_kind(idx) : 0;               /* several threads share the Direct3D device (d3d9_mt.inc) */
+    if (d3d == 1) w32_d3d_enter(); else if (d3d == 3 && d3d_blocks(idx, a)) w32_d3d_yield(1);      /* also when nobody waits yet: the thread waited for may want it next */
+    else if (d3d && w32_d3d_waiting) w32_d3d_yield(0);
     int32_t r = f(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
+    if (d3d == 1 && w32_d3d_waiting) w32_d3d_yield(d3d_present(idx));
     eax = (uint32_t)r;
     if ((uint32_t)r >> 16 == 0x8876u) {        /* a Direct3D error: name the call, a few times each */
         static uint8_t cnt[8192]; int k = idx & 8191;
@@ -108,50 +131,6 @@ uint32_t w32_find_shim_addr(const char *dll, const char *name) {
 int32_t w32_unlifted_entry(void);
 
 extern __thread volatile uint64_t _asm_program_counter;
-/* MSVC setjmp/longjmp (guest helpers at 0x4bd61c / 0x4bd5a0): longjmp must unwind both the guest
-   stack and the host C stack. The setjmp continuation establishes a host setjmp in its own C frame;
-   we key the jmp_buf by the guest frame pointer that the guest setjmp saved. */
-typedef struct { uint32_t frame; int used; jmp_buf env; } sj_slot;
-#define SJ_SLOTS 4096
-static sj_slot sj_slots[SJ_SLOTS];
-static int sj_next;
-
-void *w32_setjmp_slot(uint32_t frame) {
-    for (int i = 0; i < SJ_SLOTS; i++)
-        if (sj_slots[i].used && sj_slots[i].frame == frame)
-            return (void *)&sj_slots[i].env;
-    int i = -1;
-    for (int k = 0; k < SJ_SLOTS; k++) {
-        int j = (sj_next + k) % SJ_SLOTS;
-        if (!sj_slots[j].used) { i = j; break; }
-    }
-    if (i < 0) { i = sj_next % SJ_SLOTS; sj_next = (i + 1) % SJ_SLOTS; }
-    sj_slots[i].used = 1;
-    sj_slots[i].frame = frame;
-    return (void *)&sj_slots[i].env;
-}
-
-void w32_guest_longjmp(uint32_t frame, uint32_t val) {
-    sj_slot *sl = 0;
-    for (int i = 0; i < SJ_SLOTS; i++)
-        if (sj_slots[i].used && sj_slots[i].frame == frame) { sl = &sj_slots[i]; break; }
-    if (!sl) {
-        w32_log("guest longjmp to unknown frame %#x (val=%#x)", frame, val);
-        for (int i = 0; i < SJ_SLOTS; i++) if (sj_slots[i].used) w32_log("  slot %d frame %#x", i, sj_slots[i].frame);
-        w32_fatal("guest longjmp to unknown frame");
-    }
-    const uint32_t *f = (const uint32_t *)(uintptr_t)frame;
-    ebp = f[0];
-    ebx = f[1];
-    edi = f[2];
-    esi = f[3];
-    esp = f[4] + 4;
-    { extern __thread volatile uint32_t __fs_base; if (__fs_base) *(uint32_t *)(uintptr_t)__fs_base = f[6]; }   /* SEH chain as it was at setjmp */
-    uint32_t rv = val < 1 ? 1 : val;
-    eax = rv;
-    _longjmp(sl->env, (int)rv);
-}
-
 static int32_t *resolve_slow(uint32_t target);
 /* direct-mapped cache in front of the binary search: guest address in the high half, offset of the function from an anchor in the low half */
 int32_t *__ij_resolve(uint32_t target) {

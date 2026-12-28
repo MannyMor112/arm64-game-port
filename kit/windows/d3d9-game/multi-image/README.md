@@ -17,3 +17,8 @@ Copy the `.sh` and `.py` files into the project's `scripts/` (`lifted_bionic.sh`
 `frame_cpu.sh NAME` prints the CPU time per frame of the program itself, without the software GL; `GAME=other/game play.sh ...` runs another binary for comparison (W78).
 
 `peek.py` reads guest memory of a running host game, `xdis.py` disassembles a DLL at its preferred base. If the game has a script console, bind a key to "reload a file" and send it questions: that found W58 in minutes.
+
+**Two builds of one game (run 12).** `T=x86_64-linux-gnu` before `cc_images.sh`, `link_host.sh` and `try.sh` builds for the PC itself, without qemu: use it to find runtime and graphics faults, then repeat every
+screen with the ARM64 build, because some faults exist only there (L38). `RUNDIR=name` gives a run its own folder `build/name`, so that two runs do not share saves.
+
+**Driving a slow run.** Under qemu a key held for 5 frames repeats and one held for 1 frame is sometimes missed. Send one step, take a screenshot, then send the next; never count key presses in advance.

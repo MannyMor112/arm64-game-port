@@ -78,3 +78,10 @@ static void vk_state(uint8_t *vk) {
 int32_t GetAsyncKeyState(int32_t vk) { uint8_t s[256]; vk_state(s); return s[vk & 255] ? (int32_t)0xFFFF8000 : 0; }
 int32_t GetKeyState(int32_t vk) { return GetAsyncKeyState(vk); }
 int32_t GetKeyboardState(int32_t buf) { if (buf) vk_state(G(uint8_t, buf)); return 1; }
+/* the character a DirectInput key types with what is held now; 0 = none */
+int w32_key_char(int dik) {
+    uint8_t st[256] = {0};
+    if (w32_key_hold[0x2A] | w32_key_hold[0x36] | w32_key_override[0x2A] | w32_key_override[0x36]) st[0x10] = 0x80;
+    if (w32_key_hold[0x1D] | w32_key_hold[0x9D] | w32_key_override[0x1D] | w32_key_override[0x9D]) st[0x11] = 0x80;
+    return key_char(MapVirtualKeyExA(dik & 0x80 ? 0xE000 | (dik & 0x7F) : dik, 1, 0), st);
+}
