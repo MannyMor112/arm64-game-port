@@ -3,6 +3,10 @@
  * Calling convention note: the lifted code calls these as ordinary C functions (i32/i128 args); they are also
  * the functions the import trampolines use, so everything here must be reentrant and lock-free.
  */
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#include <time.h>
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -233,6 +237,12 @@ static uint64_t rdtsc_now(void) {
     return __builtin_ia32_rdtsc();
 #else
     static uint64_t mul; uint64_t t;
+#ifdef __ANDROID__
+    /* an Android emulator on a PC translates ARM64 code but not the timer registers (SIGILL) */
+    static int pc = -1;
+    if (pc < 0) { char abi[PROP_VALUE_MAX] = ""; __system_property_get("ro.product.cpu.abi", abi); pc = !strncmp(abi, "x86", 3); }
+    if (pc) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 2400000000ull + (uint64_t)ts.tv_nsec * 12 / 5; }
+#endif
     if (!mul) { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); mul = 2400000000ull / (f ? f : 25000000); if (!mul) mul = 1; }
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t * mul;
 #endif

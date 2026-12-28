@@ -10,7 +10,9 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 | Host run, x86-64 Linux, software GL | functionally tested | logos, intro movie, profile, title brain, new game, nightmare tutorial, Kids' Cabins: walk, jump, punch, camera, journal; save, cold start, load. Checked by screenshots |
 | Sound | functionally tested | recording of title and level is not silent and never clips; not judged by ear |
 | ARM64 Linux under qemu-user, software GL | executed | intro movie, title brain, journal, credits, load of a save, Kids' Cabins with characters and HUD, walk, jump, attack in the air. Checked by screenshots; 2-13 fps in the emulator, which says nothing about a phone |
-| Android library, APK | not started | |
+| Widescreen, touch, controller (x86-64 host, 1560x720, virtual pad) | functionally tested | true wide view, menus and HUD in shape, tap on menu, list row, button line and dialog. Checked by screenshots |
+| GOG download of the app | functionally tested | the app's Java code against the real GOG service on a PC: 1333 small files, complete, 200 compared, 0 different. The sign-in page inside the app has not been used |
+| APK 0.1 | executed in the Android 14 emulator (x86-64 image that translates ARM64) | start screen, films and skip, new profile, load, Kids' Cabins with walk and camera, items wheel, save in a slot, leave and return, also during a load. 4-19 fps with software graphics, which says nothing about a phone |
 | Device | not started | |
 
 ## What this game needs
@@ -21,7 +23,7 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 - Saves are text: line 2 is the level name (`cakc`). An empty line there was W87.
 
 ## Found here
-L38, W79-W89, T42-T45. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
+L38, W79-W93, T42-T48. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
 
 ## Next
-Level by level on the ARM64 build, `flag_local.py` timing, then the Android phases: the GOG sign-in of Far Cry (`kit/android-download/`), touch controls, widescreen. Known gaps: C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.
+The first run on a phone (owner). Then level by level, and speed. Known gaps: after a return to the game the emulator shows a black strip of 48 pixels at the bottom, although the window has the full size; C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.

@@ -280,6 +280,7 @@ static Prog *gles_get_program(const ProgKey *key) {
             for (int i = 0; i < 8; i++) if (key->stage[i].tex) p->sampler_mask |= 1u << i;
         }
         gles_dump_text("vs", built, gles_vtext); gles_dump_text("ps", built, gles_ptext);
+        if (getenv("W32_SHADER_DUMP")) w32_log("GLES: program %u: vs %#x ps %#x", built, key->vs, key->ps);
         built++;
         GLuint v = gles_compile(GL_VERTEX_SHADER, gles_vtext), f = v ? gles_compile(GL_FRAGMENT_SHADER, gles_ptext) : 0;
         GLuint program = glCreateProgram();
@@ -402,6 +403,9 @@ static uint32_t ring_put(Ring *r, GLenum target, const void *data, uint32_t size
     return pos;
 }
 static Ring g_vring, g_iring, g_uring;
+/* A game whose 2D layer goes through a vertex shader stretches it on a wide screen (W90). A port may look at the constants and vertices of a draw and
+ * answer with other constants (same layout), or NULL. Only called for pictures wider than 4:3. */
+__attribute__((weak)) const void *w32_vs_constants(const float (*c)[4], const uint8_t *v, uint32_t stride, uint32_t n, float aspect);
 static void put_constants(int slot, const void *data, uint32_t size) {
     static uint8_t last[2][256 * 16]; static uint32_t last_size[2]; static GLint align;
     if (!align) { glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align); if (align < 16) align = 16; }
@@ -459,7 +463,7 @@ static int ffp_location(const VtxElem *e) {
 typedef struct {
     int up;                 /* vertices come from up_name at up_off instead of the streams */
     GLuint up_name; uint32_t up_off, up_stride; const uint8_t *up_data;
-    int64_t base;
+    int64_t base, first; uint32_t n;      /* the vertices this draw uses */
 } VtxSource;
 
 /* Bind state and program for a draw. Returns 0 if the draw cannot be done. */
@@ -612,7 +616,16 @@ static int gles_setup(const VtxSource *src) {
     gl.attribs = enabled;
 
     /* constants */
-    if (vs) put_constants(0, g_vs_const, p->vc_size);
+    if (vs) {
+        const void *c = NULL;
+        if (w32_vs_constants && cur_w * 3 > cur_h * 4 + 3 && src->n && (!gl.target_surf || gl.target_surf == g_backbuffer)) {
+            const Obj *b = !src->up && g_stream_buf[0] ? obj_of(g_stream_buf[0]) : NULL; uint32_t st = src->up ? src->up_stride : g_stream_stride[0];
+            int64_t off = (int64_t)g_stream_off[0] + src->first * st;
+            const uint8_t *d = src->up ? src->up_data + src->first * st : b && off >= 0 && off + (int64_t)src->n * st <= b->size ? (const uint8_t *)(uintptr_t)(b->data + (uint32_t)off) : NULL;
+            if (d && st >= 12) c = w32_vs_constants((const float (*)[4])g_vs_const, d, st, src->n, (float)cur_w / cur_h);
+        }
+        put_constants(0, c ? c : g_vs_const, p->vc_size);
+    }
     else {
         static float v[V_COUNT][4];
         ffp_vertex_constants(&k, lights, v);
@@ -654,6 +667,15 @@ static int gles_setup(const VtxSource *src) {
 }
 static void gles_trace_draw(const char *what, uint32_t type, uint32_t prims) {
     if (!gles_trace()) return;
+    static int tpx = -1; if (tpx < 0) tpx = getenv("W32_TRACE_PIXELS") != NULL;
+    if (tpx) {      /* W32_TRACE_PIXELS: what the target holds before this draw; a jump between two lines names the draw to look at */
+        int x = (int)g_viewport[0], y = (int)g_viewport[1], w = (int)g_viewport[2], h = (int)g_viewport[3]; double m[4] = {0};
+        if (w > 0 && h > 0) {
+            uint8_t *px = gles_scratch((size_t)w * h * 4); glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            for (size_t i = 0; i < (size_t)w * h * 4; i++) m[i & 3] += px[i];
+            w32_log("GLES: target mean %.1f %.1f %.1f %.1f", m[0] / w / h, m[1] / w / h, m[2] / w / h, m[3] / w / h);
+        }
+    }
     const uint32_t *s = g_render_states;
     w32_log("GLES: %s #%u type=%u prims=%u fvf=%#x decl=%#x vs=%#x ps=%#x tex=%#x,%#x rt=%#x vp=%u,%u,%ux%u z=%u/%u/%u cull=%u blend=%u/%u/%u atest=%u/%u/%u light=%u fog=%u/%u/%u stage0=%u(%u,%u)/%u(%u,%u) stage1=%u tf=%08x",
             what, gl.draws, type, prims, g_fvf, g_cur_decl, g_cur_vs, g_cur_ps, g_textures[0], g_textures[1], gl.target_surf,
@@ -676,6 +698,7 @@ static void gles_trace_draw(const char *what, uint32_t type, uint32_t prims) {
             w32_log("GLES:   v%u stride=%u %.2f %.2f %.2f %.2f | %08x %08x | %.3f %.3f", i, st, f[0], f[1], f[2], f[3], q[4], q[5], f[5], f[6]);
         }
     }
+    if (g_cur_vs) for (int i = 0; i < 8; i++) { const float *f = (const float *)g_vs_const[i]; w32_log("GLES:   c%d %g %g %g %g", i, f[0], f[1], f[2], f[3]); }
     const float *w = (const float *)g_transform[256], *v = (const float *)g_transform[2], *pr = (const float *)g_transform[3];
     w32_log("GLES:   world %.2f %.2f %.2f | %.2f %.2f %.2f view %.2f %.2f %.2f | %.2f %.2f %.2f proj %.3f %.3f %.3f %.3f", w[0], w[5], w[10], w[12], w[13], w[14], v[0], v[5], v[10], v[12], v[13], v[14], pr[0], pr[5], pr[10], pr[14]);
 }
@@ -737,7 +760,7 @@ static int gles_draw(int32_t prim_type, int32_t base, int32_t minv, int32_t nv,
     gl.draws++;
     gles_trace_draw("draw", (uint32_t)prim_type, (uint32_t)primcount);
     gl.points = mode == GL_POINTS;
-    VtxSource src = {.base = base};
+    VtxSource src = {.base = base, .first = indexed ? (int64_t)base + minv : base, .n = indexed ? (uint32_t)nv : (uint32_t)count};
     if (!gles_setup(&src)) { gl.st_draw_fail++; return 0; }
     if (occ_is_open()) occ_draw(!indexed && prim_type == 6 && primcount == 2, base, start);
     if (indexed) {
@@ -766,7 +789,7 @@ static int gles_draw_up(int32_t prim_type, int32_t primitives, int32_t data, int
     gl.points = mode == GL_POINTS;
     glBindVertexArray(gl.vao);
     uint32_t nverts = indexed ? (uint32_t)(minv + nv) : (uint32_t)count;
-    VtxSource src = {.up = 1, .up_stride = (uint32_t)stride, .up_data = (const uint8_t *)(uintptr_t)(uint32_t)data};
+    VtxSource src = {.up = 1, .up_stride = (uint32_t)stride, .up_data = (const uint8_t *)(uintptr_t)(uint32_t)data, .n = nverts};
     src.up_off = ring_put(&g_vring, GL_ARRAY_BUFFER, (const void *)(uintptr_t)(uint32_t)data, nverts * (uint32_t)stride, 16);
     src.up_name = g_vring.name;
     if (!gles_setup(&src)) { gl.st_draw_fail++; return 0; }

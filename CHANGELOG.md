@@ -1,12 +1,13 @@
 # Changelog
 
 ## Unreleased - Psychonauts (run 12), Far Cry (run 11), games with many engine DLLs, game store
-- **Psychonauts** (GOG, 2005): new game, tutorial, first camp level, save and load are functionally tested on an x86-64 Linux host; the ARM64 build is executed under qemu-user up to the same level. No APK yet. `runs/psychonauts/`.
+- **Psychonauts** (GOG, 2005): new game, tutorial, first camp level, save and load are functionally tested on an x86-64 Linux host; the ARM64 build is executed under qemu-user up to the same level. APK 0.1 is executed in the Android emulator: first start, new profile, save, load, first camp level by touch. Not on a phone yet. `runs/psychonauts/`.
 - Runtime for games linked to an MSVC runtime DLL: working `qsort`/`bsearch`, `_snprintf` as MSVC does it, freeing `malloc`, `LoadString`, error 3 for a missing folder, coroutines (`costack` in `guest_patches.txt`), a Direct3D device used by two threads (`d3d9_mt.inc`), D3DX math and names of d3dx9_24 to 43.
 - Shaders: bone matrices through `c[a0.x + n]` in `m4x3`/`m4x4` (vs_2_0 and later); characters were invisible. `scripts/compile_hlsl9.py` for games that compile HLSL when they start.
 - The host build also runs natively on x86-64 (`T=x86_64-linux-gnu`), much faster to debug than qemu; it does not replace the ARM64 run (L38).
 - `kit/android-download/gog_fetch.py`: the owner's GOG copy on the PC, with the sign-in on GOG's page. The crash handler prints where in the host program it was.
-- Bug classes L38, W79-W89, T42-T45; 14 s14.11.
+- `kit/windows/d3d9-game/`: APK build on an ordinary PC (`ANDROID_HOST_DIR`), `android/emulator.sh`, `env.txt` for debugging the app, per-draw target means (`W32_TRACE_PIXELS`), `w32_vs_constants()` for menus drawn by a vertex shader, images opened without regard to case, the thread that presents handles Android's pause.
+- Bug classes L38, W79-W93, T42-T48; 14 s14.11.
 - **Game store** ([`store/`](store/README.md)): an Android app that lists, installs and updates the ports from a signed list on the download site,
   and `store/tools/store.py`, which checks rights, signer and version before it publishes. Device-run by the owner: the
   store works with Alien Arena on a phone. An update sent through the store is functionally tested only (simulated Android).

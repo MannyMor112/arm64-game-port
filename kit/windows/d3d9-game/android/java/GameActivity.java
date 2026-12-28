@@ -37,19 +37,25 @@ public class GameActivity extends SDLActivity {
 
     @Override protected String[] getLibraries() { return new String[] { "SDL2", "game" }; }
     @Override protected String[] getArguments() { return new String[0]; }
+    /* Os.setenv for libraries that share the app's C library, SDL's own call for an emulator that translates ARM64 and gives the game a second one */
+    private final java.util.HashMap<String, String> env = new java.util.HashMap<>();
+    private void env(String k, String v) throws Exception { env.put(k, v); Os.setenv(k, v, true); }
+    @Override public void loadLibraries() { super.loadLibraries(); for (String k : env.keySet()) nativeSetenv(k, env.get(k)); }
 
     @Override
     protected void onCreate(Bundle b) {
         File log = new File(getFilesDir(), "tmnt2.log");
         try {
             File dir = MainActivity.gameDir(this);
-            Os.setenv("HB_GAMEDIR", dir.getAbsolutePath(), true);
-            Os.setenv("HB_LOGFILE", log.getAbsolutePath(), true);
-            Os.setenv("W32_VERBOSE", "1", true);
+            env("HB_GAMEDIR", dir.getAbsolutePath());
+            env("HB_LOGFILE", log.getAbsolutePath());
+            env("W32_VERBOSE", "1");
             String mode = getIntent().getStringExtra("mode");
-            if (mode != null) Os.setenv("W32_WIDE", mode, true);
-            Os.setenv("HB_WATCHDOG", "0", true);
-            if (getIntent().getBooleanExtra("safe", false)) Os.setenv("W32_SAFE", "1", true);
+            if (mode != null) env("W32_WIDE", mode);
+            env("HB_WATCHDOG", "0");
+            if (getIntent().getBooleanExtra("safe", false)) env("W32_SAFE", "1");
+            File extra = new File(getFilesDir(), "env.txt");                    /* debugging with adb: NAME=VALUE lines */
+            if (extra.isFile()) for (String l : java.nio.file.Files.readAllLines(extra.toPath())) if (l.indexOf('=') > 0) env(l.substring(0, l.indexOf('=')), l.substring(l.indexOf('=') + 1));
             log.renameTo(new File(getFilesDir(), "tmnt2.previous.log"));      /* one run per file: the log screen shows the newest */
             LogActivity.jlog(log, "--- game start pid=" + android.os.Process.myPid() + " " + Build.MODEL
                 + " Android " + Build.VERSION.RELEASE + " app " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName
@@ -88,6 +94,7 @@ public class GameActivity extends SDLActivity {
 
     private void hideBars() {
         if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false); getWindow().setNavigationBarColor(0);      /* or the bar's strip stays black after a return to the game */
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {
                 c.hide(WindowInsets.Type.systemBars());
