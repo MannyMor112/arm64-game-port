@@ -1162,10 +1162,17 @@ static void gles_present(void) {
         int64_t t1 = gles_now();
         SDL_GL_SwapWindow(g_sdl_window);
         gst.swap_ns += gles_now() - t1;
-        /* pumping here is what lets SDL park this thread while the app is in the background */
-        static pthread_t first; static int have; if (!have) { have = 1; first = pthread_self(); }     /* a loading-screen thread presents too */
-        SDL_Event ev;
-        while (pthread_equal(first, pthread_self()) && SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
+        /* Pumping here is what lets SDL park the game while the app is in the background: SDL puts the context of the thread that pumps aside before
+         * Android takes the window away. So the thread that presents pumps, whichever it is (a loading screen has its own, W93), and draws nothing
+         * more until the app is back; the others wait for the device. */
+        static int away; SDL_Event ev;
+        do {
+            while (SDL_PollEvent(&ev)) {
+                if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
+                if (ev.type == SDL_APP_DIDENTERBACKGROUND) away = 1; else if (ev.type == SDL_APP_DIDENTERFOREGROUND) away = 0;
+            }
+            if (away) SDL_Delay(2);
+        } while (away);
     }
 #else
     gles_gpu_frame(); gles_frame_end();

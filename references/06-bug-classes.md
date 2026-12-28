@@ -229,6 +229,10 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W87: printf into its own argument
 - W88: Characters are invisible, everything else is right
 - W89: HLSL compiled when the game starts
+- W90: Menus drawn by a vertex shader are stretched on a wide screen
+- W91: The exe is not found on the phone only
+- W92: Tap selects one entry, A acts on another
+- W93: Leaving the app during a loading screen crashes it
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -294,6 +298,9 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T43: The test ran the old program
 - T44: The reference is wrong
 - T45: "No crash" is not a pass
+- T46: The Android emulator is not a phone
+- T47: An old save from a fixed bug
+- T48: Same picture on the PC first
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion

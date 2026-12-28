@@ -21,4 +21,10 @@ Copy the `.sh` and `.py` files into the project's `scripts/` (`lifted_bionic.sh`
 **Two builds of one game (run 12).** `T=x86_64-linux-gnu` before `cc_images.sh`, `link_host.sh` and `try.sh` builds for the PC itself, without qemu: use it to find runtime and graphics faults, then repeat every
 screen with the ARM64 build, because some faults exist only there (L38). `RUNDIR=name` gives a run its own folder `build/name`, so that two runs do not share saves.
 
+**On a PC without a phone (run 12).** `ANDROID_HOST_DIR=~/android` holds the NDK, the SDK and SDL2; the scripts use the computer's own clang. Then `android/emulator.sh` runs the real APK in Google's emulator:
+it found three faults that no host run showed (W91, the environment, a black strip after a return to the game) and four of its own (T46). Give the host build the folder made by the app's list as well.
+
+**Per-draw trace.** `W32_TRACE_PIXELS=1` and the control command `trace` log the mean colour of the target before every draw; `W32_SHADER_DUMP=dir` writes the GLSL and logs which program is which.
+`w32_vs_constants()` lets a port change the shader constants of one draw, for menus that a vertex shader draws (W90).
+
 **Driving a slow run.** Under qemu a key held for 5 frames repeats and one held for 1 frame is sometimes missed. Send one step, take a screenshot, then send the next; never count key presses in advance.

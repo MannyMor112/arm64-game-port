@@ -101,6 +101,7 @@ static int npads(void) {
 }
 #define PAD_GUID 0x50414430u    /* first word of the instance GUID, + pad index */
 #define P32(a) (*(uint32_t *)(uintptr_t)(uint32_t)(a))
+__attribute__((weak)) int w32_pad_rz_vertical;     /* a port sets 1 when its game reads the right stick from Z and RZ (the usual PC pad) */
 static void pad_state(int i, uint32_t data, uint32_t cb) {
     const W32Pad *p = &w32_pads[i];
     uint8_t st[272];
@@ -111,6 +112,7 @@ static void pad_state(int i, uint32_t data, uint32_t cb) {
     ax[0] = v[0]; ax[1] = v[1];             /* lX lY */
     ax[2] = v[2]; ax[5] = v[2];             /* the right stick: lZ/lRz horizontally, the first slider vertically */
     ax[6] = v[3];
+    if (&w32_pad_rz_vertical && w32_pad_rz_vertical) ax[5] = v[3];
     for (int k = 0; k < 4; k++) ((uint32_t *)st)[8 + k] = 0xffffffffu;
     int x = !!(p->buttons & W32_PAD_RIGHT) - !!(p->buttons & W32_PAD_LEFT), y = !!(p->buttons & W32_PAD_DOWN) - !!(p->buttons & W32_PAD_UP);
     static const int pov[9] = {31500, 0, 4500, 27000, -1, 9000, 22500, 18000, 13500};

@@ -4,6 +4,7 @@
  * estack and the guest heap live inside the reserved arena, and shims only ever hand out arena addresses.
  */
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -379,6 +380,17 @@ static int base_used(uint32_t base, uint32_t size) {
     return 0;
 }
 
+/* Windows file names have no case: an Android download may have stored PSYCHONAUTS.EXE as psychonauts.exe (W91) */
+static int open_image(const char *dir, const char *file, char *path, size_t cap) {
+    snprintf(path, cap, "%s/%s", dir, file);
+    int fd = open(path, O_RDONLY);
+    DIR *d = fd < 0 ? opendir(dir) : NULL;
+    for (struct dirent *e; d && fd < 0 && (e = readdir(d)); )
+        if (!strcasecmp(e->d_name, file)) { snprintf(path, cap, "%s/%s", dir, e->d_name); fd = open(path, O_RDONLY); }
+    if (d) closedir(d);
+    return fd;
+}
+
 static void map_one(const w32_image *im) {
     uint32_t base = im->base;
     size_t span = ((size_t)im->size + 0xFFF) & ~0xFFFull;
@@ -393,12 +405,8 @@ static void map_one(const w32_image *im) {
         w32_fatal("image %s: %#x..%#x is taken (%s); lift it for a free range (scripts/images.txt)", im->id, base, (unsigned)(base + span), strerror(errno));
     }
     char path[1024];
-    snprintf(path, sizeof path, "%s/%s", gamedir, im->file);
-    int fd = open(path, O_RDONLY);
-    if (fd < 0) {
-        snprintf(path, sizeof path, "%s/bin32/%s", gamedir, im->file);
-        fd = open(path, O_RDONLY);
-    }
+    int fd = open_image(gamedir, im->file, path, sizeof path);
+    if (fd < 0) { char sub[1024]; snprintf(sub, sizeof sub, "%s/bin32", gamedir); fd = open_image(sub, im->file, path, sizeof path); }
     if (fd < 0) w32_fatal("open %s: %s", path, strerror(errno));
     uint8_t *img = (uint8_t *)(uintptr_t)base;
     long total = 0;

@@ -190,7 +190,7 @@ State: **device-run** on a Galaxy S23 (Android 17, app 0.2): 52-60 fps at 2344x1
    With a software GL a "precaching" step that renders the level takes most of a load; that share says nothing about a phone.
 
 ## 14.11 Run 12 (Psychonauts, 2005): MSVC runtime DLL, shader model 2, script coroutines
-State: see `runs/psychonauts/PROJECT_STATE.md`; no APK yet.
+State: see `runs/psychonauts/PROJECT_STATE.md`; an APK runs in the Android emulator, no phone yet.
 1. **Build for the PC first** (`T=x86_64-linux-gnu`), the ARM64 build right after the first screen works. A tail call out of a function that holds a `setjmp` was harmless on x86-64 and fatal on ARM64 (L38).
 2. **Test the C runtime shims on their own** before looking for lifter bugs. `qsort` did nothing (W86) and `_snprintf` into its own argument lost the text (W87); both showed up far away, as missing objects and a wrong level.
 3. **Follow failed file calls.** The game makes its save folder only when the error is 3, not 2 (W85).
@@ -198,3 +198,6 @@ State: see `runs/psychonauts/PROJECT_STATE.md`; no APK yet.
 5. **Coroutines**: search the exe for an instruction that loads `esp` from memory between `_setjmp3` calls (W81).
 6. **A loading screen with moving pictures** means a second thread draws (W82).
 7. **Save, quit, start cold, load**: this found W85 and W87, which no first run through the game shows.
+8. **Touch in menus made for a mouse**: find the game's cursor sprite among the 2D draws, move the mouse until it is under the finger, then click. Not the A button (W92).
+9. **Read what each screen accepts.** Here only Esc skips a film and only Enter ends the nickname, so the touch buttons MENU and A send those keys as well.
+10. **Run the APK in the emulator before it goes to the owner** (`android/emulator.sh`, T46): first start, skip films, new profile, load, leave and return.

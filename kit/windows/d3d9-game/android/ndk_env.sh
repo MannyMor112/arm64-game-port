@@ -1,14 +1,5 @@
-# ndk_env.sh - bionic arm64 cross toolchain using preinstalled NDK r27c + clang-14.
-_WZROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-A_HOST=${WZ_ANDROID_HOST:-/var/oled/df-build/android}
-NDK=$A_HOST/android-ndk-r27c
-SR=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot
-RES=$A_HOST/clang14-res
-BIONIC_ROOT=$A_HOST/bionic-root
-API=29
-TGT="--target=aarch64-linux-android$API --sysroot=$SR -resource-dir=$RES"
-ACC="clang-14 $TGT"
-ACXX="clang++-14 $TGT"
-ALD="-fuse-ld=lld -B$_WZROOT/build/tools -rtlib=compiler-rt -unwindlib=none"
-AOUT=$_WZROOT/build/android
-mkdir -p "$AOUT/lib" "$AOUT/obj" "$AOUT/include"
+# ndk_env.sh - Android NDK r27c sysroot with the computer's own clang. ANDROID_HOST_DIR holds android-ndk-r27c/, sdk/ and SDL2-2.30.9/.
+A_HOST=${ANDROID_HOST_DIR:-$HOME/android}; [ -d "$A_HOST" ] || A_HOST=${WZ_ANDROID_HOST:-/var/oled/df-build/android}
+NDK=$A_HOST/android-ndk-r27c; SR=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot
+RES=$(ls -d "$NDK"/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/* | head -1); BIONIC_ROOT=${BIONIC_ROOT:-$A_HOST/bionic-root}
+API=29; LDBFD=${LDBFD:-$(command -v aarch64-linux-gnu-ld.bfd || command -v ld.bfd)}; SDLROOT=${SDLROOT:-$A_HOST/sdl2-arm64}

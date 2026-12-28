@@ -20,5 +20,10 @@
 ## What the skill said that saved time
 - Load bases below 0x12000000 (W57), resource copies above 2 GiB, frame-timed control (`ctl.py`), labels for every claim.
 
+## Phase 2: Android (2026-12-28)
+- The emulator found what no host run could: the exe opened by its exact case (W91) and a crash when the app is left during a loading screen (W93).
+- An hour went into a "badly overexposed level" that was treated as a graphics-driver difference. It was a tap that loaded the wrong slot, and that slot was a test save from before W87 was fixed (W92, T47, T48). The same input on the PC showed it at once.
+- Four faults were the emulator's own (T46). One was first taken for a limit of real phones; the OpenGL ES rules and the runtime's own source (constants are in a uniform block) said otherwise.
+
 ## Not checked
 - Other games with the changed runtime (TMNT 2, Far Cry). Levels after the first, combat, C++ exceptions.
