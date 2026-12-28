@@ -101,3 +101,5 @@
   link. Fix: `add_gap_chunk.py` (direct call targets + relative code pointers in the gaps; 93 functions).
 - **L37. Jump-table target that begins with `mov r32, same r32`** (run 7): a zero extension; the decoder drops it, no code is found at the target, the case
   runs in the interpreter (slow, not wrong). Fix: `fix_jtself.py` (15 cases).
+- **L38. A tail call out of a function that holds a live setjmp** (run 12): the lifter emits jumps to code in another function as `musttail`. In a `_setjmp3` continuation that frees the C frame the host `setjmp` points into. On x86-64 the return address stays in place, so the host run
+  is fine; on AArch64 the saved x30 is overwritten and the function returns to a small number after the `longjmp` (signal 11 at `0xec`, host pc = return address = garbage). Fix: `notail call` in those functions (`lift_pe.py`). Executed under qemu-user. A build for the PC's own CPU does not test this: run the ARM64 build early.

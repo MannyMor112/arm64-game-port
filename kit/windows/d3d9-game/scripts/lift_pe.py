@@ -155,7 +155,7 @@ class PE:
             for s in self.pe.DIRECTORY_ENTRY_EXPORT.symbols:
                 if s.address and not s.forwarder:
                     self.exports.append({"name": s.name.decode("latin-1", "replace") if s.name else None,
-                                         "rva": s.address})
+                                         "rva": s.address, "ordinal": s.ordinal})
         self.tls_callbacks = []
         if hasattr(self.pe, "DIRECTORY_ENTRY_TLS") and self.pe.DIRECTORY_ENTRY_TLS:
             cb = self.pe.DIRECTORY_ENTRY_TLS.struct.AddressOfCallBacks
@@ -553,7 +553,9 @@ class Fn:
                 f"  store i32 {r}, i32* @eax",
                 f"  br label %{entry_target}",
             ]
-            lines = pre + lines
+            # a tail call would free this C frame while the guest frame that owns the jmp_buf is still live. x86-64 hides it (the return
+            # address stays where it was); on AArch64 the saved x30 is overwritten and the function returns to garbage after the longjmp.
+            lines = pre + [l.replace("musttail call", "notail call") for l in lines]
         return f"define hidden i32 @f_{self.pfx}{self.start:x}() {{\n" + "\n".join(lines) + "\n}\n"
 
 
@@ -2515,6 +2517,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--only", default=None, help="comma-separated hex start addresses (pilot)")
     ap.add_argument("--prefix", default="", help="symbol prefix per image (dlls)")
+    ap.add_argument("--entry", default="", help="comma-separated hex addresses that must be function entries (coroutine starts)")
     ap.add_argument("--load-base", default=None, help="map/assemble at this base instead of the PE preferred base")
     a = ap.parse_args()
 
@@ -2523,6 +2526,7 @@ def main():
     pe = PE(a.pe, int(a.load_base, 16) if a.load_base else None)
     os.makedirs(a.outdir, exist_ok=True)
     starts = discover(pe, None)
+    starts |= {int(x.split('+')[1], 16) if '+' in x else int(x, 16) - pe.base for x in a.entry.split(',') if x}
     bounds = find_function_bounds(pe, starts, None)
     if a.only:
         want = {int(x, 16) for x in a.only.split(",")}

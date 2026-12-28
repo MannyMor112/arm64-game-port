@@ -263,8 +263,13 @@ for _n, _a in {"D3DXMatrixTranspose": 2, "D3DXMatrixInverse": 3, "D3DXPlaneNorma
                "D3DXCreateTextureFromFileInMemoryEx": 15,
                "D3DXCreateCubeTextureFromFileInMemoryEx": 14,
                "D3DXCreateVolumeTextureFromFileInMemoryEx": 16,
-               "D3DXLoadSurfaceFromMemory": 10}.items():
-    SHIMS[("d3dx9_43.dll", _n.lower())] = (_n, _a)
+               "D3DXLoadSurfaceFromMemory": 10,
+               "D3DXVec4Transform": 3, "D3DXQuaternionMultiply": 3, "D3DXQuaternionRotationMatrix": 2, "D3DXMatrixRotationQuaternion": 2,
+               "D3DXMatrixReflect": 2, "D3DXMatrixOrthoRH": 5, "D3DXMatrixPerspectiveFovRH": 5, "D3DXMatrixLookAtRH": 4,
+               "D3DXCreateBuffer": 2, "D3DXCompileShader": 10, "D3DXAssembleShader": 7, "D3DXGetShaderConstantTable": 2,
+               "D3DXSaveSurfaceToFileA": 5}.items():
+    for _v in range(24, 44):                                    # every d3dx9_NN.dll has the same functions
+        SHIMS[(f"d3dx9_{_v}.dll", _n.lower())] = (_n, _a)
 
 # Bink video: minimal stateful shim (src/w32/bink.c).  Stdlib names carry byte arity as @N.
 for _n, _fn in {
@@ -566,3 +571,19 @@ if ("kernel32.dll", "releasemutex") not in SHIMS:
 # case-insensitive lookup: gen_img32 builds lower-case keys
 SHIMS = {(d.lower(), n.lower()): v for (d, n), v in SHIMS.items()}
 
+for _d, _n, _f, _a in [("shell32.dll", "SHGetFolderPathA", "SHGetFolderPathA", 5), ("oleaut32.dll", "SysStringLen", "SysStringLen", 1),
+                       ("kernel32.dll", "OutputDebugStringW", "w32_ret_zero", 1), ("kernel32.dll", "GetUserDefaultUILanguage", "GetUserDefaultUILanguage", 0),
+                       ("user32.dll", "SendInput", "w32_ret_zero", 3), ("user32.dll", "BeginDeferWindowPos", "BeginDeferWindowPos", 1),
+                       ("user32.dll", "DeferWindowPos", "DeferWindowPos", 8), ("user32.dll", "EndDeferWindowPos", "EndDeferWindowPos", 1),
+                       ("user32.dll", "LoadBitmapA", "w32_ret_zero", 2), ("user32.dll", "ValidateRect", "EndDeferWindowPos", 2),
+                       ("user32.dll", "PostThreadMessageA", "w32_ret_zero", 4), ("winmm.dll", "timeGetDevCaps", "timeGetDevCaps", 2),
+                       ("winmm.dll", "midiOutOpen", "fc_ret_err", 5), ("winmm.dll", "midiOutClose", "fc_ret_err", 1), ("winmm.dll", "midiOutReset", "fc_ret_err", 1),
+                       ("winmm.dll", "midiOutLongMsg", "fc_ret_err", 3), ("winmm.dll", "midiOutShortMsg", "fc_ret_err", 2)]:
+    SHIMS[(_d, _n.lower())] = (_f, _a)
+
+# ---- the game's own additions: scripts/game_shims.py with SHIMS = {(dll, name): (C function, stack words)}; it wins ----
+try:
+    import game_shims
+    SHIMS.update({(d.lower(), n.lower()): v for (d, n), v in game_shims.SHIMS.items()})
+except ImportError:
+    pass

@@ -10,6 +10,11 @@
 #define W32_IMAGE_ZONE 0x30000000u       /* displaced images (DLL base collisions) go here, 8 MiB apart */
 #define W32_IMAGE_SLOT 0x00800000u
 
+/* the game sees itself installed in C:\\<this> */
+#ifndef W32_GAME_DIR
+#define W32_GAME_DIR "GAME"
+#endif
+
 typedef struct {
     uint32_t rva, vsize, raw_ptr, raw_size;
     int prot;
@@ -23,7 +28,7 @@ typedef struct {
 
 typedef struct {
     const char *name;
-    uint32_t rva;
+    uint32_t rva, ordinal;
 } w32_export;
 
 typedef struct {

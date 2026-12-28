@@ -87,3 +87,7 @@
   the same run (here: a key known to respond), and make the tool reject unknown commands.
 - **T41. All levels without a GPU** (run 11): the APK's library under Android's linker, with drawing off, loads a level in 80 s instead of 200 s with software GL. Load every level in its own process, walk, shoot, and
   report crashes, unlifted targets, heap and CPU per frame (`multi-image/run_bionic.sh`). It finds missing code; it says nothing about the picture.
+- **T42. A missing object is skipped and blamed on something else** (run 12): `link_host.sh` left out an image whose objects were incomplete and the link ended with undefined symbols of another part. One stale object was the cause. Skipping must be an error, and a compile script removes objects of chunks that no longer exist.
+- **T43. The test ran the old program** (run 12): a compile error in an earlier step, the old binary still there, the old log still there: the run "reproduced" a bug that was already fixed. Delete the log and the screenshots before a run, and stop the script when the link fails.
+- **T44. The reference is wrong** (run 12): Unicorn leaves OF, SF and AF unchanged after `fcomi`; the CPU clears them. `insn_diff.py` masks them. Check the manual before changing the lifter to match an emulator.
+- **T45. "No crash" is not a pass** (run 12): after the fix of W85 the game no longer crashed, because the key press came too early and the save code never ran. Check the result itself: the file on disk, the picture, the log line.

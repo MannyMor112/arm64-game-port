@@ -188,3 +188,13 @@ State: **device-run** on a Galaxy S23 (Android 17, app 0.2): 52-60 fps at 2344x1
 9. **Then make it fast to come back to.** Profile one level load and one frame on the host, apart from the software GL (`multi-image/frame_cpu.sh`). In run 11 five causes took a Training load from 137-151 s to 28 s on the host: missed export lookups (W72),
    a loading screen that waited for the display (W73), a shader cache thrown away at every load (W74), translated zlib (W75) and shared condition flags (W78). Log the time of every load, so that a phone log answers the question. Keep the game in memory while the player is elsewhere (W76).
    With a software GL a "precaching" step that renders the level takes most of a load; that share says nothing about a phone.
+
+## 14.11 Run 12 (Psychonauts, 2005): MSVC runtime DLL, shader model 2, script coroutines
+State: see `runs/psychonauts/PROJECT_STATE.md`; no APK yet.
+1. **Build for the PC first** (`T=x86_64-linux-gnu`), the ARM64 build right after the first screen works. A tail call out of a function that holds a `setjmp` was harmless on x86-64 and fatal on ARM64 (L38).
+2. **Test the C runtime shims on their own** before looking for lifter bugs. `qsort` did nothing (W86) and `_snprintf` into its own argument lost the text (W87); both showed up far away, as missing objects and a wrong level.
+3. **Follow failed file calls.** The game makes its save folder only when the error is 3, not 2 (W85).
+4. **Translate and compile every shader of the game in one batch** before playing. Compiling is not enough: the bone matrices were wrong in shaders that compiled (W88). Look at an animated character early.
+5. **Coroutines**: search the exe for an instruction that loads `esp` from memory between `_setjmp3` calls (W81).
+6. **A loading screen with moving pictures** means a second thread draws (W82).
+7. **Save, quit, start cold, load**: this found W85 and W87, which no first run through the game shows.

@@ -45,7 +45,7 @@ static uint32_t ws_Wsawstr(const char *s) {
 }
 
 /* ---- IUnknown ---- */
-int32_t ws_WsaQI(int32_t o, int32_t riid, int32_t out) { (void)riid; if (out) *(uint32_t *)(uintptr_t)out = (uint32_t)o; return 0; }
+int32_t ws_WsaQI(int32_t o, int32_t riid, int32_t out) { (void)riid; if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = (uint32_t)o; return 0; }
 int32_t ws_WsaAddRef(int32_t o) { (void)o; return 1; }
 int32_t ws_WsaRelease(int32_t o) { (void)o; return 0; }
 
@@ -152,17 +152,17 @@ uint32_t ws_Wsamk_enumerator(void) { return ws_Wsaenum(); }
 /* ---- IMMDeviceEnumerator ---- */
 int32_t ws_WsaEnumAudioEndpoints(int32_t o, int32_t flow, int32_t mask, int32_t out) {
     (void)o; (void)flow; (void)mask;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsacollection();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsacollection();
     return 0;
 }
 int32_t ws_WsaGetDefaultEndpoint(int32_t o, int32_t flow, int32_t role, int32_t out) {
     (void)o; (void)flow; (void)role;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsadevice();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsadevice();
     return 0;
 }
 int32_t ws_WsaGetDevice(int32_t o, int32_t id, int32_t out) {
     (void)o; (void)id;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsadevice();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsadevice();
     return 0;
 }
 int32_t ws_WsaRegisterEndpoint(int32_t o, int32_t notify) { (void)o; (void)notify; return 0; }
@@ -171,12 +171,12 @@ int32_t ws_WsaUnregisterEndpoint(int32_t o, int32_t notify) { (void)o; (void)not
 /* ---- IMMDeviceCollection ---- */
 int32_t ws_WsaGetCount(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 1;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 1;
     return 0;
 }
 int32_t ws_WsaItem(int32_t o, int32_t idx, int32_t out) {
     (void)o; (void)idx;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsadevice();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsadevice();
     return 0;
 }
 
@@ -186,60 +186,60 @@ static const uint8_t iid_session_mgr[16] = {
 static const uint8_t iid_audio_client[16] = {
     0x4c, 0xad, 0xb9, 0x1c, 0xfa, 0xdb, 0x32, 0x4c, 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 };
 static int guid_eq(int32_t g, const uint8_t b[16]) {
-    return g && memcmp((const void *)(uintptr_t)g, b, 16) == 0;
+    return g && memcmp((const void *)(uintptr_t)(uint32_t)g, b, 16) == 0;
 }
 int32_t ws_WsaActivate(int32_t o, int32_t iid, int32_t clsctx, int32_t params, int32_t out) {
     (void)o; (void)clsctx; (void)params;
     uint32_t r;
     if (guid_eq(iid, iid_audio_client)) r = ws_Wsaclient();
     else r = ws_Wsasession_mgr();
-    if (out) *(uint32_t *)(uintptr_t)out = r;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = r;
     return 0;
 }
 int32_t ws_WsaOpenPropStore(int32_t o, int32_t access, int32_t out) {
     (void)o; (void)access;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsastore();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsastore();
     return 0;
 }
 int32_t ws_WsaGetId(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsawstr("{0.0.0.00000000}.{fc3-stub}");
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsawstr("{0.0.0.00000000}.{fc3-stub}");
     return 0;
 }
 int32_t ws_WsaGetState(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 1;   /* DEVICE_STATE_ACTIVE / AudioSessionStateActive */
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 1;   /* DEVICE_STATE_ACTIVE / AudioSessionStateActive */
     return 0;
 }
 
 /* ---- IAudioSessionManager ---- */
 int32_t ws_WsaGetSessionControl(int32_t o, int32_t guid, int32_t flags, int32_t out) {
     (void)o; (void)guid; (void)flags;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsasession_ctrl();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsasession_ctrl();
     return 0;
 }
 int32_t ws_WsaGetSimpleVolume(int32_t o, int32_t guid, int32_t flags, int32_t out) {
     (void)o; (void)guid; (void)flags;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsasimple_vol();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsasimple_vol();
     return 0;
 }
 
 /* ---- IAudioSessionControl ---- */
 int32_t ws_WsaGetDisplayName(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsawstr("Far Cry 3");
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsawstr("Far Cry 3");
     return 0;
 }
 int32_t ws_WsaSetDisplayName(int32_t o, int32_t name, int32_t ctx) { (void)o; (void)name; (void)ctx; return 0; }
 int32_t ws_WsaSetIconPath(int32_t o, int32_t path, int32_t ctx) { (void)o; (void)path; (void)ctx; return 0; }
 int32_t ws_WsaGetIconPath(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsawstr("");
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsawstr("");
     return 0;
 }
 int32_t ws_WsaGetGroupingParam(int32_t o, int32_t out) {
     (void)o;
-    if (out) memset((void *)(uintptr_t)out, 0, 16);
+    if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 16);
     return 0;
 }
 int32_t ws_WsaSetGroupingParam(int32_t o, int32_t g, int32_t ctx) { (void)o; (void)g; (void)ctx; return 0; }
@@ -252,13 +252,13 @@ int32_t ws_WsaUnregisterSession(int32_t o, int32_t events) { (void)o; (void)even
 /* ---- ISimpleAudioVolume ---- */
 int32_t ws_WsaGetMasterVolume(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(float *)(uintptr_t)out = 1.0f;
+    if (out) *(float *)(uintptr_t)(uint32_t)out = 1.0f;
     return 0;
 }
 int32_t ws_WsaSetMasterVolume(int32_t o, int32_t level, int32_t ctx) { (void)o; (void)level; (void)ctx; return 0; }
 int32_t ws_WsaGetMute(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 0;
 }
 int32_t ws_WsaSetMute(int32_t o, int32_t mute, int32_t ctx) { (void)o; (void)mute; (void)ctx; return 0; }
@@ -271,22 +271,22 @@ int32_t ws_WsaClientInit(int32_t o, int32_t share, int32_t flags, int32_t dur, i
 }
 int32_t ws_WsaGetBufferSize(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 1024;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 1024;
     return 0;
 }
 int32_t ws_WsaGetStreamLatency(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint64_t *)(uintptr_t)out = 0;
+    if (out) *(uint64_t *)(uintptr_t)(uint32_t)out = 0;
     return 0;
 }
 int32_t ws_WsaGetCurrentPadding(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 0;
 }
 int32_t ws_WsaIsFormatSupported(int32_t o, int32_t share, int32_t fmt, int32_t closest) {
     (void)o; (void)share; (void)fmt;
-    if (closest) *(uint32_t *)(uintptr_t)closest = 0;
+    if (closest) *(uint32_t *)(uintptr_t)(uint32_t)closest = 0;
     return 0;
 }
 int32_t ws_WsaGetMixFormat(int32_t o, int32_t out) {
@@ -302,14 +302,14 @@ int32_t ws_WsaGetMixFormat(int32_t o, int32_t out) {
         *(uint16_t *)(b + 12) = 8;           /* block align */
         *(uint16_t *)(b + 14) = 32;          /* bits/sample */
         *(uint16_t *)(b + 16) = 0;           /* cbSize */
-        *(uint32_t *)(uintptr_t)out = p;
+        *(uint32_t *)(uintptr_t)(uint32_t)out = p;
     }
     return 0;
 }
 int32_t ws_WsaGetDevicePeriod(int32_t o, int32_t def, int32_t minp) {
     (void)o;
-    if (def) *(uint64_t *)(uintptr_t)def = 100000;
-    if (minp) *(uint64_t *)(uintptr_t)minp = 100000;
+    if (def) *(uint64_t *)(uintptr_t)(uint32_t)def = 100000;
+    if (minp) *(uint64_t *)(uintptr_t)(uint32_t)minp = 100000;
     return 0;
 }
 int32_t ws_WsaStart(int32_t o) { (void)o; return 0; }
@@ -318,7 +318,7 @@ int32_t ws_WsaReset(int32_t o) { (void)o; return 0; }
 int32_t ws_WsaSetEventHandle(int32_t o, int32_t h) { (void)o; (void)h; return 0; }
 int32_t ws_WsaGetService(int32_t o, int32_t iid, int32_t out) {
     (void)o; (void)iid;
-    if (out) *(uint32_t *)(uintptr_t)out = ws_Wsarender();
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = ws_Wsarender();
     return 0;
 }
 
@@ -329,7 +329,7 @@ int32_t ws_WsaGetBuffer(int32_t o, int32_t frames, int32_t out) {
         uint32_t n = (uint32_t)(frames > 0 ? frames : 1024) * 8u;
         uint32_t p = w32_guest_alloc(n);
         memset((void *)(uintptr_t)p, 0, n);
-        *(uint32_t *)(uintptr_t)out = p;
+        *(uint32_t *)(uintptr_t)(uint32_t)out = p;
     }
     return 0;
 }
@@ -338,17 +338,17 @@ int32_t ws_WsaReleaseBuffer(int32_t o, int32_t frames, int32_t flags) { (void)o;
 /* ---- IPropertyStore ---- */
 int32_t ws_WsaPropGetCount(int32_t o, int32_t out) {
     (void)o;
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 0;
 }
 int32_t ws_WsaGetAt(int32_t o, int32_t idx, int32_t out) {
     (void)o; (void)idx;
-    if (out) memset((void *)(uintptr_t)out, 0, 20);
+    if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 20);
     return 0;
 }
 int32_t ws_WsaGetValue(int32_t o, int32_t key, int32_t var) {
     (void)o; (void)key;
-    if (var) memset((void *)(uintptr_t)var, 0, 16);
+    if (var) memset((void *)(uintptr_t)(uint32_t)var, 0, 16);
     return 0;
 }
 int32_t ws_WsaSetValue(int32_t o, int32_t key, int32_t var) { (void)o; (void)key; (void)var; return 0; }

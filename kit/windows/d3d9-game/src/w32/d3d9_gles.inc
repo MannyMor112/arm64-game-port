@@ -58,8 +58,9 @@ static void gles_make_current(void) {
     if (eglGetCurrentContext() != gl.context) eglMakeCurrent(gl.display, gl.surface, gl.surface, gl.context);
 #endif
     gles_tls_bound = 1;
-    w32_log("GLES: made current tid=%lu", gles_tid());
+    { static int n; if (n++ < 6) w32_log("GLES: made current tid=%lu", gles_tid()); }
 }
+#include "d3d9_mt.inc"
 static int gles_log_once(const char *what, unsigned value) {
     static char seen[64][56];
     static unsigned count;
@@ -1116,7 +1117,12 @@ static void gles_pace(void) {
     clock_gettime(CLOCK_MONOTONIC, &now);
     int64_t late = (now.tv_sec - due.tv_sec) * 1000000000LL + (now.tv_nsec - due.tv_nsec);
     if (late > 50000000LL || due.tv_sec == 0) due = now;
-    else if (late < 0) clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);
+    else if (late < 0) {
+        int give = w32_d3d_mt && w32_d3d_waiting;       /* do not keep the device while asleep */
+        if (give) mt_release();
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);
+        if (give) w32_d3d_enter();
+    }
     due.tv_nsec += period;
     if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
 }
@@ -1157,8 +1163,9 @@ static void gles_present(void) {
         SDL_GL_SwapWindow(g_sdl_window);
         gst.swap_ns += gles_now() - t1;
         /* pumping here is what lets SDL park this thread while the app is in the background */
+        static pthread_t first; static int have; if (!have) { have = 1; first = pthread_self(); }     /* a loading-screen thread presents too */
         SDL_Event ev;
-        while (SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
+        while (pthread_equal(first, pthread_self()) && SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
     }
 #else
     gles_gpu_frame(); gles_frame_end();

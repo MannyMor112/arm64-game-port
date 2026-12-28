@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Differential test of the i386 lifter: every distinct instruction form in a PE's code is wrapped in a small
 function, lifted to ARM64 with lift_pe.py + helpers32.c, and compared with Unicorn i386 on random inputs.
-usage: insn_diff.py <game.exe> [--lo RVA --hi RVA] [--samples N] [--work DIR]"""
-import argparse, collections, ctypes as C, math, os, random, re, struct, subprocess, sys
+usage: insn_diff.py <game.exe> [--lo RVA --hi RVA] [--samples N] [--work DIR] [--target TRIPLE]
+The lifted side is a separate program, so an x86-64 computer can test the real ARM64 code under qemu-user (the default)
+or its own native build (--target x86_64-linux-gnu). Give each run its own --work to run both at once."""
+import argparse, collections, math, os, platform, random, re, shutil, struct, subprocess, sys
 import capstone, pefile
 from capstone import x86 as X
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32
@@ -11,6 +13,7 @@ from unicorn.x86_const import UC_X86_REG_ESP, UC_X86_REG_EIP
 ap = argparse.ArgumentParser()
 ap.add_argument("pe"); ap.add_argument("--lo", default="1000"); ap.add_argument("--hi", default="239000")
 ap.add_argument("--samples", type=int, default=24); ap.add_argument("--work", default="build/insn")
+ap.add_argument("--target", default="aarch64-linux-gnu")
 a = ap.parse_args()
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here); W = a.work
 os.makedirs(W, exist_ok=True)
@@ -124,25 +127,27 @@ funcs = {int(l.split()[0], 16) for l in open(f"{W}/ir/funclist.txt") if l.strip(
 miss = [cases[i][1] for i, v in enumerate(rva) if v not in funcs]; assert not miss, miss[:5]
 with open(f"{W}/h.c", "w") as f:
     f.write("#include <stdint.h>\n#include <signal.h>\n#include <setjmp.h>\nstatic sigjmp_buf jb; static void hd(int s){(void)s;siglongjmp(jb,1);}\n#include <stdarg.h>\n#include <stdio.h>\nextern __thread volatile uint32_t esp;extern __thread volatile uint8_t fptop;\n"
-            "int w32_verbose; void w32_log(const char*f,...){va_list a;va_start(a,f);vprintf(f,a);puts(\"\");fflush(stdout);} void w32_fatal(const char*f,...){puts(f);__builtin_trap();}\n"
+            "int w32_verbose;  void w32_log(const char*f,...){va_list a;va_start(a,f);vprintf(f,a);puts(\"\");fflush(stdout);} void w32_fatal(const char*f,...){puts(f);__builtin_trap();}\n"
             "int32_t *__ij_resolve(uint32_t t){(void)t;__builtin_trap();} void *w32_setjmp_slot(uint32_t f){return 0;} void w32_guest_longjmp(uint32_t f,uint32_t v){}\n")
     f.write("".join(f"extern int f_{v:x}(void);\n" for v in rva) + "int (*tab[])(void)={" + ",".join(f"f_{v:x}" for v in rva) + "};\n"
-            f"int run(int i){{static int once;if(!once){{once=1;signal(SIGSEGV,hd);signal(SIGBUS,hd);signal(SIGTRAP,hd);signal(SIGILL,hd);}}if(sigsetjmp(jb,1))return 1;esp={BASE+0xf00:#x}-4;fptop=0;tab[i]();return 0;}}\n")
+            f"int run(int i){{static int once;if(!once){{once=1;signal(SIGSEGV,hd);signal(SIGBUS,hd);signal(SIGTRAP,hd);signal(SIGILL,hd);}}if(sigsetjmp(jb,1))return 1;esp={BASE+0xf00:#x}-4;fptop=0;tab[i]();return 0;}}\n"
+            f"#include <sys/mman.h>\nint main(int c,char**v){{unsigned char *p=(void*){BASE:#x}u;if(mmap(p,4096,3,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)!=p)return 9;"
+            f"FILE*in=fopen(v[1],\"rb\"),*out=fopen(v[2],\"wb\");int i;while(fread(&i,4,1,in)==1){{if(fread(p,1,4096,in)!=4096)return 8;unsigned char k=run(i);fwrite(&k,1,1,out);fwrite(p,1,0x600,out);}}return fclose(out)!=0;}}\n")
 objs = []
 jobs = []
-lc = subprocess.run(["bash", f"{root}/scripts/lifted_cc.sh", "aarch64-linux-gnu", os.path.abspath(W), ".ll.o", "-fPIC", os.path.abspath(f"{W}/ir/c00.ll"), os.path.abspath(f"{W}/ir/c01.ll")], capture_output=True, text=True)
+lc = subprocess.run(["bash", f"{root}/scripts/lifted_cc.sh", a.target, os.path.abspath(W), ".ll.o", "-fPIC", os.path.abspath(f"{W}/ir/c00.ll"), os.path.abspath(f"{W}/ir/c01.ll")], capture_output=True, text=True)
 assert not lc.returncode, lc.stderr[-2000:]
 objs += [f"{W}/c00.ll.o", f"{W}/c01.ll.o"]
 for s in (f"{W}/h.c", f"{root}/src/helpers32.c", f"{W}/g.ll"):
     if s.endswith("g.ll"): open(s, "w").write(subprocess.check_output([sys.executable, f"{root}/scripts/gen_globals32.py"], text=True))
     o = f"{W}/{os.path.basename(s)}.o"; objs.append(o)
-    jobs.append(["clang", "-O1", "-fPIC", "-fno-strict-aliasing", "-w", f"-I{root}/src", "-c", s, "-o", o])
+    jobs.append(["clang", f"--target={a.target}", "-O1", "-fPIC", "-fno-strict-aliasing", "-w", f"-I{root}/src", "-c", s, "-o", o])
 for k in range(0, len(jobs), 2):
     ps = [subprocess.Popen(j) for j in jobs[k:k + 2]]; assert not any(p.wait() for p in ps)
-subprocess.check_call(["clang", "-shared", "-o", f"{W}/t.so", *objs, "-lm", "-Wl,-z,lazy"])
-lib = C.CDLL(os.path.abspath(f"{W}/t.so"), mode=os.RTLD_LAZY)
-libc = C.CDLL(None); libc.mmap.restype = C.c_void_p; libc.mmap.argtypes = [C.c_void_p, C.c_size_t, C.c_int, C.c_int, C.c_int, C.c_long]
-assert libc.mmap(BASE, 4096, 3, 0x32, -1, 0) == BASE
+exe = os.path.abspath(f"{W}/runner"); subprocess.check_call(["clang", f"--target={a.target}", "-o", exe, *objs, "-lm"])
+arch = a.target.split("-")[0]; run = [exe]
+if arch != platform.machine():
+    q = shutil.which(f"qemu-{arch}-static") or shutil.which(f"qemu-{arch}"); assert q, f"no qemu-{arch} for {a.target}"; run = [q, exe]
 uc = Uc(UC_ARCH_X86, UC_MODE_32); uc.mem_map(BASE, 4096); uc.mem_map(0x400000, isz + 0x1000 & ~0xfff); uc.mem_write(0x401000, raw); uc.mem_map(0x7000000, 4096)
 
 rng = random.Random(1); EDGE = [0, 1, 2, 0x7f, 0x80, 0xff, 0x7fff, 0x8000, 0xffff, 0x7fffffff, 0x80000000, 0xffffffff]
@@ -159,8 +164,9 @@ def fmask(m, cnt):
     if m in ("div", "idiv"): return 0
     if m in ("bsf", "bsr"): return ZF
     if m[:2] == "bt": return CF
+    if m[:5] in ("fcomi", "fucom"): return CF | PF | ZF     # the CPU also clears OF SF AF; Unicorn leaves them as they were
     return CF | PF | ZF | SF | OF
-fails = collections.OrderedDict(); ran = 0; skipped = 0
+fails = collections.OrderedDict(); ran = 0; skipped = 0; batch = []
 for i, (m, t, ad, b) in enumerate(cases):
     fp_int = m.startswith("fi"); size = 4
     mo = re.search(r"(\w+) ptr \[esi", t); size = {v: k for k, v in SIZES.items()}[mo[1]] if mo else 0
@@ -202,7 +208,14 @@ for i, (m, t, ad, b) in enumerate(cases):
         try: uc.emu_start(0x400000 + rva[i], 0x7000000, count=400)
         except UcError as e: skipped += 1; continue
         ref = bytes(uc.mem_read(BASE, 0x600))
-        C.memmove(BASE, bytes(pg), 4096); crashed = lib.run(i); got = C.string_at(BASE, 0x600); ran += 1
+        batch.append((i, s, m, t, ad, cnt, size, gp, bytes(pg), ref))
+with open(f"{W}/in.bin", "wb") as f:
+    for x in batch: f.write(struct.pack("<i", x[0]) + x[8])
+rc = subprocess.call([*run, f"{W}/in.bin", f"{W}/out.bin"]); outb = open(f"{W}/out.bin", "rb").read()
+assert rc == 0 and len(outb) == len(batch) * 0x601, f"runner ended with {rc} after {len(outb) // 0x601} of {len(batch)} cases"
+for k, (i, s, m, t, ad, cnt, size, gp, pg, ref) in enumerate(batch):
+    if True:
+        crashed = outb[k * 0x601]; got = outb[k * 0x601 + 1:(k + 1) * 0x601]; ran += 1
         if crashed: fails.setdefault(t.replace("\n", "; "), [0, ad, ["CRASH in native code"], [hex(g) for g in gp]])[0] += 1; continue
         diff = []
         def cmpi(n, o, l):
@@ -232,6 +245,6 @@ for i, (m, t, ad, b) in enumerate(cases):
                 for j in (1, 2): cmpi(f"xmm{j}", OUTS - BASE + 0x70 + 16 * j, 16)
         if diff:
             fails.setdefault(t.replace("\n", "; "), [0, ad, diff, [hex(g) for g in gp]])[0] += 1
-print(f"{len(cases)} forms, {ran} runs, {skipped} skipped (guest fault), {len(fails)} failing forms")
+print(f"{a.target}: {len(cases)} forms, {ran} runs, {skipped} skipped (guest fault), {len(fails)} failing forms")
 for t, (n, ad, df, gp) in fails.items(): print(f"FAIL {n:3d}/{a.samples} {t:48s} @{ad:#x} {'; '.join(df)[:230]}")
 sys.exit(bool(fails))

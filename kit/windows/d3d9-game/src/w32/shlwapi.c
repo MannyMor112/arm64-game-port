@@ -49,7 +49,7 @@ int32_t PathCanonicalizeA(int32_t dst, int32_t src) {
     w32_a2u((uint32_t)src, a, sizeof a);
     canon(a);
     size_t n = strlen(a);
-    memcpy((void *)(uintptr_t)dst, a, n + 1);
+    memcpy((void *)(uintptr_t)(uint32_t)dst, a, n + 1);
     return 1;
 }
 int32_t PathCanonicalizeW(int32_t dst, int32_t src) {

@@ -79,7 +79,7 @@ static uint32_t mk_device(int kind) {
 int32_t DirectInput8Create(int32_t hinst, int32_t version, int32_t iid, int32_t out, int32_t outer) {
     (void)hinst; (void)iid; (void)outer;
     uint32_t o = mk_input8();
-    if (out) *(uint32_t *)(uintptr_t)out = o;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = o;
     w32_log("DirectInput8Create(v%#x) -> %#x", (unsigned)version, o);
     return 0;
 }
@@ -122,10 +122,10 @@ static void pad_state(int i, uint32_t data, uint32_t cb) {
 /* ---- IDirectInput8 ---- */
 int32_t dim_CreateDevice(int32_t o, int32_t rguid, int32_t out, int32_t outer) {
     (void)o; (void)outer;
-    uint32_t g0 = rguid ? *(uint32_t *)(uintptr_t)rguid : 0;
+    uint32_t g0 = rguid ? *(uint32_t *)(uintptr_t)(uint32_t)rguid : 0;
     int kind = g0 == 0x6F1D2B61u ? 1 : g0 - PAD_GUID < W32_MAX_PADS ? 3 + (int)(g0 - PAD_GUID) : 2;   /* keyboard, pad, mouse */
     uint32_t d = mk_device(kind);
-    if (out) *(uint32_t *)(uintptr_t)out = d;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = d;
     w32_log("IDirectInput8::CreateDevice(guid=%#x) -> %#x", (unsigned)g0, d);
     return 0;
 }
@@ -151,7 +151,7 @@ int32_t dim_FindDevice(int32_t o, int32_t rguid, int32_t name, int32_t out) { (v
 /* ---- IDirectInputDevice8 ---- */
 int32_t did_GetCapabilities(int32_t o, int32_t caps) {
     if (caps) {
-        memset((void *)(uintptr_t)caps, 0, 44); P32(caps) = 44; P32(caps + 4) = 1;     /* attached */
+        memset((void *)(uintptr_t)(uint32_t)caps, 0, 44); P32(caps) = 44; P32(caps + 4) = 1;     /* attached */
         if (o && P32(o + 8) >= 3) { P32(caps + 8) = 0x115; P32(caps + 12) = 4; P32(caps + 16) = 12; P32(caps + 20) = 1; }
     }
     return 0;
@@ -232,12 +232,12 @@ int32_t did_GetDeviceState(int32_t o, int32_t cb, int32_t data) {
     static uint32_t calls;
     static int trace_left = -1;
     if (trace_left < 0) { const char *e = getenv("HB_KEY_TRACE"); trace_left = e ? 40 : 0; }
-    int kind = o ? (int)*(uint32_t *)(uintptr_t)(o + 8) : 0;
-    if (data && cb > 0) memset((void *)(uintptr_t)data, 0, (size_t)cb);
+    int kind = o ? (int)*(uint32_t *)(uintptr_t)(uint32_t)(o + 8) : 0;
+    if (data && cb > 0) memset((void *)(uintptr_t)(uint32_t)data, 0, (size_t)cb);
     if (kind >= 3 && data && cb > 0) pad_state(kind - 3, (uint32_t)data, (uint32_t)cb);
-    if (kind == 2 && data && cb > 0) mouse_state((uint8_t *)(uintptr_t)data, (uint32_t)cb);
+    if (kind == 2 && data && cb > 0) mouse_state((uint8_t *)(uintptr_t)(uint32_t)data, (uint32_t)cb);
     if (kind == 1 && data && cb > 0) {
-        uint8_t *k = (uint8_t *)(uintptr_t)data;
+        uint8_t *k = (uint8_t *)(uintptr_t)(uint32_t)data;
         hb_apply_key_script(k, (uint32_t)cb, hb_now_ms());
         calls++;
         static int last_first = -2;
@@ -276,26 +276,26 @@ int32_t did_SetCooperativeLevel(int32_t o, int32_t hwnd, int32_t flags) { (void)
 int32_t did_GetObjectInfo(int32_t o, int32_t info, int32_t obj, int32_t how) { (void)o;(void)info;(void)obj;(void)how; return 0; }
 int32_t did_GetDeviceInfo(int32_t o, int32_t info) {
     (void)o;
-    if (info) { memset((void *)(uintptr_t)info, 0, 580); *(uint32_t *)(uintptr_t)info = 580; }
+    if (info) { memset((void *)(uintptr_t)(uint32_t)info, 0, 580); *(uint32_t *)(uintptr_t)(uint32_t)info = 580; }
     return 0;
 }
 int32_t did2_RunControlPanel(int32_t o, int32_t hwnd, int32_t flags) { (void)o;(void)hwnd;(void)flags; return 0; }
 int32_t did2_Initialize(int32_t o, int32_t hinst, int32_t ver, int32_t rguid) { (void)o;(void)hinst;(void)ver;(void)rguid; return 0; }
 int32_t did_CreateEffect(int32_t o, int32_t rguid, int32_t out, int32_t outer, int32_t x) {
     (void)o;(void)rguid;(void)outer;(void)x;
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 0;
 }
 int32_t did_EnumEffects(int32_t o, int32_t cb, int32_t ref, int32_t type) { (void)o;(void)cb;(void)ref;(void)type; return 0; }
 int32_t did_GetEffectInfo(int32_t o, int32_t info, int32_t rguid) { (void)o;(void)info;(void)rguid; return 0; }
-int32_t did_GetForceFeedbackState(int32_t o, int32_t out) { (void)o; if (out) *(uint32_t *)(uintptr_t)out = 0; return 0; }
+int32_t did_GetForceFeedbackState(int32_t o, int32_t out) { (void)o; if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0; return 0; }
 int32_t did_SendForceFeedbackCommand(int32_t o, int32_t cmd) { (void)o;(void)cmd; return 0; }
 int32_t did_EnumCreatedEffectObjects(int32_t o, int32_t cb, int32_t ref, int32_t flags) { (void)o;(void)cb;(void)ref;(void)flags; return 0; }
 int32_t did_Escape(int32_t o, int32_t esc) { (void)o;(void)esc; return 0; }
 int32_t did_Poll(int32_t o) { (void)o; return 0; }
 int32_t did_SendDeviceData(int32_t o, int32_t cb, int32_t data, int32_t inout, int32_t flags) {
     (void)o;(void)cb;(void)data;(void)flags;
-    if (inout) *(uint32_t *)(uintptr_t)inout = 0;
+    if (inout) *(uint32_t *)(uintptr_t)(uint32_t)inout = 0;
     return 0;
 }
 int32_t did_EnumEffectsInFile(int32_t o, int32_t fn, int32_t out, int32_t ref, int32_t flags) { (void)o;(void)fn;(void)out;(void)ref;(void)flags; return 0; }

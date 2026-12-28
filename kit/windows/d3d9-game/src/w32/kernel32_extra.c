@@ -389,7 +389,7 @@ int32_t WaitForMultipleObjects(int32_t n, int32_t hs, int32_t waitall, int32_t m
     for (;;) {
         int all = 1;
         for (int i = 0; i < n; i++) {
-            uint32_t h = *(const uint32_t *)(uintptr_t)(hs + 4 * i);
+            uint32_t h = *(const uint32_t *)(uintptr_t)(uint32_t)(hs + 4 * i);
             int32_t r = WaitForSingleObject((int32_t)h, 0);
             if (r == 0) {
                 if (!waitall) return i;
@@ -464,7 +464,7 @@ int32_t ReleaseSemaphore(int32_t h, int32_t count, int32_t prev) {
     wobj *o = w32_ht_get((uint32_t)h);
     if (!o) return 0;
     pthread_mutex_lock(&o->m);
-    if (prev) *(uint32_t *)(uintptr_t)prev = (uint32_t)o->count;
+    if (prev) *(uint32_t *)(uintptr_t)(uint32_t)prev = (uint32_t)o->count;
     o->count += count;
     if (o->maxcount && o->count > o->maxcount) o->count = o->maxcount;
     pthread_cond_broadcast(&o->cv);
@@ -497,7 +497,7 @@ int32_t w32_thread_start(int32_t start, int32_t arg, int32_t tid_out) {
     pthread_mutex_init(&t->m, NULL);
     pthread_cond_init(&t->cv, NULL);
     if (pthread_create(&t->tid, NULL, wthread_tramp, t) != 0) { free(t); return 0; }
-    if (tid_out) *(uint32_t *)(uintptr_t)tid_out = (uint32_t)(uintptr_t)t->tid;
+    if (tid_out) *(uint32_t *)(uintptr_t)(uint32_t)tid_out = (uint32_t)(uintptr_t)t->tid;
     int32_t hh = w32_ht_add(t, 23);
     w32_log("CreateThread(start=%#x, arg=%#x) -> h=%#x pc=%#llx", start, arg, hh, (unsigned long long)_asm_program_counter);
     return hh;
@@ -522,11 +522,11 @@ int32_t GetExitCodeThread(int32_t h, int32_t out) {
             pthread_mutex_lock(&t->m);
             uint32_t v = t->done ? (uint32_t)t->exit_code : 259u;
             pthread_mutex_unlock(&t->m);
-            if (out) *(uint32_t *)(uintptr_t)out = v;
+            if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = v;
             return 1;
         }
     }
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 1;
 }
 int32_t OpenThread(int32_t access, int32_t inherit, int32_t tid) { (void)access;(void)inherit;(void)tid; return w32_ht_add((void *)(uintptr_t)4, 23); }
@@ -549,8 +549,8 @@ int32_t ResumeThread(int32_t h) {
 int32_t SetProcessAffinityMask(int32_t h, int32_t mask) { (void)h;(void)mask; return 1; }
 int32_t GetProcessAffinityMask(int32_t h, int32_t proc, int32_t sys) {
     (void)h;
-    if (proc) *(uint32_t *)(uintptr_t)proc = 3;
-    if (sys) *(uint32_t *)(uintptr_t)sys = 3;
+    if (proc) *(uint32_t *)(uintptr_t)(uint32_t)proc = 3;
+    if (sys) *(uint32_t *)(uintptr_t)(uint32_t)sys = 3;
     return 1;
 }
 int32_t SetThreadAffinityMask(int32_t h, int32_t mask) { (void)h;(void)mask; return 1; }
@@ -575,7 +575,7 @@ int32_t GetModuleHandleExA(int32_t flags, int32_t name, int32_t out) {
                 (!strncasecmp(w32_images[i].file, b, strlen(b)) && strlen(b) > 0)) { base = w32_images[i].base; break; }
         }
     }
-    if (out) *(uint32_t *)(uintptr_t)out = base;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = base;
     if (getenv("W32_TRACE")) w32_log("GetModuleHandleExA(flags=%#x, name=%#x) -> %#x", flags, name, base);
     return base != 0;
 }
@@ -638,7 +638,7 @@ int32_t GetFileSizeEx(int32_t h, int32_t out) {
     int fd = (int)(intptr_t)w32_ht_get((uint32_t)h);
     struct stat st;
     if (fd < 0 || fstat(fd, &st) != 0) return 0;
-    if (out) *(uint64_t *)(uintptr_t)out = (uint64_t)st.st_size;
+    if (out) *(uint64_t *)(uintptr_t)(uint32_t)out = (uint64_t)st.st_size;
     return 1;
 }
 int32_t SetFilePointerEx(int32_t h, int32_t lo, int32_t hi, int32_t out, int32_t method) {
@@ -648,7 +648,7 @@ int32_t SetFilePointerEx(int32_t h, int32_t lo, int32_t hi, int32_t out, int32_t
     int whence = method == 1 ? SEEK_CUR : method == 2 ? SEEK_END : SEEK_SET;
     off_t r = lseek(fd, (off_t)off, whence);
     if (r == (off_t)-1) return 0;
-    if (out) *(uint64_t *)(uintptr_t)out = (uint64_t)r;
+    if (out) *(uint64_t *)(uintptr_t)(uint32_t)out = (uint64_t)r;
     return 1;
 }
 static void put_time(uint32_t out, struct timespec t) {
@@ -665,7 +665,7 @@ int32_t GetFileInformationByHandle(int32_t h, int32_t out) {
     struct stat st;
     if (fd < 0 || fstat(fd, &st) != 0) return 0;
     if (out) {
-        uint32_t *o = (uint32_t *)(uintptr_t)out;
+        uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
         memset(o, 0, 52);
         o[0] = 0x80; put_time((uint32_t)out + 4, st.st_mtim); put_time((uint32_t)out + 12, st.st_atim); put_time((uint32_t)out + 20, st.st_mtim);
         o[8] = (uint32_t)(st.st_size >> 32); o[9] = (uint32_t)st.st_size;
@@ -679,7 +679,7 @@ int32_t GetFileAttributesExW(int32_t name, int32_t level, int32_t out) {
     struct stat st;
     if (stat(path, &st) != 0) return 0;
     if (out) {
-        uint32_t *o = (uint32_t *)(uintptr_t)out;
+        uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
         memset(o, 0, 36);
         o[0] = S_ISDIR(st.st_mode) ? 0x10 : 0x80;
         o[7] = (uint32_t)(st.st_size >> 32); o[8] = (uint32_t)st.st_size;
@@ -704,20 +704,20 @@ int32_t GetPrivateProfileStringW(int32_t app, int32_t key, int32_t def, int32_t 
 int32_t GetLogicalDriveStringsA(int32_t n, int32_t buf) {
     const char *s = "C:\\\0\0";
     if (n < 6) return 0;
-    memcpy((void *)(uintptr_t)buf, s, 6);
+    memcpy((void *)(uintptr_t)(uint32_t)buf, s, 6);
     return 4;
 }
 int32_t GetDiskFreeSpaceExA(int32_t dir, int32_t avail, int32_t total, int32_t freeb) {
     (void)dir;
     uint64_t v = 24ull << 30;
-    if (avail) *(uint64_t *)(uintptr_t)avail = v;
-    if (total) *(uint64_t *)(uintptr_t)total = v;
-    if (freeb) *(uint64_t *)(uintptr_t)freeb = v;
+    if (avail) *(uint64_t *)(uintptr_t)(uint32_t)avail = v;
+    if (total) *(uint64_t *)(uintptr_t)(uint32_t)total = v;
+    if (freeb) *(uint64_t *)(uintptr_t)(uint32_t)freeb = v;
     return 1;
 }
 int32_t GetSystemPowerStatus(int32_t out) {
     if (out) {
-        uint8_t *p = (uint8_t *)(uintptr_t)out;
+        uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)out;
         memset(p, 0, 12);
         p[0] = 1;          /* ACLineStatus: online */
         p[1] = 0x80;       /* BatteryFlag: no system battery */
@@ -729,12 +729,12 @@ int32_t w32_old_SleepEx(int32_t ms, int32_t alert) { (void)alert; if (ms > 0) us
 int32_t ExpandEnvironmentStringsA(int32_t src, int32_t dst, int32_t n) {
     char b[1024]; w32_a2u((uint32_t)src, b, sizeof b);
     size_t l = strlen(b) + 1;
-    if ((size_t)n >= l) memcpy((void *)(uintptr_t)dst, b, l);
+    if ((size_t)n >= l) memcpy((void *)(uintptr_t)(uint32_t)dst, b, l);
     return (int32_t)l;
 }
 int32_t GlobalMemoryStatus(int32_t out) {
     if (out) {
-        uint32_t *o = (uint32_t *)(uintptr_t)out;
+        uint32_t *o = (uint32_t *)(uintptr_t)(uint32_t)out;
         memset(o, 0, 32);
         o[0] = 32; o[1] = 50; o[2] = 0x80000000u; o[3] = 0x40000000u;
         o[4] = 0x80000000u; o[5] = 0x40000000u; o[6] = 0x80000000u; o[7] = 0x40000000u;
@@ -743,19 +743,19 @@ int32_t GlobalMemoryStatus(int32_t out) {
 }
 int32_t FlushConsoleInputBuffer(int32_t h) { (void)h; return 1; }
 int32_t SetEnvironmentVariableW(int32_t name, int32_t val) { (void)name; (void)val; return 1; }
-int32_t GetTimeZoneInformation(int32_t out) { if (out) memset((void *)(uintptr_t)out, 0, 172); return 0; }
+int32_t GetTimeZoneInformation(int32_t out) { if (out) memset((void *)(uintptr_t)(uint32_t)out, 0, 172); return 0; }
 int32_t GetComputerNameExA(int32_t fmt, int32_t buf, int32_t size) {
     (void)fmt;
     const char *n = "FC3-ARM64";
     uint32_t l = (uint32_t)strlen(n) + 1;
-    if (buf && size) { uint32_t cp = *(uint32_t *)(uintptr_t)size; if (cp >= l) memcpy((void *)(uintptr_t)buf, n, l); }
-    if (size) *(uint32_t *)(uintptr_t)size = l;
+    if (buf && size) { uint32_t cp = *(uint32_t *)(uintptr_t)(uint32_t)size; if (cp >= l) memcpy((void *)(uintptr_t)(uint32_t)buf, n, l); }
+    if (size) *(uint32_t *)(uintptr_t)(uint32_t)size = l;
     return 1;
 }
 int32_t LocalFree(int32_t h) { w32_gfree((uint32_t)h); return 0; }
 int32_t lstrlenW(int32_t s) {
     int n = 0;
-    if (s) while (*(const uint16_t *)(uintptr_t)(s + 2 * n)) n++;
+    if (s) while (*(const uint16_t *)(uintptr_t)(uint32_t)(s + 2 * n)) n++;
     return n;
 }
 int32_t DebugBreak(void) { return 0; }
@@ -771,31 +771,31 @@ static void filetime_to_systemtime(uint64_t ft, uint16_t *o) {
     o[6] = (uint16_t)g.tm_sec; o[7] = 0;
 }
 int32_t FileTimeToLocalFileTime(int32_t in, int32_t out) {
-    if (in && out) *(uint64_t *)(uintptr_t)out = *(const uint64_t *)(uintptr_t)in;
+    if (in && out) *(uint64_t *)(uintptr_t)(uint32_t)out = *(const uint64_t *)(uintptr_t)(uint32_t)in;
     return 1;
 }
 int32_t FileTimeToSystemTime(int32_t in, int32_t out) {
-    if (in && out) filetime_to_systemtime(*(const uint64_t *)(uintptr_t)in, (uint16_t *)(uintptr_t)out);
+    if (in && out) filetime_to_systemtime(*(const uint64_t *)(uintptr_t)(uint32_t)in, (uint16_t *)(uintptr_t)(uint32_t)out);
     return 1;
 }
 int32_t SystemTimeToFileTime(int32_t in, int32_t out) {
     if (in && out) {
-        const uint16_t *s = (const uint16_t *)(uintptr_t)in;
+        const uint16_t *s = (const uint16_t *)(uintptr_t)(uint32_t)in;
         struct tm g; memset(&g, 0, sizeof g);
         g.tm_year = s[0] - 1900; g.tm_mon = s[1] - 1; g.tm_mday = s[3]; g.tm_hour = s[4]; g.tm_min = s[5]; g.tm_sec = s[6];
         time_t t = timegm(&g);
-        *(uint64_t *)(uintptr_t)out = ((uint64_t)t + 11644473600ull) * 10000000ull;
+        *(uint64_t *)(uintptr_t)(uint32_t)out = ((uint64_t)t + 11644473600ull) * 10000000ull;
     }
     return 1;
 }
 int32_t DeviceIoControl(int32_t h, int32_t code, int32_t inb, int32_t insz, int32_t outb, int32_t outsz, int32_t ret, int32_t ov) {
     (void)h;(void)code;(void)inb;(void)insz;(void)outb;(void)outsz;(void)ov;
-    if (ret) *(uint32_t *)(uintptr_t)ret = 0;
+    if (ret) *(uint32_t *)(uintptr_t)(uint32_t)ret = 0;
     return 1;
 }
 int32_t ReadDirectoryChangesW(int32_t h, int32_t buf, int32_t n, int32_t sub, int32_t filter, int32_t ret, int32_t ov, int32_t routine) {
     (void)h;(void)buf;(void)n;(void)sub;(void)filter;(void)ov;(void)routine;
-    if (ret) *(uint32_t *)(uintptr_t)ret = 0;
+    if (ret) *(uint32_t *)(uintptr_t)(uint32_t)ret = 0;
     return 0;
 }
 int32_t CreateNamedPipeA(int32_t name, int32_t om, int32_t pm, int32_t mi, int32_t osz, int32_t isz, int32_t to, int32_t sa) {
@@ -806,13 +806,13 @@ int32_t ConnectNamedPipe(int32_t h, int32_t ov) { (void)h;(void)ov; return 1; }
 int32_t DisconnectNamedPipe(int32_t h) { (void)h; return 1; }
 int32_t PeekNamedPipe(int32_t h, int32_t buf, int32_t n, int32_t got, int32_t avail, int32_t remain) {
     (void)h;(void)buf;(void)n;(void)remain;
-    if (got) *(uint32_t *)(uintptr_t)got = 0;
-    if (avail) *(uint32_t *)(uintptr_t)avail = 0;
+    if (got) *(uint32_t *)(uintptr_t)(uint32_t)got = 0;
+    if (avail) *(uint32_t *)(uintptr_t)(uint32_t)avail = 0;
     return 1;
 }
 int32_t GetNamedPipeHandleStateA(int32_t h, int32_t state, int32_t inst, int32_t mc, int32_t cd, int32_t user, int32_t n) {
     (void)h;(void)inst;(void)mc;(void)cd;(void)user;(void)n;
-    if (state) *(uint32_t *)(uintptr_t)state = 0;
+    if (state) *(uint32_t *)(uintptr_t)(uint32_t)state = 0;
     return 1;
 }
 int32_t SetNamedPipeHandleState(int32_t h, int32_t mode, int32_t mc, int32_t cd) { (void)h;(void)mode;(void)mc;(void)cd; return 1; }
@@ -824,15 +824,15 @@ int32_t FormatMessageA(int32_t flags, int32_t src, int32_t msgid, int32_t lang, 
     if (!(flags & 0x1000)) { /* FORMAT_MESSAGE_ALLOCATE_BUFFER: caller passes char ** */
         uint32_t p = w32_guest_alloc(32);
         snprintf((char *)(uintptr_t)p, 32, "error %u", (unsigned)msgid);
-        if (buf) *(uint32_t *)(uintptr_t)buf = p;
+        if (buf) *(uint32_t *)(uintptr_t)(uint32_t)buf = p;
         return (int32_t)strlen((char *)(uintptr_t)p) + 1;
     }
-    if (buf && n > 0) snprintf((char *)(uintptr_t)buf, (size_t)n, "%s", t);
+    if (buf && n > 0) snprintf((char *)(uintptr_t)(uint32_t)buf, (size_t)n, "%s", t);
     return (int32_t)strlen(t) + 1;
 }
 int32_t DuplicateHandle(int32_t srcproc, int32_t srch, int32_t dstproc, int32_t out, int32_t access,
                         int32_t inherit, int32_t opts) {
     (void)srcproc; (void)dstproc; (void)access; (void)inherit; (void)opts;
-    if (out) *(uint32_t *)(uintptr_t)out = (uint32_t)srch;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = (uint32_t)srch;
     return 1;
 }

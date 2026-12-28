@@ -327,38 +327,38 @@ int32_t d9_GetAdapterCount(int32_t o) { (void)o; return 1; }
 int32_t d9_GetAdapterIdentifier(int32_t o, int32_t adapter, int32_t flags, int32_t out) {
     (void)o; (void)adapter; (void)flags;
     if (out) {
-        uint8_t *p = (uint8_t *)(uintptr_t)out;
+        uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)out;
         memset(p, 0, 1100);
         strcpy((char *)p, "fc3-d3d9");
         strcpy((char *)p + 512, "ATI Radeon X800 Pro");
         strcpy((char *)p + 1024, "display0");
-        *(uint32_t *)(uintptr_t)(out + 0x420) = 0x00040000u;
-        *(uint32_t *)(uintptr_t)(out + 0x428) = 0x1002;
-        *(uint32_t *)(uintptr_t)(out + 0x42C) = 0x4A49;     /* Radeon X800 Pro: games of 2004-2006 pick shader model 2.x for it */
+        *(uint32_t *)(uintptr_t)(uint32_t)(out + 0x420) = 0x00040000u;
+        *(uint32_t *)(uintptr_t)(uint32_t)(out + 0x428) = 0x1002;
+        *(uint32_t *)(uintptr_t)(uint32_t)(out + 0x42C) = 0x4A49;     /* Radeon X800 Pro: games of 2004-2006 pick shader model 2.x for it */
     }
     return 0;
 }
-int w32_wide_mode(uint32_t *w, uint32_t *h);
+__attribute__((weak)) int w32_wide_mode(uint32_t *w, uint32_t *h);
 static uint32_t resolutions[][2] = {{0,0},{640,480},{960,720},{1280,960},{1440,1080},{1600,1200},{800,600},{1024,768},{1280,720},{1920,1080}};
-void tmnt_allow_hires(void);
+__attribute__((weak)) void w32_before_modes(void);     /* a port may unlock display modes here */
 int32_t d9_GetAdapterModeCount(int32_t o, int32_t adapter, int32_t fmt) {
     (void)o; (void)adapter;
-    tmnt_allow_hires();
-    if (!w32_wide_mode(&resolutions[0][0], &resolutions[0][1])) { resolutions[0][0] = 640; resolutions[0][1] = 480; }
+    if (w32_before_modes) w32_before_modes();
+    if (!w32_wide_mode || !w32_wide_mode(&resolutions[0][0], &resolutions[0][1])) { resolutions[0][0] = 640; resolutions[0][1] = 480; }
     return (fmt == 22 || fmt == 23 || fmt == 21) ? (int32_t)(sizeof resolutions / sizeof resolutions[0]) : 0;
 }
 int32_t d9_EnumAdapterModes(int32_t o, int32_t adapter, int32_t fmt, int32_t mode, int32_t out) {
     (void)o; (void)adapter;
     int n = (fmt == 22 || fmt == 23 || fmt == 21) ? (int)(sizeof resolutions / sizeof resolutions[0]) : 0;
     if (mode < 0 || mode >= n || !out) return (int32_t)0x8876086Cu;
-    uint32_t *p = (uint32_t *)(uintptr_t)out;
+    uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out;
     p[0] = resolutions[mode][0]; p[1] = resolutions[mode][1]; p[2] = 60; p[3] = (uint32_t)fmt;
     return 0;
 }
 int32_t d9_GetAdapterDisplayMode(int32_t o, int32_t adapter, int32_t out) {
     (void)o; (void)adapter;
     if (out) {
-        uint32_t *p = (uint32_t *)(uintptr_t)out;
+        uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out;
         p[0] = (uint32_t)cur_w; p[1] = (uint32_t)cur_h; p[2] = 60; p[3] = 22;
     }
     return 0;
@@ -403,23 +403,26 @@ int32_t d9_GetDeviceCaps(int32_t o, int32_t adapter, int32_t devtype, int32_t ca
     (void)o;(void)adapter;(void)devtype; write_caps((uint32_t)caps); return 0;
 }
 int32_t d9_GetAdapterMonitor(int32_t o, int32_t adapter) { (void)o;(void)adapter; return 1; }
+extern int w32_d3d_mt; void w32_d3d_enter(void);
 int32_t d9_CreateDevice(int32_t o, int32_t adapter, int32_t type, int32_t hwnd, int32_t flags,
                         int32_t params, int32_t devout) {
     (void)o;(void)adapter;(void)type;
     g_hwnd = (uint32_t)hwnd; g_behavior_flags = (uint32_t)flags;
     uint32_t bw = 0, bh = 0, bfmt = 22, depthfmt = 75, windowed = 1;
     if (params) {
-        const uint32_t *pp = (const uint32_t *)(uintptr_t)params;
+        const uint32_t *pp = (const uint32_t *)(uintptr_t)(uint32_t)params;
         bw = pp[0]; bh = pp[1]; bfmt = pp[2]; windowed = pp[8]; depthfmt = pp[10];
     }
     (void)depthfmt;
     if (!bw) bw = 1280; if (!bh) bh = 720;
     if (bw > 4096) bw = 4096; if (bh > 4096) bh = 4096;
     cur_w = (int)bw; cur_h = (int)bh; g_back_fmt = bfmt;
+    w32_d3d_mt = (flags & 4) != 0;                       /* D3DCREATE_MULTITHREADED */
+    if (w32_d3d_mt) w32_d3d_enter();
     w32_log("D3D9 CreateDevice(%dx%d fmt=%u windowed=%u flags=%#x params=%#x)", cur_w, cur_h, bfmt, windowed,
             (unsigned)g_behavior_flags, (unsigned)params);
     g_device = mk_object(vt_dev, 119, K_DEV);
-    if (params && ((const uint32_t *)(uintptr_t)params)[9]) {
+    if (params && ((const uint32_t *)(uintptr_t)(uint32_t)params)[9]) {
         g_autods = mk_object(vt_surf, 17, K_SURF);
         Obj *ds = obj_of(g_autods);
         ds->w = bw; ds->h = bh; ds->depth = ds->levels = 1; ds->fmt = depthfmt; ds->usage = 2; ds->device = g_device;
@@ -448,12 +451,12 @@ int32_t d9d_GetDirect3D(int32_t o, int32_t out) { (void)o; if (out) set_u32((uin
 int32_t d9d_GetDeviceCaps(int32_t o, int32_t caps) { (void)o; write_caps((uint32_t)caps); return 0; }
 int32_t d9d_GetDisplayMode(int32_t o, int32_t sc, int32_t out) {
     (void)o;(void)sc;
-    if (out) { uint32_t *p = (uint32_t *)(uintptr_t)out; p[0] = (uint32_t)cur_w; p[1] = (uint32_t)cur_h; p[2] = 60; p[3] = 22; }
+    if (out) { uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out; p[0] = (uint32_t)cur_w; p[1] = (uint32_t)cur_h; p[2] = 60; p[3] = 22; }
     return 0;
 }
 int32_t d9d_GetCreationParameters(int32_t o, int32_t out) {
     (void)o;
-    if (out) { uint32_t *p = (uint32_t *)(uintptr_t)out; p[0] = 0; p[1] = 1; p[2] = g_hwnd; p[3] = g_behavior_flags; }
+    if (out) { uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out; p[0] = 0; p[1] = 1; p[2] = g_hwnd; p[3] = g_behavior_flags; }
     return 0;
 }
 int32_t d9d_SetCursorProperties(int32_t o, int32_t x, int32_t y, int32_t s) { (void)o;(void)x;(void)y;(void)s; return 0; }
@@ -476,16 +479,16 @@ int32_t d9d_GetNumberOfSwapChains(int32_t o) { (void)o; return 1; }
 int32_t d9d_Reset(int32_t o, int32_t params) {
     (void)o;
     if (params) {
-        const uint32_t *pp = (const uint32_t *)(uintptr_t)params;
+        const uint32_t *pp = (const uint32_t *)(uintptr_t)(uint32_t)params;
         if (pp[0]) cur_w = (int)pp[0];
         if (pp[1]) cur_h = (int)pp[1];
     }
     w32_log("D3D9 Reset -> %dx%d", cur_w, cur_h);
-    if (params) g_back_fmt = ((const uint32_t *)(uintptr_t)params)[2];
+    if (params) g_back_fmt = ((const uint32_t *)(uintptr_t)(uint32_t)params)[2];
     if (g_backbuffer) { Obj *bb = obj_of(g_backbuffer); bb->w = (uint32_t)cur_w; bb->h = (uint32_t)cur_h;
         bb->fmt = g_back_fmt; bb->size = fmt_level_size(g_back_fmt, bb->w, bb->h, 1); w32_res_free(bb->data); bb->data = w32_res_alloc(bb->size); }
     if (g_autods) { Obj *ds = obj_of(g_autods); ds->w = (uint32_t)cur_w; ds->h = (uint32_t)cur_h; }
-    if (params && !((const uint32_t *)(uintptr_t)params)[8]) w32_set_display(cur_w, cur_h);
+    if (params && !((const uint32_t *)(uintptr_t)(uint32_t)params)[8]) w32_set_display(cur_w, cur_h);
     gles_resize(cur_w, cur_h);
     init_defaults((uint32_t)cur_w, (uint32_t)cur_h);
     gles_set_depth(g_cur_ds);
@@ -733,21 +736,21 @@ int32_t d9d_Clear(int32_t o, int32_t count, int32_t rects, int32_t flags, int32_
 }
 int32_t d9d_SetTransform(int32_t o, int32_t kind, int32_t m) {
     (void)o;
-    if (m && (uint32_t)kind < 512) { memcpy(g_transform[kind], (const void *)(uintptr_t)m, 64); st_touch(g_transform[kind], 64); }
+    if (m && (uint32_t)kind < 512) { memcpy(g_transform[kind], (const void *)(uintptr_t)(uint32_t)m, 64); st_touch(g_transform[kind], 64); }
     return 0;
 }
 int32_t d9d_GetTransform(int32_t o, int32_t kind, int32_t out) {
     (void)o;
     if (out) {
-        if ((uint32_t)kind < 512) memcpy((void *)(uintptr_t)out, g_transform[kind], 64);
-        else memset((void *)(uintptr_t)out, 0, 64);
+        if ((uint32_t)kind < 512) memcpy((void *)(uintptr_t)(uint32_t)out, g_transform[kind], 64);
+        else memset((void *)(uintptr_t)(uint32_t)out, 0, 64);
     }
     return 0;
 }
 int32_t d9d_MultiplyTransform(int32_t o, int32_t kind, int32_t m) {
     (void)o;
     if (!m || (uint32_t)kind >= 512) return 0;
-    const float *a = (const float *)(uintptr_t)m;
+    const float *a = (const float *)(uintptr_t)(uint32_t)m;
     float out[16];
     float *b = (float *)(void *)g_transform[kind];
     /* D3D row-vector convention: result = m * existing (or existing * m; boot only needs no crash) */
@@ -760,8 +763,8 @@ int32_t d9d_MultiplyTransform(int32_t o, int32_t kind, int32_t m) {
     memcpy(g_transform[kind], out, 64); st_touch(g_transform[kind], 64);
     return 0;
 }
-int32_t d9d_SetViewport(int32_t o, int32_t vp) { (void)o; if (vp) { memcpy(g_viewport, (const void *)(uintptr_t)vp, 24); st_touch(g_viewport, 24); } return 0; }
-int32_t d9d_GetViewport(int32_t o, int32_t vp) { (void)o; if (vp) memcpy((void *)(uintptr_t)vp, g_viewport, 24); return 0; }
+int32_t d9d_SetViewport(int32_t o, int32_t vp) { (void)o; if (vp) { memcpy(g_viewport, (const void *)(uintptr_t)(uint32_t)vp, 24); st_touch(g_viewport, 24); } return 0; }
+int32_t d9d_GetViewport(int32_t o, int32_t vp) { (void)o; if (vp) memcpy((void *)(uintptr_t)(uint32_t)vp, g_viewport, 24); return 0; }
 int32_t d9d_SetMaterial(int32_t o, int32_t m) { (void)o; if (m) { memcpy(g_material, (const void *)(uintptr_t)(uint32_t)m, 68); st_touch(g_material, 68); } return 0; }
 int32_t d9d_GetMaterial(int32_t o, int32_t m) { (void)o; if (m) memcpy((void *)(uintptr_t)(uint32_t)m, g_material, 68); return 0; }
 int32_t d9d_SetLight(int32_t o, int32_t idx, int32_t l) {
@@ -843,8 +846,8 @@ int32_t d9d_SetPaletteEntries(int32_t o, int32_t num, int32_t e) { (void)o;(void
 int32_t d9d_GetPaletteEntries(int32_t o, int32_t num, int32_t e) { (void)o;(void)num; set_zero((uint32_t)e, 1024); return 0; }
 int32_t d9d_SetCurrentTexturePalette(int32_t o, int32_t n) { (void)o;(void)n; return 0; }
 int32_t d9d_GetCurrentTexturePalette(int32_t o, int32_t n) { (void)o; set_u32((uint32_t)n, 0); return 0; }
-int32_t d9d_SetScissorRect(int32_t o, int32_t r) { (void)o; if (r) { memcpy(g_scissor, (const void *)(uintptr_t)r, 16); st_touch(g_scissor, 16); } return 0; }
-int32_t d9d_GetScissorRect(int32_t o, int32_t r) { (void)o; if (r) memcpy((void *)(uintptr_t)r, g_scissor, 16); return 0; }
+int32_t d9d_SetScissorRect(int32_t o, int32_t r) { (void)o; if (r) { memcpy(g_scissor, (const void *)(uintptr_t)(uint32_t)r, 16); st_touch(g_scissor, 16); } return 0; }
+int32_t d9d_GetScissorRect(int32_t o, int32_t r) { (void)o; if (r) memcpy((void *)(uintptr_t)(uint32_t)r, g_scissor, 16); return 0; }
 int32_t d9d_SetSoftwareVertexProcessing(int32_t o, int32_t b) { (void)o;(void)b; return 0; }
 int32_t d9d_GetSoftwareVertexProcessing(int32_t o) { (void)o; return 0; }
 int32_t d9d_SetNPatchMode(int32_t o, int32_t n) { (void)o;(void)n; return 0; }
@@ -878,7 +881,7 @@ int32_t d9d_CreateVertexDeclaration(int32_t o, int32_t elems, int32_t out) {
     if (!out) return (int32_t)0x8876086Cu;
     uint32_t d = mk_object(vt_decl, 5, K_DECL);
     if (elems) {
-        const uint32_t *p = (const uint32_t *)(uintptr_t)elems;
+        const uint32_t *p = (const uint32_t *)(uintptr_t)(uint32_t)elems;
         uint32_t n = 0;
         while (n < 64 && (p[2 * n] & 0xffffu) != 0xffu) n++;
         n++;
@@ -939,7 +942,7 @@ int32_t d9d_GetVertexShader(int32_t o, int32_t out) { (void)o; ref_out(out, g_cu
 int32_t d9d_SetVertexShader(int32_t o, int32_t s) { (void)o; n_set_vs++; g_cur_vs = (uint32_t)s; st_touch(&S.vs, 4); return 0; }
 int32_t d9d_GetVertexShaderConstantF(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i < 256; i++) memcpy((void *)(uintptr_t)(data + (uint32_t)(i * 16)), g_vs_const[reg + i], 16);
+    for (int i = 0; i < n && reg + i < 256; i++) memcpy((void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), g_vs_const[reg + i], 16);
     return 0;
 }
 int32_t d9d_SetVertexShaderConstantF(int32_t o, int32_t reg, int32_t data, int32_t n) {
@@ -951,12 +954,12 @@ int32_t d9d_SetVertexShaderConstantF(int32_t o, int32_t reg, int32_t data, int32
 }
 int32_t d9d_GetVertexShaderConstantI(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy((void *)(uintptr_t)(data + (uint32_t)(i * 16)), g_vs_const_i[reg + i], 16);
+    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy((void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), g_vs_const_i[reg + i], 16);
     return 0;
 }
 int32_t d9d_SetVertexShaderConstantI(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy(g_vs_const_i[reg + i], (const void *)(uintptr_t)(data + (uint32_t)(i * 16)), 16);
+    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy(g_vs_const_i[reg + i], (const void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), 16);
     return 0;
 }
 int32_t d9d_GetVertexShaderConstantB(int32_t o, int32_t reg, int32_t data, int32_t n) {
@@ -1000,7 +1003,7 @@ int32_t d9d_GetPixelShader(int32_t o, int32_t out) { (void)o; ref_out(out, g_cur
 int32_t d9d_SetPixelShader(int32_t o, int32_t s) { (void)o; n_set_ps++; g_cur_ps = (uint32_t)s; st_touch(&S.ps, 4); return 0; }
 int32_t d9d_GetPixelShaderConstantF(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i >= 0 && reg + i < 256; i++) memcpy((void *)(uintptr_t)(data + (uint32_t)(i * 16)), g_ps_const[reg + i], 16);
+    for (int i = 0; i < n && reg + i >= 0 && reg + i < 256; i++) memcpy((void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), g_ps_const[reg + i], 16);
     return 0;
 }
 int32_t d9d_SetPixelShaderConstantF(int32_t o, int32_t reg, int32_t data, int32_t n) {
@@ -1012,12 +1015,12 @@ int32_t d9d_SetPixelShaderConstantF(int32_t o, int32_t reg, int32_t data, int32_
 }
 int32_t d9d_GetPixelShaderConstantI(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy((void *)(uintptr_t)(data + (uint32_t)(i * 16)), g_ps_const_i[reg + i], 16);
+    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy((void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), g_ps_const_i[reg + i], 16);
     return 0;
 }
 int32_t d9d_SetPixelShaderConstantI(int32_t o, int32_t reg, int32_t data, int32_t n) {
     (void)o; if (!data) return 0;
-    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy(g_ps_const_i[reg + i], (const void *)(uintptr_t)(data + (uint32_t)(i * 16)), 16);
+    for (int i = 0; i < n && reg + i >= 0 && reg + i < 16; i++) memcpy(g_ps_const_i[reg + i], (const void *)(uintptr_t)(uint32_t)(data + (uint32_t)(i * 16)), 16);
     return 0;
 }
 int32_t d9d_GetPixelShaderConstantB(int32_t o, int32_t reg, int32_t data, int32_t n) {
@@ -1135,7 +1138,7 @@ int32_t d9_tex_LockBox(int32_t o, int32_t level, int32_t out, int32_t box, int32
     set_u32((uint32_t)out + 8, t->data + off);
     { static int lbl; if (lbl++ < 200) {
         uint32_t bx[6] = {0,0,0,0,0,0};
-        if (box) memcpy(bx, (const void *)(uintptr_t)box, 24);
+        if (box) memcpy(bx, (const void *)(uintptr_t)(uint32_t)box, 24);
         w32_log("D3D9 LockBox %#x %ux%ux%u lv=%d box=%u,%u,%u..%u,%u,%u flags=%#x pitch=%u slice=%u",
                 o, t->w, t->h, t->depth, level, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], flags,
                 level_pitch(t, (uint32_t)level), level_pitch(t, (uint32_t)level) * (t->h ? t->h : 1));
@@ -1177,7 +1180,7 @@ int32_t d9_buf_Unlock(int32_t o) { (void)o; return 0; }
 int32_t d9_buf_GetDesc(int32_t o, int32_t out) {
     if (o && out) {
         Obj *b = obj_of((uint32_t)o);
-        uint32_t *p = (uint32_t *)(uintptr_t)out;
+        uint32_t *p = (uint32_t *)(uintptr_t)(uint32_t)out;
         /* D3DINDEXBUFFER_DESC is 20 bytes (Format,Type,Usage,Pool,Size); D3DVERTEXBUFFER_DESC adds FVF = 24 */
         int n = (b->kind == K_VB) ? 24 : 20;
         memset(p, 0, (size_t)n);
@@ -1193,7 +1196,7 @@ int32_t d9_shd_GetFunction(int32_t o, int32_t data, int32_t size_out) {
     if (size_out) {
         uint32_t cap = u32_at((uint32_t)size_out);
         uint32_t n = s->size < cap ? s->size : cap;
-        if (data && n && s->data) memcpy((void *)(uintptr_t)data, (const void *)(uintptr_t)s->data, n);
+        if (data && n && s->data) memcpy((void *)(uintptr_t)(uint32_t)data, (const void *)(uintptr_t)s->data, n);
         set_u32((uint32_t)size_out, s->size);
     }
     return 0;
@@ -1206,7 +1209,7 @@ int32_t d9_query_Issue(int32_t o, int32_t flags) {
     return 0;
 }
 int32_t d9_query_GetData(int32_t o, int32_t data, int32_t size, int32_t flags) {
-    (void)o;(void)flags; if (data && size > 0) memset((void *)(uintptr_t)data, 0, (size_t)size);
+    (void)o;(void)flags; if (data && size > 0) memset((void *)(uintptr_t)(uint32_t)data, 0, (size_t)size);
     if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 8) set_u32((uint32_t)data, 1);   /* event queries are always done */
     if (o && data && size >= 4 && obj_of((uint32_t)o)->extra == 9) set_u32((uint32_t)data, occ_result(obj_of((uint32_t)o)));
     return 0;

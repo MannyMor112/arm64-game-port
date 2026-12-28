@@ -229,9 +229,13 @@ void w32_cpuid(uint32_t leaf, uint32_t sub) {
 }
 /* a 2.4 GHz time stamp counter: the ARM counter runs at 19-25 MHz and games time and rate the CPU with rdtsc */
 static uint64_t rdtsc_now(void) {
+#ifdef __x86_64__   /* host debugging build */
+    return __builtin_ia32_rdtsc();
+#else
     static uint64_t mul; uint64_t t;
     if (!mul) { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); mul = 2400000000ull / (f ? f : 25000000); if (!mul) mul = 1; }
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t * mul;
+#endif
 }
 uint32_t w32_rdtsc_lo(void) { return (uint32_t)rdtsc_now(); }
 uint32_t w32_rdtsc_hi(void) { return (uint32_t)(rdtsc_now() >> 32); }

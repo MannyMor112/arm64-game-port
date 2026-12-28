@@ -19,16 +19,16 @@ int32_t WSAGetLastError(void) { return (int32_t)last_wsa_err; }
 int32_t WSASetLastError(int32_t e) { last_wsa_err = (uint32_t)e; return 0; }
 int32_t WSAStartup(int32_t ver, int32_t data) {
     if (data) {
-        uint8_t *p = (uint8_t *)(uintptr_t)data;
+        uint8_t *p = (uint8_t *)(uintptr_t)(uint32_t)data;
         /* 32-bit guest WSADATA is 400 bytes (0x190); do NOT use host sizeof (64-bit pointer pads it to 408) */
         memset(p, 0, 400);
-        *(uint16_t *)(uintptr_t)(data + 0) = (ver & 0xff) > 2 ? 0x0202 : (uint16_t)ver;   /* the version asked for: old games refuse any other */
-        *(uint16_t *)(uintptr_t)(data + 2) = 0x0202;
+        *(uint16_t *)(uintptr_t)(uint32_t)(data + 0) = (ver & 0xff) > 2 ? 0x0202 : (uint16_t)ver;   /* the version asked for: old games refuse any other */
+        *(uint16_t *)(uintptr_t)(uint32_t)(data + 2) = 0x0202;
         snprintf((char *)(p + 4), 257, "FC3 arm64 winsock");
         snprintf((char *)(p + 261), 129, "Running");
-        *(uint16_t *)(uintptr_t)(data + 390) = 64;
-        *(uint16_t *)(uintptr_t)(data + 392) = 1472;
-        *(uint32_t *)(uintptr_t)(data + 396) = 0;
+        *(uint16_t *)(uintptr_t)(uint32_t)(data + 390) = 64;
+        *(uint16_t *)(uintptr_t)(uint32_t)(data + 392) = 1472;
+        *(uint32_t *)(uintptr_t)(uint32_t)(data + 396) = 0;
     }
     last_wsa_err = 0;
     if (getenv("W32_TRACE")) w32_log("WSAStartup(%#x) -> 0", ver);
@@ -41,8 +41,8 @@ int32_t gethostname(int32_t buf, int32_t len) {
     if (buf && len > 0) {
         size_t l = strlen(n);
         if (l >= (size_t)len) l = (size_t)len - 1;
-        memcpy((void *)(uintptr_t)buf, n, l);
-        ((char *)(uintptr_t)buf)[l] = 0;
+        memcpy((void *)(uintptr_t)(uint32_t)buf, n, l);
+        ((char *)(uintptr_t)(uint32_t)buf)[l] = 0;
     }
     last_wsa_err = 0;
     return 0;
@@ -69,7 +69,7 @@ int32_t gethostbyname(int32_t name) {
     *(uint16_t *)(uintptr_t)(h + 10) = 4;  /* addr len */
     *(uint32_t *)(uintptr_t)(h + 12) = host_ent_addr_g;
     last_wsa_err = 0;
-    if (getenv("W32_TRACE")) w32_log("gethostbyname(%s) -> %#x", name ? (const char *)(uintptr_t)name : "", h);
+    if (getenv("W32_TRACE")) w32_log("gethostbyname(%s) -> %#x", name ? (const char *)(uintptr_t)(uint32_t)name : "", h);
     return (int32_t)h;
 }
 
@@ -83,7 +83,7 @@ int32_t inet_ntoa(int32_t in_addr_val) {
 int32_t inet_addr(int32_t s) {
     unsigned b0 = 0, b1 = 0, b2 = 0, b3 = 0;
     if (!s) return 0xFFFFFFFFu;
-    if (sscanf((const char *)(uintptr_t)s, "%u.%u.%u.%u", &b0, &b1, &b2, &b3) != 4) return 0xFFFFFFFFu;
+    if (sscanf((const char *)(uintptr_t)(uint32_t)s, "%u.%u.%u.%u", &b0, &b1, &b2, &b3) != 4) return 0xFFFFFFFFu;
     return (int32_t)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
 }
 
@@ -115,14 +115,14 @@ int32_t recvfrom(int32_t s, int32_t buf, int32_t len, int32_t flags, int32_t fro
 }
 int32_t select(int32_t nfds, int32_t rd, int32_t wr, int32_t ex, int32_t tv) {
     (void)nfds; (void)wr; (void)ex; (void)tv;
-    if (rd) memset((void *)(uintptr_t)rd, 0, 4);
+    if (rd) memset((void *)(uintptr_t)(uint32_t)rd, 0, 4);
     return 0;
 }
 int32_t ioctlsocket(int32_t s, int32_t cmd, int32_t argp) {
     (void)s; (void)cmd;
     if (argp) {
-        if (cmd == 0x4004667f /* FIONREAD */) *(uint32_t *)(uintptr_t)argp = 0;
-        else *(uint32_t *)(uintptr_t)argp = 1;
+        if (cmd == 0x4004667f /* FIONREAD */) *(uint32_t *)(uintptr_t)(uint32_t)argp = 0;
+        else *(uint32_t *)(uintptr_t)(uint32_t)argp = 1;
     }
     return 0;
 }
@@ -131,19 +131,19 @@ int32_t setsockopt(int32_t s, int32_t level, int32_t opt, int32_t val, int32_t l
 }
 int32_t getsockopt(int32_t s, int32_t level, int32_t opt, int32_t val, int32_t len) {
     (void)s; (void)level; (void)opt; (void)val;
-    if (len) *(uint32_t *)(uintptr_t)len = 4;
+    if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = 4;
     return 0;
 }
 int32_t getsockname(int32_t s, int32_t addr, int32_t len) {
     (void)s;
-    if (len) *(uint32_t *)(uintptr_t)len = 16;
-    if (addr) memset((void *)(uintptr_t)addr, 0, 16);
+    if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = 16;
+    if (addr) memset((void *)(uintptr_t)(uint32_t)addr, 0, 16);
     return 0;
 }
 int32_t getpeername(int32_t s, int32_t addr, int32_t len) {
     (void)s;
-    if (len) *(uint32_t *)(uintptr_t)len = 16;
-    if (addr) memset((void *)(uintptr_t)addr, 0, 16);
+    if (len) *(uint32_t *)(uintptr_t)(uint32_t)len = 16;
+    if (addr) memset((void *)(uintptr_t)(uint32_t)addr, 0, 16);
     return 0;
 }
 int32_t shutdown(int32_t s, int32_t how) { (void)s; (void)how; return 0; }
@@ -159,33 +159,33 @@ int32_t WSAWaitForMultipleEvents(int32_t n, int32_t ev, int32_t waitall, int32_t
 }
 int32_t WSAGetOverlappedResult(int32_t s, int32_t ov, int32_t xfer, int32_t wait, int32_t flags) {
     (void)s; (void)ov; (void)wait;
-    if (xfer) *(uint32_t *)(uintptr_t)xfer = 0;
-    if (flags) *(uint32_t *)(uintptr_t)flags = 0;
+    if (xfer) *(uint32_t *)(uintptr_t)(uint32_t)xfer = 0;
+    if (flags) *(uint32_t *)(uintptr_t)(uint32_t)flags = 0;
     return 1;
 }
 int32_t WSASendTo(int32_t s, int32_t bufs, int32_t n, int32_t sent, int32_t flags, int32_t to, int32_t tolen,
                   int32_t ov, int32_t cr) {
     (void)s; (void)bufs; (void)n; (void)flags; (void)to; (void)tolen; (void)ov; (void)cr;
-    if (sent) *(uint32_t *)(uintptr_t)sent = 0;
+    if (sent) *(uint32_t *)(uintptr_t)(uint32_t)sent = 0;
     return 0;
 }
 int32_t WSARecvFrom(int32_t s, int32_t bufs, int32_t n, int32_t recvd, int32_t flags, int32_t from, int32_t fromlen,
                     int32_t ov, int32_t cr) {
     (void)s; (void)bufs; (void)n; (void)flags; (void)from; (void)fromlen; (void)ov; (void)cr;
-    if (recvd) *(uint32_t *)(uintptr_t)recvd = 0;
-    if (flags) *(uint32_t *)(uintptr_t)flags = 0;
+    if (recvd) *(uint32_t *)(uintptr_t)(uint32_t)recvd = 0;
+    if (flags) *(uint32_t *)(uintptr_t)(uint32_t)flags = 0;
     last_wsa_err = 10035;
     return -1;
 }
 int32_t WSAIoctl(int32_t s, int32_t code, int32_t inb, int32_t insz, int32_t outb, int32_t outsz,
                  int32_t ret, int32_t ov, int32_t cr) {
     (void)s; (void)code; (void)inb; (void)insz; (void)outb; (void)outsz; (void)ov; (void)cr;
-    if (ret) *(uint32_t *)(uintptr_t)ret = 0;
+    if (ret) *(uint32_t *)(uintptr_t)(uint32_t)ret = 0;
     return 0;
 }
 int32_t getaddrinfo(int32_t node, int32_t service, int32_t hints, int32_t out) {
     (void)node; (void)service; (void)hints;
-    if (out) *(uint32_t *)(uintptr_t)out = 0;
+    if (out) *(uint32_t *)(uintptr_t)(uint32_t)out = 0;
     return 11001; /* WSAHOST_NOT_FOUND */
 }
 int32_t freeaddrinfo(int32_t p) { (void)p; return 0; }
@@ -193,8 +193,8 @@ int32_t getnameinfo(int32_t sa, int32_t salen, int32_t host, int32_t hostlen, in
                     int32_t flags) {
     (void)sa; (void)salen; (void)serv; (void)servlen; (void)flags;
     if (host && hostlen > 0) {
-        strncpy((char *)(uintptr_t)host, "127.0.0.1", (size_t)hostlen);
-        ((char *)(uintptr_t)host)[hostlen - 1] = 0;
+        strncpy((char *)(uintptr_t)(uint32_t)host, "127.0.0.1", (size_t)hostlen);
+        ((char *)(uintptr_t)(uint32_t)host)[hostlen - 1] = 0;
     }
     return 0;
 }

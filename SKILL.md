@@ -19,7 +19,7 @@ for Direct3D 9 shader translation. Windows PE32 + Direct3D 9 gameplay is now **d
 Serious Sam 2, builds 13–16); run 6b (Far Cry 3) is in progress (engine CRT attach and allocator lifted on ARM64);
 run 9 (Hamsterball 3.6.B, PE32/i386, reloc-stripped static CRT, Direct3D 8) is **device-run** (menus + race, menu pad)
 on the owner's ARM64 phone, with the v1.3 tilt recalibration fix built (14 s14.6, 08 s3c);
-run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3/4, public download; flicker gone; 14 s14.7-14.9); run 11 (Far Cry, 26 images) is **device-run** (14 s14.10). Start a new
+run 10 (TMNT 2: Battle Nexus, Direct3D 9 fixed function, widescreen) is **device-run** on the S23 (build 3/4, public download; flicker gone; 14 s14.7-14.9); run 11 (Far Cry, 26 images) is **device-run** (14 s14.10); run 12 (Psychonauts) is **executed (qemu-user)**, no APK yet (14 s14.11). Start a new
 Direct3D 9 game from [kit/windows/d3d9-game/](kit/windows/d3d9-game/README.md).
 
 ## What it has proven

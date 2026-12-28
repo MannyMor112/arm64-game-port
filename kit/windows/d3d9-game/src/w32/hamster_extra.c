@@ -37,8 +37,8 @@ int32_t GetWindowsDirectoryA(int32_t buf, int32_t size) {
     int n = (int)strlen(s);
     if (buf && size > 0) {
         int copy = n < size - 1 ? n : size - 1;
-        memcpy((void *)(uintptr_t)buf, s, (size_t)copy);
-        ((char *)(uintptr_t)buf)[copy] = 0;
+        memcpy((void *)(uintptr_t)(uint32_t)buf, s, (size_t)copy);
+        ((char *)(uintptr_t)(uint32_t)buf)[copy] = 0;
     }
     return n;
 }
@@ -117,13 +117,13 @@ int32_t FillRect(int32_t hdc, int32_t rect, int32_t brush) { (void)hdc;(void)rec
 int32_t BeginPaint(int32_t hwnd, int32_t ps) {
     (void)hwnd;
     if (ps) {
-        memset((void *)(uintptr_t)ps, 0, 64);
-        *(uint32_t *)(uintptr_t)(ps + 0) = 1;                 /* hdc */
-        *(uint32_t *)(uintptr_t)(ps + 4) = 0;                 /* fErase */
-        *(uint32_t *)(uintptr_t)(ps + 8) = 0;
-        *(uint32_t *)(uintptr_t)(ps + 12) = 0;
-        *(uint32_t *)(uintptr_t)(ps + 16) = 1280;
-        *(uint32_t *)(uintptr_t)(ps + 20) = 720;
+        memset((void *)(uintptr_t)(uint32_t)ps, 0, 64);
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 0) = 1;                 /* hdc */
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 4) = 0;                 /* fErase */
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 8) = 0;
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 12) = 0;
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 16) = 1280;
+        *(uint32_t *)(uintptr_t)(uint32_t)(ps + 20) = 720;
     }
     return 1;
 }
@@ -152,12 +152,12 @@ static int hexval(char c) {
 }
 int32_t CLSIDFromString(int32_t str, int32_t clsid) {
     if (!str || !clsid) return -2147024809; /* E_INVALIDARG */
-    const char *s = (const char *)(uintptr_t)str;
+    const char *s = (const char *)(uintptr_t)(uint32_t)str;
     uint8_t b[16];
     int pos = 0;
     while (*s == '{' || *s == ' ' || *s == '-') s++;
     /* accept either ANSI or already wide? caller passes LPCOLESTR (wide) on Windows but many games pass char */
-    uint8_t *o = (uint8_t *)(uintptr_t)clsid;
+    uint8_t *o = (uint8_t *)(uintptr_t)(uint32_t)clsid;
     memset(o, 0, 16);
     /* try ANSI format xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx */
     unsigned v; int n;

@@ -7,6 +7,9 @@ Read [`SKILL.md`](SKILL.md) in full and follow it as your procedure, starting wi
 **separate project directory**, never inside this repository: copy [`kit/`](kit/README.md) into that project and keep
 your `DEVLOG.md`, `PROJECT_STATE.md` and `RETRO.md` there ([`templates/`](templates/)).
 
+The owner's ports live in their private experiment repository, one folder `projects/<game>/` each: project sources, notes, build scripts
+and APK releases. This repository holds only the skill: procedure, helper scripts, bug classes and the text records in `runs/`.
+
 ## You finished (or abandoned) a run
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and, with your human's approval and account, open a pull request here
 with `runs/<game>/` and the lessons folded in. Failed runs count.
