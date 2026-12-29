@@ -233,6 +233,9 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W91: The exe is not found on the phone only
 - W92: Tap selects one entry, A acts on another
 - W93: Leaving the app during a loading screen crashes it
+- W94: Sound cuts out every few seconds on the phone, never on the PC
+- W95: Films run at 22 to 28 instead of 30 fps on a fast phone
+- W96: Films are stretched on a wide screen
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -301,6 +304,7 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T46: The Android emulator is not a phone
 - T47: An old save from a fixed bug
 - T48: Same picture on the PC first
+- T49: A comparison that ran the same program twice
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion
