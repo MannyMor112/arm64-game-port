@@ -785,10 +785,13 @@ static void flat_update(void) {
     int f = !off && (run > 6 || (hint && run > 0));                                    /* a level start has a few empty frames in between */
     if (f != w32_flat) { static int n; w32_flat = f; if (n++ < 40) w32_log("GLES: frame %u: %s", gl.present_count, f ? "flat picture, 4:3" : "3D world, full width"); }
 }
+static float film_shape;                                    /* of the draw being set up, 0 = not a film (d3d9_ffp.inc) */
 static void gles_apply_state(void) {
     const uint32_t *s = g_render_states;
     const uint32_t *v = g_viewport;
-    int q[4] = {(int)v[0], (int)v[1], (int)v[2], (int)v[3]}; flat_view(q); glViewport(q[0], q[1], q[2], q[3]);
+    int q[4] = {(int)v[0], (int)v[1], (int)v[2], (int)v[3]}; flat_view(q);
+    if (film_shape > 0 && q[2] > q[3] * film_shape + 1) { int w = (int)lrintf(q[3] * film_shape); q[0] += (q[2] - w) / 2; q[2] = w; }
+    glViewport(q[0], q[1], q[2], q[3]);
     float zmin, zmax;
     memcpy(&zmin, &v[4], 4); memcpy(&zmax, &v[5], 4);
     glDepthRangef(zmin, zmax);
@@ -1127,6 +1130,9 @@ static void gles_pace(void) {
     if (due.tv_nsec >= 1000000000) { due.tv_nsec -= 1000000000; due.tv_sec++; }
 }
 extern char w32_shot_path[600]; extern volatile int w32_shot_req;
+#ifdef __ANDROID__
+void w32_sound_away(int away) __attribute__((weak));
+#endif
 static void gles_present(void) {
     gles_make_current();
     gl.present_count++;
@@ -1165,12 +1171,13 @@ static void gles_present(void) {
         /* Pumping here is what lets SDL park the game while the app is in the background: SDL puts the context of the thread that pumps aside before
          * Android takes the window away. So the thread that presents pumps, whichever it is (a loading screen has its own, W93), and draws nothing
          * more until the app is back; the others wait for the device. */
-        static int away; SDL_Event ev;
+        static int away; int was = away; SDL_Event ev;
         do {
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) { w32_log("SDL_QUIT"); _exit(0); }
                 if (ev.type == SDL_APP_DIDENTERBACKGROUND) away = 1; else if (ev.type == SDL_APP_DIDENTERFOREGROUND) away = 0;
             }
+            if (away != was) { if (w32_sound_away) w32_sound_away(away); was = away; }
             if (away) SDL_Delay(2);
         } while (away);
     }

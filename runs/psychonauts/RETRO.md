@@ -25,5 +25,10 @@
 - An hour went into a "badly overexposed level" that was treated as a graphics-driver difference. It was a tap that loaded the wrong slot, and that slot was a test save from before W87 was fixed (W92, T47, T48). The same input on the PC showed it at once.
 - Four faults were the emulator's own (T46). One was first taken for a limit of real phones; the OpenGL ES rules and the runtime's own source (constants are in a uniform block) said otherwise.
 
+## Phase 3: first phone run (2026-12-29)
+- "Low resolution, stretched, sound cuts" were all about the films. I first suspected a 640x480 render target in the 3D scenes; playing the same moment on the PC showed that it was a film (W96).
+- The player's log settled the speed question in one look: 60 fps in the scenes, 22-28 in the films, in step with the clock of the core (W95).
+- No earlier check measured how close the sound came to running dry. A recording without gaps on a PC says nothing about the margin (W94).
+
 ## Not checked
 - Other games with the changed runtime (TMNT 2, Far Cry). Levels after the first, combat, C++ exceptions.

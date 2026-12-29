@@ -6,6 +6,8 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 #include "w32.h"
 
@@ -40,6 +42,9 @@ static pthread_cond_t timer_cv;
 static int64_t mono_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000ll + t.tv_nsec; }
 static void *timer_main(void *arg) {
     (void)arg;
+#ifdef __ANDROID__
+    setpriority(PRIO_PROCESS, (id_t)gettid(), -16);     /* winmm runs its timers at time-critical priority; sound engines are refilled from here */
+#endif
     w32_thread_setup();
     pthread_mutex_lock(&timer_lock);
     for (;;) {

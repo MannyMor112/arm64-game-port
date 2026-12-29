@@ -406,6 +406,9 @@ static Ring g_vring, g_iring, g_uring;
 /* A game whose 2D layer goes through a vertex shader stretches it on a wide screen (W90). A port may look at the constants and vertices of a draw and
  * answer with other constants (same layout), or NULL. Only called for pictures wider than 4:3. */
 __attribute__((weak)) const void *w32_vs_constants(const float (*c)[4], const uint8_t *v, uint32_t stride, uint32_t n, float aspect);
+/* A film made for 4:3 is one picture over the whole screen: no constants to change, and its triangle may reach beyond the screen. A port that knows such
+ * a draw answers with the shape of the film (4 / 3.f), and the draw goes into a viewport of that shape in the middle; 0 = leave it alone (W96). */
+__attribute__((weak)) float w32_film_shape(const float (*c)[4], uint32_t n, uint32_t tex_w, uint32_t tex_h, int is_target);
 static void put_constants(int slot, const void *data, uint32_t size) {
     static uint8_t last[2][256 * 16]; static uint32_t last_size[2]; static GLint align;
     if (!align) { glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align); if (align < 16) align = 16; }
@@ -616,8 +619,12 @@ static int gles_setup(const VtxSource *src) {
     gl.attribs = enabled;
 
     /* constants */
+    film_shape = 0;
     if (vs) {
         const void *c = NULL;
+        if (w32_film_shape && g_textures[0] && (!gl.target_surf || gl.target_surf == g_backbuffer)) {
+            const Obj *t = obj_of(g_textures[0]); film_shape = w32_film_shape((const float (*)[4])g_vs_const, src->n, t->w, t->h, t->usage & 1);
+        }
         if (w32_vs_constants && cur_w * 3 > cur_h * 4 + 3 && src->n && (!gl.target_surf || gl.target_surf == g_backbuffer)) {
             const Obj *b = !src->up && g_stream_buf[0] ? obj_of(g_stream_buf[0]) : NULL; uint32_t st = src->up ? src->up_stride : g_stream_stride[0];
             int64_t off = (int64_t)g_stream_off[0] + src->first * st;

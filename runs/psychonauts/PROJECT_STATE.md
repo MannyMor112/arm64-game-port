@@ -13,7 +13,8 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 | Widescreen, touch, controller (x86-64 host, 1560x720, virtual pad) | functionally tested | true wide view, menus and HUD in shape, tap on menu, list row, button line and dialog. Checked by screenshots |
 | GOG download of the app | functionally tested | the app's Java code against the real GOG service on a PC: 1333 small files, complete, 200 compared, 0 different. The sign-in page inside the app has not been used |
 | APK 0.1 | executed in the Android 14 emulator (x86-64 image that translates ARM64) | start screen, films and skip, new profile, load, Kids' Cabins with walk and camera, items wheel, save in a slot, leave and return, also during a load. 4-19 fps with software graphics, which says nothing about a phone |
-| Device | not started | |
+| APK 0.1 on a phone | device-run (owner, Galaxy S23, Android 17, 2340x1080, log) | 60 fps in the scenes after the films (11.5 ms per frame, power saving on). Films 22-28 fps, stretched, sound cuts every few seconds |
+| APK 0.2 | executed in the emulator | films in 4:3, leave and return during a film. Under qemu-user the intro film keeps 30 fps, 0.1 did not. Sound reserve 15 -> 75 ms (host). Not on a phone yet |
 
 ## What this game needs
 - `scripts/guest_patches.txt`: `hook 6930` (the DirectX version check answers 9.0c), `costack 5ce9b8 5ce9bb` (script coroutines, W81).
@@ -23,7 +24,7 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 - Saves are text: line 2 is the level name (`cakc`). An empty line there was W87.
 
 ## Found here
-L38, W79-W93, T42-T48. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
+L38, W79-W96, T42-T49. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
 
 ## Next
-The first run on a phone (owner). Then level by level, and speed. Known gaps: after a return to the game the emulator shows a black strip of 48 pixels at the bottom, although the window has the full size; C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.
+0.2 on the phone (owner): sound and film speed, `SOUND:` lines in the log. Then level by level, and speed. Known gaps: after a return to the game the emulator shows a black strip of 48 pixels at the bottom, although the window has the full size; C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.

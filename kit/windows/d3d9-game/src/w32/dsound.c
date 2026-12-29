@@ -1,8 +1,10 @@
 /* dsound.c - DirectSound on a software mixer.
  *
  * One mixer advances every playing buffer in real time, so guest code can use play cursors as its clock
- * (CRI Sofdec paces movies from them). Android: the SDL audio callback drives it. Host: a 10 ms thread does,
- * and W32_WAV=<path> records what would have been heard. */
+ * (CRI Sofdec paces movies from them). Android: the data callback of an AAudio stream drives it (SDL is the fallback:
+ * its AAudio driver writes with a 1 ms limit and drops what did not fit, W94). Host: a 10 ms thread does, and
+ * W32_WAV=<path> records what would have been heard. The log has a SOUND line every 10 s: how fast the mixer ran
+ * against the clock, the longest pause between two callbacks, and how often a ring buffer ran out of new data. */
 #include <math.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -10,8 +12,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #ifdef __ANDROID__
 #include <SDL.h>
+#include <aaudio/AAudio.h>
+#include <dlfcn.h>
 #endif
 #include "w32.h"
 #include "d9_slots.h"
@@ -30,6 +35,9 @@ typedef struct {
     int playing, looping, vol, pan;
     double pos;             /* in frames */
     float gl, gr;
+    double fresh;           /* frames written ahead of the play cursor; only for a ring that is refilled while it plays */
+    int ring, dry, writes;
+    uint32_t most, reserve; /* bytes: the furthest the game was ahead; how much further it is made to stay ahead */
 } Buf;
 static Buf bufs[MAX_BUFS];
 static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
@@ -39,6 +47,18 @@ static uint32_t vt_dev, vt_buf;
 #define P32(a) (*(uint32_t *)(uintptr_t)(uint32_t)(a))
 
 /* ---- mixer ---- */
+static unsigned n_dry; static double min_ahead = 1e9;     /* ms */
+static int64_t snd_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
+static void mix_stats(int n) {      /* one caller at a time */
+    static int64_t t0, last, worst; static int64_t frames; static unsigned calls, dry0;
+    int64_t t = snd_now();
+    if (!t0 || t - last > 2000000000LL) { t0 = last = t; worst = frames = calls = 0; dry0 = n_dry; return; }     /* start, or back from a pause */
+    if (t - last > worst) worst = t - last;
+    last = t; frames += n; calls++;
+    if (t - t0 < 10000000000LL) return;
+    w32_log("SOUND: speed %.3f, %u callbacks, longest pause %.1f ms, ring ran dry %u times, least ahead %.0f ms", frames * 1e9 / dev_rate / (double)(t - t0), calls, worst / 1e6, n_dry - dry0, min_ahead < 1e9 ? min_ahead : 0.);
+    t0 = t; worst = frames = calls = 0; dry0 = n_dry; min_ahead = 1e9;
+}
 static void mix(int16_t *out, int n) {
     static float acc[2 * 8192];
     if (n > 8192) n = 8192;
@@ -69,13 +89,79 @@ static void mix(int16_t *out, int n) {
             acc[2*i] += l * d->gl; acc[2*i+1] += r * d->gr;
             d->pos += step;
         }
+        if (d->ring && d->playing) {
+            d->fresh -= n * step;
+            if (d->fresh * 1000 / d->freq < min_ahead) min_ahead = d->fresh * 1000 / d->freq;
+            if (d->fresh >= 0) d->dry = 0; else if (!d->dry) { d->dry = 1; n_dry++; }
+        }
     }
     pthread_mutex_unlock(&lk);
     for (int i = 0; i < 2 * n; i++) { float v = acc[i]; out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 }
 #ifdef __ANDROID__
-static void sdl_cb(void *u, Uint8 *s, int len) { (void)u; mix((int16_t *)s, len / 4); }
+static void sdl_cb(void *u, Uint8 *s, int len) { (void)u; mix((int16_t *)s, len / 4); mix_stats(len / 4); }
+#define AA(ret, name, args) static ret (*p_##name) args
+AA(aaudio_result_t, AAudio_createStreamBuilder, (AAudioStreamBuilder **)); AA(aaudio_result_t, AAudioStreamBuilder_openStream, (AAudioStreamBuilder *, AAudioStream **));
+AA(aaudio_result_t, AAudioStreamBuilder_delete, (AAudioStreamBuilder *)); AA(void, AAudioStreamBuilder_setFormat, (AAudioStreamBuilder *, aaudio_format_t));
+AA(void, AAudioStreamBuilder_setChannelCount, (AAudioStreamBuilder *, int32_t)); AA(void, AAudioStreamBuilder_setSampleRate, (AAudioStreamBuilder *, int32_t));
+AA(void, AAudioStreamBuilder_setUsage, (AAudioStreamBuilder *, aaudio_usage_t)); AA(void, AAudioStreamBuilder_setDataCallback, (AAudioStreamBuilder *, AAudioStream_dataCallback, void *));
+AA(void, AAudioStreamBuilder_setErrorCallback, (AAudioStreamBuilder *, AAudioStream_errorCallback, void *)); AA(aaudio_result_t, AAudioStream_requestStart, (AAudioStream *));
+AA(aaudio_result_t, AAudioStream_requestPause, (AAudioStream *)); AA(aaudio_result_t, AAudioStream_close, (AAudioStream *)); AA(int32_t, AAudioStream_getSampleRate, (AAudioStream *));
+AA(int32_t, AAudioStream_getBufferCapacityInFrames, (AAudioStream *)); AA(aaudio_result_t, AAudioStream_setBufferSizeInFrames, (AAudioStream *, int32_t));
+AA(int32_t, AAudioStream_getFramesPerBurst, (AAudioStream *)); AA(int32_t, AAudioStream_getXRunCount, (AAudioStream *));
+static AAudioStream *aa; static pthread_mutex_t aa_lk = PTHREAD_MUTEX_INITIALIZER; static int aa_away;
+static aaudio_data_callback_result_t aa_data(AAudioStream *s, void *u, void *out, int32_t n) {
+    (void)u; int16_t *o = out;
+    for (int32_t k; n > 0; n -= k, o += 2 * k) { k = n > 4096 ? 4096 : n; mix(o, k); mix_stats(k); }
+    static int32_t seen; int32_t x = p_AAudioStream_getXRunCount(s);
+    if (x != seen) { if (x > seen) w32_log("SOUND: the device ran out of data %d times", x); seen = x; }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+static int aa_open(void);
+static void *aa_reopen(void *old) {     /* headphones came or went; a stream must not be closed in its own callback */
+    pthread_mutex_lock(&aa_lk);
+    if (aa == old) { p_AAudioStream_close(old); aa = NULL; for (int i = 0; i < 20 && !aa_open(); i++) usleep(100000); }
+    pthread_mutex_unlock(&aa_lk);
+    return NULL;
+}
+static void aa_error(AAudioStream *s, void *u, aaudio_result_t e) {
+    (void)u; w32_log("SOUND: stream lost (%d), opening another", e);
+    pthread_t t; if (!pthread_create(&t, NULL, aa_reopen, s)) pthread_detach(t);
+}
+static int aa_open(void) {      /* called with aa_lk, or before there is a stream */
+    AAudioStreamBuilder *b = NULL; AAudioStream *s = NULL;
+    if (p_AAudio_createStreamBuilder(&b)) return 0;
+    p_AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16); p_AAudioStreamBuilder_setChannelCount(b, 2); p_AAudioStreamBuilder_setSampleRate(b, 44100);
+    p_AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME); p_AAudioStreamBuilder_setDataCallback(b, aa_data, NULL); p_AAudioStreamBuilder_setErrorCallback(b, aa_error, NULL);
+    aaudio_result_t r = p_AAudioStreamBuilder_openStream(b, &s);
+    p_AAudioStreamBuilder_delete(b);
+    if (r) { w32_log("SOUND: AAudio open failed (%d)", r); return 0; }
+    dev_rate = p_AAudioStream_getSampleRate(s);
+    int cap = p_AAudioStream_getBufferCapacityInFrames(s), size = p_AAudioStream_setBufferSizeInFrames(s, cap < 4096 ? cap : 4096);
+    w32_log("SOUND: AAudio, %d Hz, burst %d, buffer %d of %d frames", dev_rate, p_AAudioStream_getFramesPerBurst(s), size, cap);
+    if (!aa_away && (r = p_AAudioStream_requestStart(s))) { w32_log("SOUND: AAudio start failed (%d)", r); p_AAudioStream_close(s); return 0; }
+    aa = s;
+    return 1;
+}
+static int open_aaudio(void) {
+    void *l = getenv("W32_SDL_AUDIO") ? NULL : dlopen("libaaudio.so", RTLD_NOW);
+    if (!l) return 0;
+#define AS(name) if (!(*(void **)&p_##name = dlsym(l, #name))) return 0
+    AS(AAudio_createStreamBuilder); AS(AAudioStreamBuilder_openStream); AS(AAudioStreamBuilder_delete); AS(AAudioStreamBuilder_setFormat); AS(AAudioStreamBuilder_setChannelCount);
+    AS(AAudioStreamBuilder_setSampleRate); AS(AAudioStreamBuilder_setUsage); AS(AAudioStreamBuilder_setDataCallback); AS(AAudioStreamBuilder_setErrorCallback);
+    AS(AAudioStream_requestStart); AS(AAudioStream_requestPause); AS(AAudioStream_close); AS(AAudioStream_getSampleRate); AS(AAudioStream_getBufferCapacityInFrames);
+    AS(AAudioStream_setBufferSizeInFrames); AS(AAudioStream_getFramesPerBurst); AS(AAudioStream_getXRunCount);
+    pthread_mutex_lock(&aa_lk); int ok = aa_open(); pthread_mutex_unlock(&aa_lk);
+    return ok;
+}
+void w32_sound_away(int away) {     /* the app left the screen or came back (d3d9_gles.inc); SDL does this itself for its own device */
+    pthread_mutex_lock(&aa_lk);
+    aa_away = away;
+    if (aa) { if (away) p_AAudioStream_requestPause(aa); else p_AAudioStream_requestStart(aa); }
+    pthread_mutex_unlock(&aa_lk);
+}
 static int open_sdl(void) {
+    if (open_aaudio()) return 1;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) { w32_log("DSOUND: %s", SDL_GetError()); return 0; }
     SDL_AudioSpec want = {.freq = 44100, .format = AUDIO_S16SYS, .channels = 2, .samples = 512, .callback = sdl_cb}, got;
     SDL_AudioDeviceID id = SDL_OpenAudioDevice(NULL, 0, &want, &got, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
@@ -96,14 +182,15 @@ static void *timer_mixer(void *arg) {
     uint32_t bytes = 0, h[11] = {0x46464952, 0, 0x45564157, 0x20746d66, 16, 0x00020001, 44100, 176400, 0x00100004, 0x61746164, 0};
     if (f) fwrite(h, 1, sizeof h, f);
     struct timespec at; clock_gettime(CLOCK_MONOTONIC, &at);
-    int16_t out[882];
+    static int16_t out[2 * 8192];
+    int ms = getenv("W32_SND_CHUNK") ? atoi(getenv("W32_SND_CHUNK")) : 10, fr = 441 * ms / 10; if (ms < 1 || ms > 180) { ms = 10; fr = 441; }     /* a phone takes 20 to 45 ms at once */
     for (unsigned n = 1;; n++) {
-        at.tv_nsec += 10000000;
+        at.tv_nsec += ms * 1000000L;
         if (at.tv_nsec >= 1000000000) { at.tv_nsec -= 1000000000; at.tv_sec++; }
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL);
-        mix(out, 441);
+        mix(out, fr); mix_stats(fr);
         if (!f) continue;
-        fwrite(out, 1, sizeof out, f); bytes += sizeof out;
+        fwrite(out, 4, (size_t)fr, f); bytes += 4u * (uint32_t)fr;
         if (n % 100 == 0) {     /* keep the header valid: the process ends by _exit */
             h[1] = bytes + 36; h[10] = bytes;
             fseek(f, 0, SEEK_SET); fwrite(h, 1, sizeof h, f); fseek(f, 0, SEEK_END); fflush(f);
@@ -253,15 +340,28 @@ int32_t sndb_GetCaps(int32_t self, int32_t caps) {
     return 0;
 }
 static uint32_t play_byte(const Buf *d) { return d->pcm ? (uint32_t)d->pos * d->align % (d->pcm->size ? d->pcm->size : 1) : 0; }
+/* What the game is told. An engine that keeps only a few ms ahead of the play cursor in a long ring gets away with it on a PC; on a phone every late wake-up of
+ * its timer is a cut in the sound (W94). Such a ring reports a play cursor that is RESERVE ms further than the real one, so the game writes that much earlier.
+ * A game that fills most of its ring is left alone: it would overwrite what is still to be played. */
+static uint32_t shown_byte(const Buf *d) { uint32_t p = play_byte(d); return d->reserve && d->playing && d->looping ? (p + d->reserve) % d->pcm->size : p; }
+static void watch_ring(Buf *d, uint32_t ahead) {
+    static int ms = -1; if (ms < 0) { const char *e = getenv("W32_SND_RESERVE"); ms = e ? atoi(e) : 60; }
+    if (d->reserve || !ms) return;
+    if (ahead > d->most) d->most = ahead;
+    uint32_t want = d->freq * (uint32_t)ms / 1000 * d->align;
+    if (++d->writes < 40 || (d->most + want) * 2 > d->pcm->size) return;
+    d->reserve = want;
+    w32_log("SOUND: ring of %u ms is only filled %u ms ahead, %d ms more from now on", d->pcm->size / d->align * 1000 / d->freq, d->most / d->align * 1000 / d->freq, ms);
+}
 static uint32_t write_byte(const Buf *d) {   /* the write cursor runs 15 ms ahead while playing */
-    uint32_t p = play_byte(d);
+    uint32_t p = shown_byte(d);
     return d->playing && d->pcm ? (p + d->freq * 15 / 1000 * d->align) % d->pcm->size : p;
 }
 int32_t sndb_GetCurrentPosition(int32_t self, int32_t play, int32_t write) {
     Buf *d = of(self);
     if (!d) return E_PARAM;
     pthread_mutex_lock(&lk);
-    if (play) P32(play) = play_byte(d);
+    if (play) P32(play) = shown_byte(d);
     if (write) P32(write) = write_byte(d);
     pthread_mutex_unlock(&lk);
     return 0;
@@ -292,7 +392,17 @@ int32_t sndb_Lock(int32_t self, int32_t off, int32_t n, int32_t p1, int32_t b1, 
     if (b2) P32(b2) = len - first;
     return 0;
 }
-int32_t sndb_Unlock(int32_t self, int32_t p1, int32_t b1, int32_t p2, int32_t b2) { (void)self; (void)p1; (void)b1; (void)p2; (void)b2; return 0; }
+int32_t sndb_Unlock(int32_t self, int32_t p1, int32_t b1, int32_t p2, int32_t b2) {
+    Buf *d = of(self);
+    if (!d || !d->pcm || !d->pcm->size || !(b1 | b2)) return 0;
+    pthread_mutex_lock(&lk);
+    if (d->playing && d->looping) {
+        uint32_t size = d->pcm->size, end = (p2 && b2 ? (uint32_t)b2 : (uint32_t)p1 - d->pcm->guest + (uint32_t)b1) % size, ahead = (end + size - play_byte(d)) % size;
+        d->ring = 1; d->fresh = (ahead ? ahead : size) / d->align; watch_ring(d, ahead ? ahead : size);
+    }
+    pthread_mutex_unlock(&lk);
+    return 0;
+}
 int32_t sndb_Play(int32_t self, int32_t r1, int32_t prio, int32_t flags) {
     (void)r1; (void)prio;
     Buf *d = of(self);
@@ -306,12 +416,12 @@ int32_t sndb_Play(int32_t self, int32_t r1, int32_t prio, int32_t flags) {
 int32_t sndb_SetCurrentPosition(int32_t self, int32_t pos) {
     Buf *d = of(self);
     if (!d) return E_PARAM;
-    pthread_mutex_lock(&lk); d->pos = (uint32_t)pos / d->align; pthread_mutex_unlock(&lk);
+    pthread_mutex_lock(&lk); d->pos = (uint32_t)pos / d->align; d->ring = d->writes = 0; d->most = d->reserve = 0; pthread_mutex_unlock(&lk);
     return 0;
 }
 int32_t sndb_SetFormat(int32_t self, int32_t w) { Buf *d = of(self); if (d && w) set_format(d, (const uint8_t *)(uintptr_t)(uint32_t)w); return 0; }
 int32_t sndb_SetVolume(int32_t self, int32_t v) { Buf *d = of(self); if (d) { pthread_mutex_lock(&lk); d->vol = v; set_gain(d); pthread_mutex_unlock(&lk); } return 0; }
 int32_t sndb_SetPan(int32_t self, int32_t v) { Buf *d = of(self); if (d) { pthread_mutex_lock(&lk); d->pan = v; set_gain(d); pthread_mutex_unlock(&lk); } return 0; }
 int32_t sndb_SetFrequency(int32_t self, int32_t f) { Buf *d = of(self); if (d) { pthread_mutex_lock(&lk); d->freq = f ? (uint32_t)f : d->rate; pthread_mutex_unlock(&lk); } return 0; }
-int32_t sndb_Stop(int32_t self) { Buf *d = of(self); if (d) { pthread_mutex_lock(&lk); d->playing = 0; pthread_mutex_unlock(&lk); } return 0; }
+int32_t sndb_Stop(int32_t self) { Buf *d = of(self); if (d) { pthread_mutex_lock(&lk); d->playing = d->ring = 0; pthread_mutex_unlock(&lk); } return 0; }
 int32_t sndb_Restore(int32_t self) { (void)self; return 0; }

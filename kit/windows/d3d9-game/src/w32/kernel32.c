@@ -340,7 +340,12 @@ int32_t CreateFileA(int32_t name, int32_t access, int32_t share, int32_t sa, int
     static uint32_t seen[2048]; static volatile unsigned nseen;      /* each file once: streamed music opens its file several times a second */
     uint32_t hash = 5381; for (const char *c = path; *c; c++) hash = hash * 33 ^ (uint8_t)*c;
     unsigned k = 0; while (k < nseen && k < 2048 && seen[k] != hash) k++;
-    if (k == nseen && k < 2048) { seen[k] = hash; nseen = k + 1; w32_log("CreateFileA(%s) -> h=%#x", path, h); }
+    if (k == nseen && k < 2048) {       /* of a long run of files from one folder only the first ones: a player's log has to stay short enough to send */
+        static char dir[512]; static int run; const char *e = strrchr(path, '/'); size_t n = e ? (size_t)(e - path) : 0;
+        if (n && n < sizeof dir && !strncmp(dir, path, n) && !dir[n]) run++; else { run = 0; snprintf(dir, sizeof dir, "%.*s", (int)n, path); }
+        seen[k] = hash; nseen = k + 1;
+        if (run < 8) w32_log("CreateFileA(%s) -> h=%#x", path, h); else if (run == 8) w32_log("CreateFileA: more files from this folder, not listed");
+    }
     return h;
 }
 int32_t CreateFileW(int32_t name, int32_t access, int32_t share, int32_t sa, int32_t disp, int32_t flags,
