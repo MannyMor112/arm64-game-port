@@ -311,6 +311,7 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T48: Same picture on the PC first
 - T49: A comparison that ran the same program twice
 - T50: A patch that never reached the program
+- T51: A report from the middle of a level
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion
