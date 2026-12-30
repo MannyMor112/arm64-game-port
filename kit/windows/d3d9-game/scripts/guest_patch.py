@@ -6,7 +6,8 @@ change are rewritten, so only their objects are rebuilt. Fails if a patch matche
   jump VA      the conditional jump at VA always jumps
   costack VA NEXT  the instruction at VA loads esp with a coroutine's own stack: go on at NEXT, on a host stack of its own (src/w32/guest_jmp.c);
                lift_images.sh makes NEXT a function entry, so lift again after adding one
-  after VA FN  calls the C function void FN(void) after the instruction at VA; it sees and may change the register bank
+  after VA FN  calls the C function void FN(void) after the instruction at VA; it sees and may change the register bank.
+               A long function can be lifted in parts that repeat each other's code: every copy gets the call
 An address may be ID+RVA with ID from scripts/images.txt (images that are lifted for another base); then only files in a folder ID are searched.
 Text after # is a comment."""
 import re, sys
@@ -33,11 +34,11 @@ for f in sys.argv[2:]:
             if d in s:
                 s = s.replace(d, f'declare hidden i32 @{n}()\n\ndefine hidden i32 @{n}_orig() {{'); hits[tuple(p)] += 1
         elif kind == 'after':
-            i = s.find(f'store volatile i64 {a}, i64* @_asm_program_counter')
-            if i < 0: continue
-            j = s.index('store volatile i64', i + 5); call = f'call void @{p[2]}()\n  '; hits[tuple(p)] += 1
-            if s[j - len(call):j] != call: s = s[:j] + call + s[j:]
-            if f'declare void @{p[2]}()' not in s: s += f'\ndeclare void @{p[2]}()\n'
+            i, call = -1, f'call void @{p[2]}()\n  '
+            while (i := s.find(f'store volatile i64 {a}, i64* @_asm_program_counter', i + 1)) >= 0:
+                j = s.index('store volatile i64', i + 5); hits[tuple(p)] += 1
+                if s[j - len(call):j] != call: s = s[:j] + call + s[j:]
+                if f'declare void @{p[2]}()' not in s: s += f'\ndeclare void @{p[2]}()\n'
         elif kind == 'costack':
             i = s.find(f'store volatile i64 {a}, i64* @_asm_program_counter')
             if i < 0: continue
@@ -55,5 +56,5 @@ for f in sys.argv[2:]:
             assert 'br i1' in line, (p, line)
             s = s[:j] + new + s[e:]; hits[tuple(p)] += 1
     if s != old: open(f, 'w').write(s); print('patched', f)
-bad = [p for p, n in hits.items() if n != 1]
-if bad: sys.exit(f'guest_patch: not applied exactly once: {bad}')
+bad = [p for p, n in hits.items() if n != 1 and not (p[0] == 'after' and n)]
+if bad: sys.exit(f'guest_patch: not applied exactly once (after: at least once): {bad}')

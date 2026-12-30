@@ -10,6 +10,7 @@ Game-independent tools, taken from the projects and parameterized. The full per-
 | `check_bionic_closure.py ROOT [--extra-dir D] lib...` | 5 (rig) | NEEDED closure of the APK's libs inside an Android root; exit 1 on a missing lib (A19) | Chocolate Doom |
 | `check_jni.py LIBDIR JAVADIR... [--allow C.m]` | 5/6 (APK) | every Java `native` method has an exported `Java_<pkg>_<Class>_<method>` (A30) | Warzone 2100 |
 | `check_so_symbols.py --root ROOT TARGET...` | 5/6 (APK) | every non-weak undefined dynamic symbol in the package's `lib/arm64-v8a/*.so` resolves in its DT_NEEDED closure / Android bionic root; catches a missing object (e.g. x87/TLS bank) before device `dlopen` (A44) | Hamsterball |
+| `lua4dis.py FILE [TEXT]` | 3-5 | disassembles every Lua 4.0 bytecode chunk inside a file (also uncompressed game archives); with TEXT only functions whose constants contain it. Shows what a level script does with your input | Psychonauts |
 | `wav_level.py FILE.wav` | 6 (audio) | loudness per second from the WAV header's real sample format (T20); PASS if not silent | Warzone 2100 |
 | `bench_engines.sh OUT VERIFY NAME=WRAPPER...` | 7 (G10) | same oracle case under several engines (recompiled, qemu, Box64...); CPU time of PASS runs only | Warzone 2100 |
 | `deliver_private_release.sh OWNER/REPO TAG FILE` | delivery | prerelease asset in a private repo, download back, sha256 compare; refuses public repos | Warzone 2100 |

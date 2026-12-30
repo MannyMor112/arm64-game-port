@@ -1,6 +1,6 @@
 # Psychonauts (Windows, 2005, GOG 1.05) to ARM64
 
-Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, no copy protection found). i386 PE32 linked to MSVCR DLLs, seven lifted DLLs besides the exe, Direct3D 9 with vs_2_0/ps_2_0, DirectSound, Bink. Commercial game: nothing from it is in this repository. Skill 0.17 plus the changes listed under "Unreleased". Updated 2026-12-28.
+Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, no copy protection found). i386 PE32 linked to MSVCR DLLs, seven lifted DLLs besides the exe, Direct3D 9 with vs_2_0/ps_2_0, DirectSound, Bink. Commercial game: nothing from it is in this repository. Skill 0.17 plus the changes listed under "Unreleased". Updated 2026-12-30.
 
 | Gate | State | Evidence |
 | --- | --- | --- |
@@ -14,9 +14,13 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 | GOG download of the app | functionally tested | the app's Java code against the real GOG service on a PC: 1333 small files, complete, 200 compared, 0 different. The sign-in page inside the app has not been used |
 | APK 0.1 | executed in the Android 14 emulator (x86-64 image that translates ARM64) | start screen, films and skip, new profile, load, Kids' Cabins with walk and camera, items wheel, save in a slot, leave and return, also during a load. 4-19 fps with software graphics, which says nothing about a phone |
 | APK 0.1 on a phone | device-run (owner, Galaxy S23, Android 17, 2340x1080, log) | 60 fps in the scenes after the films (11.5 ms per frame, power saving on). Films 22-28 fps, stretched, sound cuts every few seconds |
-| APK 0.2 | executed in the emulator | films in 4:3, leave and return during a film. Under qemu-user the intro film keeps 30 fps, 0.1 did not. Sound reserve 15 -> 75 ms (host). Not on a phone yet |
+| APK 0.2 | executed in the emulator | films in 4:3, leave and return during a film. Under qemu-user the intro film keeps 30 fps, 0.1 did not. Sound reserve 15 -> 75 ms (host) |
+| APK 0.2 on a phone | device-run (owner, S23, no log) | films and sound good. Looking around slow, up and down very slow; in the tutorial almost dead and upside down |
+| Look and hints of 0.3, x86-64 host | functionally tested | degrees asked = degrees turned (0.5 to 90, both axes, tutorial, camp, first person); both look exercises pass; hints name the screen buttons (checked by screenshots, English only) |
+| APK 0.3 | executed in the emulator | installed over 0.2; new game by touch, both look exercises with one swipe each, started the wrong way on purpose. Not on a phone yet |
 
 ## What this game needs
+- Camera: update at 0x4db540; the finger's degrees are added after 0x4dde36, 0x4de406, 0x4de438 and taken out of the speed after 0x4df7f7 (W97, W98). Tutorial setters 0x5ac9e8, 0x5acbd8, 0x5acd08 (W100). Hint texts: `hook 104f60` (W101).
 - `scripts/guest_patches.txt`: `hook 6930` (the DirectX version check answers 9.0c), `costack 5ce9b8 5ce9bb` (script coroutines, W81).
 - `scripts/game_shims.py`: nine `steam_api.dll` functions that return 0. `w32_key_messages = 1`: the nickname is typed with WM_CHAR.
 - `shaders.bin` from `scripts/compile_hlsl9.py SRC "*.hlsl" OUT --profile ps_2_0` on Windows (W89).
@@ -24,7 +28,7 @@ Target: the owner's own GOG copy (product 1207658807, build 50083828684171230, n
 - Saves are text: line 2 is the level name (`cakc`). An empty line there was W87.
 
 ## Found here
-L38, W79-W96, T42-T49. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
+L38, W79-W101, T42-T50. The most expensive ones: coroutines (W81), two threads on one device (W82), invisible characters (W88).
 
 ## Next
-0.2 on the phone (owner): sound and film speed, `SOUND:` lines in the log. Then level by level, and speed. Known gaps: after a return to the game the emulator shows a black strip of 48 pixels at the bottom, although the window has the full size; C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.
+0.3 on the phone (owner): speed of looking around, tutorial, hints. French and German hints and the hints for a controller have not been seen on a screen. Then level by level, and speed. Known gaps: after a return to the game the emulator shows a black strip of 48 pixels at the bottom, although the window has the full size; C++ exceptions end the game; other levels, combat and boss fights have not been looked at; the PERF line can show a negative CPU time when two threads draw.

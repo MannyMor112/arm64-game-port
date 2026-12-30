@@ -30,5 +30,11 @@
 - The player's log settled the speed question in one look: 60 fps in the scenes, 22-28 in the films, in step with the clock of the core (W95).
 - No earlier check measured how close the sound came to running dry. A recording without gaps on a PC says nothing about the margin (W94).
 
+## Phase 4: controls on the phone (2026-12-30)
+- "Low sensitivity" was not a factor to raise: slow drags were swallowed whole by the game's dead zone (W97). Measuring degrees per count on the host showed it in a minute.
+- One large test step passed while small ones were ten times too large (W98). Test input the way a finger sends it.
+- The upside-down camera was the tutorial's own question, answered by finger jitter (W100). It took reading the game's script to see that.
+- A patch was missing from both builds although everything passed (T50).
+
 ## Not checked
 - Other games with the changed runtime (TMNT 2, Far Cry). Levels after the first, combat, C++ exceptions.

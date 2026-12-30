@@ -101,18 +101,25 @@ static int npads(void) {
 }
 #define PAD_GUID 0x50414430u    /* first word of the instance GUID, + pad index */
 #define P32(a) (*(uint32_t *)(uintptr_t)(uint32_t)(a))
+/* DIPROP_RANGE per axis (lX lY lZ lRx lRy lRz, sliders); a game that sets -1000..1000 and then sees +-32767 has a stick that is always at full deflection */
+static struct { int32_t lo, hi; int set; } ax_range[W32_MAX_PADS][8];
+static int32_t ax_scale(int pad, int a, float f) {
+    f = f > 1 ? 1 : f < -1 ? -1 : f;
+    if (!ax_range[pad][a].set) return (int32_t)(f * 32767);
+    double lo = ax_range[pad][a].lo, hi = ax_range[pad][a].hi; return (int32_t)__builtin_lrint((lo + hi) / 2 + f * (hi - lo) / 2);
+}
 __attribute__((weak)) int w32_pad_rz_vertical;     /* a port sets 1 when its game reads the right stick from Z and RZ (the usual PC pad) */
+__attribute__((weak)) void w32_pad_poll(int pad, float *axis);      /* the port's own: may change the four stick values just before the game reads them */
 static void pad_state(int i, uint32_t data, uint32_t cb) {
-    const W32Pad *p = &w32_pads[i];
+    W32Pad now = w32_pads[i], *p = &now;
+    if (w32_pad_poll) w32_pad_poll(i, now.axis);
     uint8_t st[272];
     memset(st, 0, sizeof st);
     int32_t *ax = (int32_t *)st;
-    int32_t v[4];
-    for (int k = 0; k < 4; k++) { float f = p->axis[k]; v[k] = (int32_t)((f > 1 ? 1 : f < -1 ? -1 : f) * 32767); }
-    ax[0] = v[0]; ax[1] = v[1];             /* lX lY */
-    ax[2] = v[2]; ax[5] = v[2];             /* the right stick: lZ/lRz horizontally, the first slider vertically */
-    ax[6] = v[3];
-    if (&w32_pad_rz_vertical && w32_pad_rz_vertical) ax[5] = v[3];
+    int rz = &w32_pad_rz_vertical && w32_pad_rz_vertical;
+    /* the right stick: lZ/lRz horizontally, the first slider vertically */
+    const float v[8] = {p->axis[0], p->axis[1], p->axis[2], 0, 0, p->axis[rz ? 3 : 2], p->axis[3], 0};
+    for (int k = 0; k < 7; k++) if ((k != 3 && k != 4) || ax_range[i][k].set) ax[k] = ax_scale(i, k, v[k]);
     for (int k = 0; k < 4; k++) ((uint32_t *)st)[8 + k] = 0xffffffffu;
     int x = !!(p->buttons & W32_PAD_RIGHT) - !!(p->buttons & W32_PAD_LEFT), y = !!(p->buttons & W32_PAD_DOWN) - !!(p->buttons & W32_PAD_UP);
     static const int pov[9] = {31500, 0, 4500, 27000, -1, 9000, 22500, 18000, 13500};
@@ -158,12 +165,31 @@ int32_t did_GetCapabilities(int32_t o, int32_t caps) {
     }
     return 0;
 }
-int32_t did_EnumObjects(int32_t o, int32_t cb, int32_t ref, int32_t flags) {
-    (void)o;(void)cb;(void)ref;(void)flags;
+int32_t did_EnumObjects(int32_t o, int32_t cb, int32_t ref, int32_t flags) {     /* the axes of a pad: games set the range of each one in the callback */
+    static const struct { uint32_t guid; const char *name; } ax[5] = {{0xA36D02E0u, "X Axis"}, {0xA36D02E1u, "Y Axis"}, {0xA36D02E2u, "Z Axis"}, {0xA36D02E3u, "Z Rotation"}, {0xA36D02E4u, "Slider"}};
+    static const uint8_t ofs[5] = {0, 4, 8, 20, 24};
+    if (!o || !cb || P32(o + 8) < 3 || ((flags & 0xff) && !(flags & 3))) return 0;
+    for (int i = 0; i < 5; i++) {
+        uint32_t d = w32_guest_alloc(316);      /* DIDEVICEOBJECTINSTANCEA */
+        memset((void *)(uintptr_t)d, 0, 316);
+        P32(d) = 316; P32(d + 4) = ax[i].guid; P32(d + 8) = 0x11CFC9F3u; P32(d + 12) = 0x4544C7BFu; P32(d + 16) = 0x00005453u;
+        P32(d + 20) = ofs[i]; P32(d + 24) = (uint32_t)(ofs[i] / 4) << 8 | 2;     /* DIDFT_ABSAXIS | instance */
+        snprintf((char *)(uintptr_t)(d + 32), 260, "%s", ax[i].name);
+        if (!w32_call_guest(cb, (int32_t)d, ref)) break;
+    }
     return 0;
 }
 int32_t did_GetProperty(int32_t o, int32_t rguid, int32_t ph) { (void)o;(void)rguid;(void)ph; return 0; }
-int32_t did_SetProperty(int32_t o, int32_t rguid, int32_t ph) { (void)o;(void)rguid;(void)ph; return 0; }
+int32_t did_SetProperty(int32_t o, int32_t rguid, int32_t ph) {
+    if (rguid == 4 && o && ph && P32(o + 8) >= 3) {      /* DIPROP_RANGE */
+        uint32_t obj = P32(ph + 8), how = P32(ph + 12); int pad = (int)P32(o + 8) - 3;
+        for (uint32_t a = 0; a < 8; a++)
+            if (how == 0 || (how == 1 && obj / 4 == a) || (how == 2 && (obj >> 8 & 0xffff) == a)) {
+                ax_range[pad][a].lo = (int32_t)P32(ph + 16); ax_range[pad][a].hi = (int32_t)P32(ph + 20); ax_range[pad][a].set = 1;
+            }
+    }
+    return 0;
+}
 int32_t did_Acquire(int32_t o) { (void)o; return 0; }
 int32_t did_Unacquire(int32_t o) { (void)o; return 0; }
 #include <stdlib.h>

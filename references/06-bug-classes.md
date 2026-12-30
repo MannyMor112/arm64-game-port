@@ -236,6 +236,11 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - W94: Sound cuts out every few seconds on the phone, never on the PC
 - W95: Films run at 22 to 28 instead of 30 fps on a fast phone
 - W96: Films are stretched on a wide screen
+- W97: Looking around with a finger is slow, and up and down hardly move
+- W98: A drag turns the camera ten times too far
+- W99: The stick is always at full deflection
+- W100: The tutorial turns the camera upside down on a phone
+- W101: Hints name keys and the mouse
 
 ## [U. Unity runtime swap and asset conversion (run 8, Project Digimon Rumble Arena Remake; companion to 15)](bugs/U.md)
 - U1: Lazy reader, truncated source
@@ -305,6 +310,7 @@ IDs are stable: never renumber, only append (`bugs.py --next L` gives the next f
 - T47: An old save from a fixed bug
 - T48: Same picture on the PC first
 - T49: A comparison that ran the same program twice
+- T50: A patch that never reached the program
 
 ## [P. Pilot-only RetDec structured-output families (dfrotz; still useful as scanner ideas)](bugs/P.md)
 - P-A: Value/address confusion
