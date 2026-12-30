@@ -17,6 +17,7 @@ volatile unsigned w32_frames;      /* presents so far */
 #if 1  /* does nothing unless W32_CTL is set, so it can stay in the Android library */
 void w32_mouse_move(int dx, int dy, int dz); void w32_mouse_button(int b, int down);
 __attribute__((weak)) void w32_touch(float x, float y);         /* the port's own: a finger tap at 0..1 of the screen */
+__attribute__((weak)) void w32_touch_look(float dx, float dy); /* the port's own: a drag turns the camera by so many degrees */
 __attribute__((weak)) void w32_menu_cursor(float x, float y);   /* the port's own: places the game's menu cursor */
 static void frames(int n) { unsigned t = w32_frames + (unsigned)n; for (int i = 0; i < 20000 && (int)(t - w32_frames) > 0; i++) usleep(1000); }
 static void *ctl(void *arg) {
@@ -49,6 +50,11 @@ static void *ctl(void *arg) {
                 float x = 0, y = 0; sscanf(line, "%*s %f %f", &x, &y);
                 if (w32_touch) { w32_touch(x / 1000, y / 1000); frames(40); }
                 else if (w32_menu_cursor) { w32_menu_cursor(x / 1000, y / 1000); frames(4); w32_mouse_button(0, 1); frames(4); w32_mouse_button(0, 0); frames(4); }
+            }
+            else if (!strcmp(w, "look")) {    /* look DX DY: a finger drag for the camera, in degrees */
+                float x = 0, y = 0; sscanf(line, "%*s %f %f", &x, &y);
+                if (w32_touch_look) w32_touch_look(x, y);
+                frames(1);
             }
             else if (!strcmp(w, "trace")) { w32_trace_req = 1; for (int i = 0; i < 1000 && w32_trace_req; i++) usleep(5000); }
             else if (!strcmp(w, "f")) frames(atoi(a));

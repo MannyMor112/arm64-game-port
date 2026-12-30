@@ -8,7 +8,9 @@
 - `kit/android-download/gog_fetch.py`: the owner's GOG copy on the PC, with the sign-in on GOG's page. The crash handler prints where in the host program it was.
 - `kit/windows/d3d9-game/`: APK build on an ordinary PC (`ANDROID_HOST_DIR`), `android/emulator.sh`, `env.txt` for debugging the app, per-draw target means (`W32_TRACE_PIXELS`), `w32_vs_constants()` for menus drawn by a vertex shader, images opened without regard to case, the thread that presents handles Android's pause.
 - Psychonauts 0.1 device-run by the owner on an S23 (log): title and first scenes at 60 fps, films at 22-28 fps with cuts in the sound. 0.2 answers that: MMX and SSE2 integer operations inlined as vector code (`src/inline/packed.c`, `tests/packed_test.sh`), an AAudio callback instead of SDL's driver, a sound reserve for engines that write just ahead of the play cursor, a `SOUND:` line in the log, films in their own shape (`w32_film_shape`). 0.2 is executed in the emulator only. The shared runtime changed; TMNT 2 and Far Cry have not been run with it.
-- Bug classes L38, W79-W96, T42-T49; 14 s14.11.
+- Psychonauts 0.2 device-run by the owner on the S23: films and sound good; looking around was slow and upside down in the tutorial. 0.3: a finger turns the camera by an angle, the tutorial takes the finger's direction, hints name the buttons on the screen. Functionally tested on the host, executed in the emulator by touch.
+- Runtime: pad axes in `EnumObjects`, `DIPROP_RANGE`, `w32_pad_poll()` and `w32_touch_look()` hooks, `look` in `ctl.py`; `guest_patch.py`: `after` covers code the lifter repeated. `scripts/lua4dis.py` disassembles Lua 4.0 bytecode inside game archives.
+- Bug classes L38, W79-W101, T42-T50; 14 s14.11.
 - **Game store** ([`store/`](store/README.md)): an Android app that lists, installs and updates the ports from a signed list on the download site,
   and `store/tools/store.py`, which checks rights, signer and version before it publishes. Device-run by the owner: the
   store works with Alien Arena on a phone. An update sent through the store is functionally tested only (simulated Android).
